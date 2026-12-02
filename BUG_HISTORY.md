@@ -2,6 +2,29 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-005: values a pre-process hook put in LocalData were gone once the body was read
+
+- **Reported**: 2026-12-02, by a consuming project that works around it. `OnBeforePreProcessRequest` runs
+  before `PreProcessRequest` and may record what it learned (a tenant, a proxy identity) in
+  `aepr.LocalData`, but `PreProcessRequest` replaced the map with a new one, so the middlewares and the
+  handler never saw it.
+- **Cause**: `PreProcessRequest` reset `LocalData` together with the other per-request fields, although
+  `NewEndPointRequest` already gives every request its own map.
+- **Fixed**: 2026-12-02, in the commit that says `Fixes BUG-005`. `PreProcessRequest` makes the map only
+  when it is nil. `TestLocalDataSetBeforeTheBodyIsReadSurvives`.
+
+## BUG-004: a POST to an operation that declares no request body was refused
+
+- **Reported**: 2026-12-02, by a consuming project that works around it. An operation without a
+  `requestBody` binds to `RequestContentTypeNone`; a POST or PUT to it fell to the "content-type is not
+  supported yet" arm of `PreProcessRequest` and was answered 422 before the handler ran, whatever the
+  client sent.
+- **Cause**: the POST/PUT switch had arms for JSON, multipart and octet-stream only.
+- **Fixed**: 2026-12-02, in the commit that says `Fixes BUG-004`. A call with no body, white space only,
+  or `{}` is accepted; any other body is refused with 422 `REQUEST_BODY_NOT_DECLARED` (nothing would read
+  it); the body cap still answers 413; mandatory `X-Var` parameters are still checked.
+  `TestPostWithoutDeclaredBody*`.
+
 ## BUG-003: a failed DXRedis.Connect left a Redis client running for the life of the process
 
 - **Reported**: 2026-11-15, from the review of the dxlib_module Redis connection change. Every failed

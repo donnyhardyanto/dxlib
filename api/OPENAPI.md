@@ -180,7 +180,7 @@ The document places the parameters where dxlib will read them:
 | POST, PUT | `application/json`, `multipart/form-data`, `application/x-www-form-urlencoded` | `requestBody.content.<type>.schema`, an object with one property per parameter and a `required` list |
 | POST, PUT | `application/octet-stream` | `requestBody` is `{type: string, format: binary}`; parameters go to `x-dxlib-parameters`, because dxlib reads them from the `X-Var` header for a raw body |
 | POST, PUT | `text/plain` | `requestBody` is `{type: string}`; parameters to `x-dxlib-parameters` |
-| POST, PUT | none | no `requestBody`; parameters, if any, to `x-dxlib-parameters` |
+| POST, PUT | none | no `requestBody`; parameters, if any, to `x-dxlib-parameters`. A call with no body, or with `{}`, is accepted; any other body is refused with 422 `REQUEST_BODY_NOT_DECLARED` |
 
 Path templates (`/users/{id}`) add `parameters[in=path]`, always `required`.
 A document that declares a query parameter on a POST, or a `requestBody` on a

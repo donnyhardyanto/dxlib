@@ -928,7 +928,13 @@ func (aepr *DXAPIEndPointRequest) PreProcessRequest() (err error) {
 	}
 	aepr.ParameterValues = map[string]*DXAPIEndPointRequestParameterValue{}
 	aepr.CurrentUser = DXAPIUser{}
-	aepr.LocalData = map[string]any{}
+	// LocalData is made per request by NewEndPointRequest, and
+	// OnBeforePreProcessRequest runs before this: what that hook put here is
+	// kept for the middlewares and the handler. Only a request built without
+	// it gets a fresh map.
+	if aepr.LocalData == nil {
+		aepr.LocalData = map[string]any{}
+	}
 	aepr.ErrorMessage = []string{}
 	aepr.ResponseHeaderSent = false
 	aepr.ResponseBodySent = false
@@ -1025,6 +1031,8 @@ func (aepr *DXAPIEndPointRequest) PreProcessRequest() (err error) {
 			return aepr.preProcessRequestAsApplicationJSON()
 		case utilsHttp.RequestContentTypeMultiPartFormData:
 			return aepr.preProcessRequestAsMultiPartFormData()
+		case utilsHttp.RequestContentTypeNone:
+			return aepr.preProcessRequestWithoutBody()
 		default:
 			return aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "Request content-type is not supported yet (%v)", aepr.EndPoint.RequestContentType)
 		}
@@ -1169,6 +1177,50 @@ func (aepr *DXAPIEndPointRequest) writeIfBodyTooLarge(err error) error {
 		return nil
 	}
 	return aepr.WriteResponseAndNewErrorf(http.StatusRequestEntityTooLarge, "", "REQUEST_MAX_CONTENT_LENGTH_EXCEEDED:%d", aepr.EndPoint.RequestMaxContentLength)
+}
+
+// preProcessRequestWithoutBody handles a POST or PUT to an operation that
+// declares no request body (RequestContentTypeNone, an OpenAPI operation
+// without requestBody). Clients and generated SDKs send such a call with no
+// body or with an empty JSON object, and both are accepted. Any other body is
+// refused, since the operation reads nothing from it and a value sent there
+// would be dropped without a word. Parameters on such an operation come only
+// from X-Var (x-dxlib-parameters), read above; the mandatory ones are checked
+// here, as on the octet-stream path.
+func (aepr *DXAPIEndPointRequest) preProcessRequestWithoutBody() (err error) {
+	for _, v := range aepr.EndPoint.Parameters {
+		rpv, ok := aepr.ParameterValues[v.NameId]
+		if v.IsMustExist && (!ok || (rpv.RawValue == nil && !v.IsNullable)) {
+			s := fmt.Sprintf("MANDATORY_PARAMETER_NOT_EXIST:%s", v.NameId)
+			return aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, s, s)
+		}
+	}
+	aepr.RequestBodyAsBytes, err = aepr.readCappedBody()
+	if err != nil {
+		if tooLarge := aepr.writeIfBodyTooLarge(err); tooLarge != nil {
+			return tooLarge
+		}
+		return aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "REQUEST_BODY_CANT_BE_READ:%v (%d bytes read)", err.Error(), len(aepr.RequestBodyAsBytes))
+	}
+	if !isEmptyOrEmptyJSONObject(aepr.RequestBodyAsBytes) {
+		return aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "REQUEST_BODY_NOT_DECLARED",
+			"REQUEST_BODY_NOT_DECLARED:%s %s declares no request body; send none or {} (got %d bytes, not echoed)",
+			aepr.EndPoint.Method, aepr.EndPoint.Uri, len(aepr.RequestBodyAsBytes))
+	}
+	return nil
+}
+
+// isEmptyOrEmptyJSONObject is true for a body of nothing but white space, and
+// for "{}" with white space around or inside it.
+func isEmptyOrEmptyJSONObject(b []byte) bool {
+	t := strings.TrimSpace(string(b))
+	if t == "" {
+		return true
+	}
+	if t[0] != '{' || t[len(t)-1] != '}' {
+		return false
+	}
+	return strings.TrimSpace(t[1:len(t)-1]) == ""
 }
 
 func (aepr *DXAPIEndPointRequest) preProcessRequestAsApplicationJSON() (err error) {
