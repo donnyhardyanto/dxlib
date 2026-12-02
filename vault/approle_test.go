@@ -2,9 +2,15 @@ package vault
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -166,7 +172,7 @@ func writeCredFiles(t *testing.T, secretID string) credFiles {
 
 // tlsFixture starts the fake behind TLS and writes its certificate out as the
 // CA file.
-func tlsFixture(t *testing.T, f *fakeKV) (*httptest.Server, string) {
+func tlsFixture(t *testing.T, f http.Handler) (*httptest.Server, string) {
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
 	ca := filepath.Join(t.TempDir(), "ca.pem")
@@ -446,5 +452,163 @@ func TestKVErrorsNamePathNeverValue(t *testing.T) {
 		if !strings.Contains(msg, "apps/") && !strings.Contains(msg, "approle") {
 			t.Fatalf("case %d: error names no path: %s", i, msg)
 		}
+	}
+}
+
+// unrelatedCAFile writes a CA certificate that signed nothing the tests serve.
+func unrelatedCAFile(t *testing.T) string {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "unrelated test CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "unrelated-ca.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestAppRoleIgnoresTLSEnvironment(t *testing.T) {
+	f := newFakeKV()
+	clearVaultEnv(t)
+	srv, serverCA := tlsFixture(t, f)
+	files := writeCredFiles(t, "sid-1")
+
+	// VAULT_SKIP_VERIFY must not turn verification off: a CA that did not
+	// sign the server's certificate fails the login.
+	t.Setenv("VAULT_SKIP_VERIFY", "true")
+	c, err := NewAppRoleClient(AppRoleConfig{Address: srv.URL, CAFile: unrelatedCAFile(t), RoleIDFile: files.role, SecretIDFile: files.secret, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Login(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("VAULT_SKIP_VERIFY=true with a CA that did not sign the server: want a certificate error, got %v", err)
+	}
+	if tc := c.Client().CloneConfig().HttpClient.Transport.(*http.Transport).TLSClientConfig; tc.InsecureSkipVerify {
+		t.Fatal("the transport has InsecureSkipVerify set")
+	}
+
+	// VAULT_CACERT must not stand in for an empty CAFile: the system roots
+	// did not sign the test server either.
+	t.Setenv("VAULT_SKIP_VERIFY", "")
+	t.Setenv("VAULT_CACERT", serverCA)
+	c, err = NewAppRoleClient(AppRoleConfig{Address: srv.URL, RoleIDFile: files.role, SecretIDFile: files.secret, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Login(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("VAULT_CACERT set, CAFile empty: want a certificate error, got %v", err)
+	}
+	if len(f.logins) != 0 {
+		t.Fatalf("the server saw logins %v; none may get through", f.logins)
+	}
+}
+
+// headerSpy records the namespace header and any VAULT_HEADERS header seen.
+type headerSpy struct {
+	next       http.Handler
+	mu         sync.Mutex
+	namespaces []string
+	extra      []string
+}
+
+func (h *headerSpy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	if ns := r.Header.Get("X-Vault-Namespace"); ns != "" {
+		h.namespaces = append(h.namespaces, r.URL.Path+"="+ns)
+	}
+	if v := r.Header.Get("X-Env-Header"); v != "" {
+		h.extra = append(h.extra, r.URL.Path+"="+v)
+	}
+	h.mu.Unlock()
+	h.next.ServeHTTP(w, r)
+}
+
+func TestAppRoleIgnoresAddressAndNamespaceEnvironment(t *testing.T) {
+	f := newFakeKV()
+	clearVaultEnv(t)
+	spy := &headerSpy{next: f}
+	srv, ca := tlsFixture(t, spy)
+	var trapHits atomic.Int32
+	trap := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		trapHits.Add(1)
+		w.WriteHeader(500)
+	}))
+	t.Cleanup(trap.Close)
+	t.Setenv("VAULT_AGENT_ADDR", trap.URL)
+	t.Setenv("VAULT_ADDR", trap.URL)
+	t.Setenv("VAULT_NAMESPACE", "env-namespace")
+	t.Setenv("VAULT_HEADERS", `{"X-Env-Header":"from-env"}`)
+	t.Setenv("VAULT_MAX_RETRIES", "7")
+	files := writeCredFiles(t, "sid-1")
+	c, err := NewAppRoleClient(AppRoleConfig{Address: srv.URL, CAFile: ca, RoleIDFile: files.role, SecretIDFile: files.secret, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Client().Address(); got != srv.URL {
+		t.Fatalf("client address %q, want the configured %q", got, srv.URL)
+	}
+	if ns := c.Client().Namespace(); ns != "" {
+		t.Fatalf("namespace %q taken from VAULT_NAMESPACE", ns)
+	}
+	if n := c.Client().MaxRetries(); n != 2 {
+		t.Fatalf("max retries %d, want the default 2, not VAULT_MAX_RETRIES", n)
+	}
+	if err := c.Login(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.KVWrite(context.Background(), "secret", "app/db", map[string]any{"k": "v"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.KVRead(context.Background(), "secret", "app/db"); err != nil {
+		t.Fatal(err)
+	}
+	if n := trapHits.Load(); n != 0 {
+		t.Fatalf("%d requests went to the VAULT_AGENT_ADDR/VAULT_ADDR server", n)
+	}
+	if len(f.logins) != 1 {
+		t.Fatalf("logins at the configured server: %v, want 1", f.logins)
+	}
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if len(spy.namespaces) != 0 || len(spy.extra) != 0 {
+		t.Fatalf("environment headers reached the server: namespace %v, VAULT_HEADERS %v", spy.namespaces, spy.extra)
+	}
+}
+
+func TestAppRoleStartAfterStopIsRefused(t *testing.T) {
+	f := newFakeKV()
+	c, _ := newTestClient(t, f, "sid-1")
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c.Stop()
+	err := c.Start(context.Background())
+	if err == nil || !strings.Contains(err.Error(), c.Address()) || !strings.Contains(err.Error(), "Start after Stop") {
+		t.Fatalf("Start after Start and Stop: want an error naming %s, got %v", c.Address(), err)
+	}
+
+	c2, _ := newTestClient(t, f, "sid-1")
+	c2.Stop()
+	if err := c2.Start(context.Background()); err == nil || !strings.Contains(err.Error(), c2.Address()) {
+		t.Fatalf("Start after Stop without a Start: want an error naming %s, got %v", c2.Address(), err)
+	}
+	if len(f.logins) != 1 {
+		t.Fatalf("logins %v: a refused Start must not log in", f.logins)
 	}
 }

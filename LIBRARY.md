@@ -1226,7 +1226,7 @@ HashiCorp Vault client for fetching secrets at startup. Used by `secure_memory.S
 
 ### AppRole client
 
-**`DXAppRoleClient`**, made by `NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error)`: a Vault or OpenBao client that logs in with AppRole, keeps its token alive, and reads and writes KV version 2 secrets at any path. Safe for concurrent use. `NewAppRoleClient` reads no file and makes no request, and ignores an ambient `VAULT_TOKEN`.
+**`DXAppRoleClient`**, made by `NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error)`: a Vault or OpenBao client that logs in with AppRole, keeps its token alive, and reads and writes KV version 2 secrets at any path. Safe for concurrent use. `NewAppRoleClient` reads no file and makes no request. The client is configured from `AppRoleConfig` alone: the `VAULT_*` variables the Vault API client reads by itself are ignored (`VAULT_ADDR`, `VAULT_AGENT_ADDR`, `VAULT_TOKEN`, `VAULT_NAMESPACE`, `VAULT_HEADERS`, `VAULT_CACERT`, `VAULT_CACERT_BYTES`, `VAULT_CAPATH`, `VAULT_CLIENT_CERT`, `VAULT_CLIENT_KEY`, `VAULT_SKIP_VERIFY`, `VAULT_TLS_SERVER_NAME`, `VAULT_CLIENT_TIMEOUT`, `VAULT_MAX_RETRIES`, `VAULT_RATE_LIMIT`, `VAULT_SRV_LOOKUP`, `VAULT_DISABLE_REDIRECTS`, `VAULT_HTTP_PROXY`, `VAULT_PROXY_ADDR`), so requests go to `Address` only, the certificate is always verified against `CAFile` or the system roots, and no token is held before the first login. A malformed value in one of them still fails `NewAppRoleClient`. The standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` apply.
 
 **`AppRoleConfig`**
 | Field | Description |
@@ -1241,8 +1241,8 @@ HashiCorp Vault client for fetching secrets at startup. Used by `secure_memory.S
 
 | Method | Description |
 |---|---|
-| `Start(ctx) error` | Logs in and starts the renewal goroutine. A failed first login is returned and starts nothing |
-| `Stop()` | Ends the renewal goroutine and waits for it |
+| `Start(ctx) error` | Logs in and starts the renewal goroutine. A failed first login is returned and starts nothing. After `Stop` it returns an error naming the address: a stopped client is not restarted, build a new one |
+| `Stop()` | Ends the renewal goroutine and waits for it; the client cannot be started again |
 | `Login(ctx) error`, `Renew(ctx) error` | One login, one token renewal |
 | `TokenTTL() (time.Duration, bool)` | TTL of the current token as of its last login or renewal, and whether it is renewable |
 | `KVRead(ctx, mount, path) (*KVSecret, error)` | Latest version |

@@ -2,6 +2,8 @@ package vault
 
 import (
 	"context"
+	"crypto/tls"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -55,6 +57,7 @@ type DXAppRoleClient struct {
 	ttl       time.Duration
 	renewable bool
 	started   bool
+	stopped   bool
 
 	stopOnce sync.Once
 	stop     chan struct{}
@@ -83,8 +86,22 @@ type KVMetadata struct {
 }
 
 // NewAppRoleClient builds the client. It reads no file and makes no request;
-// Login or Start does. An ambient VAULT_TOKEN is not used: the client holds
-// no token until its first login.
+// Login or Start does.
+//
+// The client is configured from AppRoleConfig alone. The VAULT_* environment
+// variables the Vault API client reads by itself are ignored: VAULT_ADDR,
+// VAULT_AGENT_ADDR, VAULT_TOKEN, VAULT_NAMESPACE, VAULT_HEADERS,
+// VAULT_CACERT, VAULT_CACERT_BYTES, VAULT_CAPATH, VAULT_CLIENT_CERT,
+// VAULT_CLIENT_KEY, VAULT_SKIP_VERIFY, VAULT_TLS_SERVER_NAME,
+// VAULT_CLIENT_TIMEOUT, VAULT_MAX_RETRIES, VAULT_RATE_LIMIT,
+// VAULT_SRV_LOOKUP, VAULT_DISABLE_REDIRECTS, VAULT_HTTP_PROXY and
+// VAULT_PROXY_ADDR. So the requests go to Address only, the server's
+// certificate is always verified against CAFile (or the system roots), and
+// the client holds no token until its first login. A malformed value in one
+// of those variables (VAULT_SKIP_VERIFY=maybe) still fails NewAppRoleClient,
+// since the API client parses them before anything can override them. The
+// standard HTTPS_PROXY, HTTP_PROXY and NO_PROXY variables apply, as for any
+// Go HTTP client.
 func NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error) {
 	if cfg.Address == "" {
 		return nil, errors.New("vault approle client: Address is empty")
@@ -99,22 +116,20 @@ func NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error) {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 30 * time.Second
 	}
-	config := vault.DefaultConfig()
-	if config.Error != nil {
-		return nil, errors.Wrapf(config.Error, "vault approle client for %s: default configuration", cfg.Address)
-	}
-	config.Address = cfg.Address
-	config.Timeout = cfg.Timeout
-	if cfg.CAFile != "" {
-		if err := config.ConfigureTLS(&vault.TLSConfig{CACert: cfg.CAFile}); err != nil {
-			return nil, errors.Wrapf(err, "vault approle client for %s: CA file %s", cfg.Address, cfg.CAFile)
-		}
+	config, err := appRoleAPIConfig(cfg)
+	if err != nil {
+		return nil, err
 	}
 	c, err := vault.NewClient(config)
 	if err != nil {
 		return nil, errors.Wrapf(err, "vault approle client for %s: client creation", cfg.Address)
 	}
+	// NewClient takes VAULT_TOKEN, VAULT_NAMESPACE and VAULT_HEADERS from the
+	// environment: drop them, keeping only the header the API client sends
+	// on every request.
 	c.ClearToken()
+	c.ClearNamespace()
+	c.SetHeaders(http.Header{vault.RequestHeaderName: []string{"true"}})
 	return &DXAppRoleClient{
 		cfg:    cfg,
 		client: c,
@@ -122,6 +137,35 @@ func NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error) {
 		done:   make(chan struct{}),
 		after:  time.After,
 	}, nil
+}
+
+// appRoleAPIConfig is the API configuration of cfg, with everything
+// DefaultConfig took from the environment reset to what cfg says or to the
+// API client's defaults.
+func appRoleAPIConfig(cfg AppRoleConfig) (*vault.Config, error) {
+	config := vault.DefaultConfig()
+	if config.Error != nil {
+		return nil, errors.Wrapf(config.Error, "vault approle client for %s: default configuration", cfg.Address)
+	}
+	config.Address = cfg.Address
+	config.AgentAddress = ""
+	config.Timeout = cfg.Timeout
+	config.MaxRetries = 2
+	config.Limiter = nil
+	config.SRVLookup = false
+	config.DisableRedirects = false
+	// A new transport: the one DefaultConfig built carries the environment's
+	// TLS settings (InsecureSkipVerify, CAs, client certificate, server name)
+	// and proxy, and ConfigureTLS can add to them but never clear them.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = http.ProxyFromEnvironment
+	transport.TLSHandshakeTimeout = 10 * time.Second
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	config.HttpClient.Transport = transport
+	if err := config.ConfigureTLS(&vault.TLSConfig{CACert: cfg.CAFile}); err != nil {
+		return nil, errors.Wrapf(err, "vault approle client for %s: CA file %s", cfg.Address, cfg.CAFile)
+	}
+	return config, nil
 }
 
 // Client is the underlying API client, for calls this type does not wrap.
@@ -155,8 +199,12 @@ func (c *DXAppRoleClient) Login(ctx context.Context) error {
 	}
 	loginPath := "auth/" + c.cfg.AppRoleMount + "/login"
 	// The login request must not carry the previous token: a revoked token
-	// on the request makes some servers refuse the login.
-	lc, err := c.client.Clone()
+	// on the request makes some servers refuse the login. CloneWithHeaders,
+	// not Clone: a clone builds a new API client, which takes VAULT_TOKEN,
+	// VAULT_NAMESPACE and VAULT_HEADERS from the environment again; copying
+	// this client's headers over replaces the last two, and ClearToken the
+	// first.
+	lc, err := c.client.CloneWithHeaders()
 	if err != nil {
 		return errors.Wrapf(err, "vault approle login at %s: clone client", c.cfg.Address)
 	}
@@ -206,12 +254,24 @@ func (c *DXAppRoleClient) Renew(ctx context.Context) error {
 }
 
 // Start logs in and starts the renewal goroutine. A failed first login is
-// returned and starts nothing.
+// returned and starts nothing. Start on a running client logs in again and
+// returns. A stopped client cannot be started again: Start after Stop
+// returns an error; build a new client instead.
 func (c *DXAppRoleClient) Start(ctx context.Context) error {
+	c.mu.Lock()
+	stopped := c.stopped
+	c.mu.Unlock()
+	if stopped {
+		return errors.Errorf("vault approle client for %s: Start after Stop; a stopped client cannot be started again, build a new one", c.cfg.Address)
+	}
 	if err := c.Login(ctx); err != nil {
 		return err
 	}
 	c.mu.Lock()
+	if c.stopped {
+		c.mu.Unlock()
+		return errors.Errorf("vault approle client for %s: stopped while Start was logging in", c.cfg.Address)
+	}
 	if c.started {
 		c.mu.Unlock()
 		return nil
@@ -223,12 +283,13 @@ func (c *DXAppRoleClient) Start(ctx context.Context) error {
 }
 
 // Stop ends the renewal goroutine and waits for it. The token is kept; it
-// runs out on its own.
+// runs out on its own. The client cannot be started again afterwards.
 func (c *DXAppRoleClient) Stop() {
-	c.stopOnce.Do(func() { close(c.stop) })
 	c.mu.Lock()
+	c.stopped = true
 	started := c.started
 	c.mu.Unlock()
+	c.stopOnce.Do(func() { close(c.stop) })
 	if started {
 		<-c.done
 	}
