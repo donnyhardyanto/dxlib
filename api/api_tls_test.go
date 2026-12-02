@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
+	websocket "github.com/donnyhardyanto/dxlib/websocket/gorillaws"
 	"golang.org/x/sync/errgroup"
 
 	dxlibConfiguration "github.com/donnyhardyanto/dxlib/configuration"

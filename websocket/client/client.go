@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gorilla/websocket"
+	websocket "github.com/donnyhardyanto/dxlib/websocket/gorillaws"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/donnyhardyanto/dxlib/core"

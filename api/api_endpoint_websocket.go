@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/donnyhardyanto/dxlib/errors"
+	websocket "github.com/donnyhardyanto/dxlib/websocket/gorillaws"
 	"github.com/google/uuid"
-	"github.com/gorilla/websocket"
 )
 
 // DXAPIEndPointWebSocketClient represents one connected WebSocket client.

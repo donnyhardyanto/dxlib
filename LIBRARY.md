@@ -24,6 +24,8 @@ This document lists every exported identifier in dxlib — types, constants, var
 | `tables` | `github.com/donnyhardyanto/dxlib/tables` | ORM-like table abstraction over databases |
 | `redis` | `github.com/donnyhardyanto/dxlib/redis` | Redis client with pool configuration and OTel support |
 | `api` | `github.com/donnyhardyanto/dxlib/api` | HTTP API server, endpoint routing, E2E encryption, WebSocket |
+| `websocket/client` | `github.com/donnyhardyanto/dxlib/websocket/client` | WebSocket dialer with the process's outbound TLS settings (`NewDialer`, `Dial`) |
+| `websocket/gorillaws` | `github.com/donnyhardyanto/dxlib/websocket/gorillaws` | Patched copy of gorilla/websocket v1.5.3 with the GO-2026-6278 fix (mask keys from crypto/rand); package name `websocket`; to be removed once upstream tags the fix |
 | `task` | `github.com/donnyhardyanto/dxlib/task` | Background task scheduler (once / always / none) |
 | `app` | `github.com/donnyhardyanto/dxlib/app` | Application lifecycle — wires all subsystems, handles start/stop |
 | `module` | `github.com/donnyhardyanto/dxlib/module` | Base type for extensible components |
@@ -824,7 +826,7 @@ The debug override that shows raw values in logs (`dxlib.IsDebug` with `utils.Ov
 | `ResponseHeaderSent` | `bool` | Whether headers have been flushed |
 | `ResponseBodySent` | `bool` | Whether body has been written |
 | `SuppressLogDump` | `bool` | When true, skips full request dump in logs |
-| `WSClient` | `*websocket.Conn` | WebSocket connection (WebSocket endpoints only) |
+| `WSClient` | `*websocket.Conn` (`websocket/gorillaws`) | WebSocket connection (WebSocket endpoints only) |
 
 | Method | Description |
 |---|---|

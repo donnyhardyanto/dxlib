@@ -2,6 +2,24 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-008: client WebSocket frames were masked with keys from math/rand (GO-2026-6278)
+
+- **Reported**: 2026-12-02, by the owner, from osv-scanner on `go.mod`: GO-2026-6278 /
+  GHSA-w67g-5rqw-f597 in `github.com/gorilla/websocket` v1.5.3. Before the fix: osv-scanner flagged
+  `go.mod` (and the frozen SBOM records under `sbom/v1.128.0` and later); `govulncheck ./...` reported dxlib
+  affected, with traces through `websocket/client.Dial` (`websocket.Dialer.DialContext`) and the server side
+  in `api/api_endpoint_websocket.go`; grype and trivy reported nothing (their databases do not carry it yet).
+- **Cause**: gorilla/websocket v1.5.3 draws the 4-byte mask key of every client frame from `math/rand`, which
+  is predictable. The fix exists upstream only as commit `d67f418` on `main`; the advisory's fixed version is
+  a pseudo-version, and no tag newer than v1.5.3 exists.
+- **Fixed**: 2026-12-02, in the commit that says `Fixes BUG-008`. dxlib carries `websocket/gorillaws`, a copy
+  of v1.5.3 with `d67f418`'s `conn.go` change (mask keys from `crypto/rand`); `websocket/client`, `api` and
+  their tests import it, and `github.com/gorilla/websocket` is gone from `go.mod`, which is what clears the
+  scanners' finding. `TestMaskKeyFromCryptoRand`, `TestClientFrameUsesMaskRand`. Retiring the copy is BUG-009.
+  The exported types are now the copy's: a consumer that passes dxlib's `*websocket.Conn` or
+  `*websocket.Dialer` to code typed against the upstream module imports
+  `github.com/donnyhardyanto/dxlib/websocket/gorillaws` instead.
+
 ## BUG-007: a paging list could answer only the table's OrderByFieldNames as its columns
 
 - **Reported**: 2026-12-02, by a consuming project that works around it. An operation whose 200 response

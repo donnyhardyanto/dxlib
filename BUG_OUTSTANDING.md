@@ -3,6 +3,17 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
+
+- **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
+  plus upstream commit `d67f418` (GO-2026-6278); it gets no upstream fixes while it stays.
+- **To do**: when upstream tags a release newer than v1.5.3 that contains `d67f418`, delete
+  `websocket/gorillaws`, `go get github.com/gorilla/websocket@<tag>`, point `websocket/client`, `api` and
+  their tests back at the module, drop the copy's `NOTICE` paragraph, run the SBOM scan and move this entry
+  to `BUG_HISTORY.md`. Check with `go list -m -versions github.com/gorilla/websocket` or
+  `git ls-remote --tags https://github.com/gorilla/websocket` (`websocket/gorillaws/README.md`).
+- **Last checked**: 2026-12-02, newest tag v1.5.3.
+
 ## BUG-002: 15 open code-scanning alerts (CodeQL, Scorecard, SonarCloud)
 
 - **Reported**: 2026-10-28, by the owner, from the repository's code-scanning page: four CodeQL
