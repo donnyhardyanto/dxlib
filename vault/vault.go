@@ -420,7 +420,7 @@ func (hv *DXHashicorpVault) VaultMapString(ctx context.Context, log *log.DXLog, 
 			// Safe type assertion
 			valueStr, ok := value.(string)
 			if !ok {
-				return "", errors.Errorf("vault value for key %s is not a string: %v", key, value)
+				return "", errors.Errorf("vault value for key %s at path %s is not a string (%T)", key, hv.SafePath(), value)
 			}
 			mapString = strings.Replace(mapString, placeholder, valueStr, -1)
 		}
