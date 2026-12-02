@@ -596,6 +596,8 @@ ORM-like table abstraction over `databases`. Provides CRUD operations, auto-gene
 |---|---|
 | `ConnectAll() error` | Links all registered tables to their `DXDatabase` connections. Called by `app.start()`. |
 
+**`DXRawTable.AnswerDeclaredListColumns`** (`bool`, default `false`) makes `DoRequestSearchPagingList` answer the columns the operation declares for its rows (`api` `DXAPIEndPoint.DeclaredListColumns`) instead of `OrderByFieldNames`. Each declared name must be a plain column name (otherwise 500 `LIST_COLUMNS_OF_THE_OPERATION`), and an encrypted column the view does not decrypt is selected through its decryption expression, as `OrderByFieldNames` is. An operation that declares none, or a caller that set `OutFields` or `ListColumns` itself, keeps what it had. `query_builder.TableSelectQueryBuilder.ListColumns []string` sets the list by hand: answered when `OutFields` is empty, decrypted the same way.
+
 ### Constants
 
 | Constant | Description |
@@ -702,6 +704,10 @@ HTTP API server. Endpoints are registered with parameter definitions and handler
 
 An endpoint is keyed by its method and URI together: `GET /members` and `POST /members` are two endpoints. Registering the same method and URI twice stops the process. `FindEndPoint(method, uri)` returns the endpoint for a method; `FindEndPointByURI(uri)` the first registered on the URI. `OPTIONS` is answered with 200 as before; any other method no endpoint on the URI serves is refused with 405 by the first HTTP endpoint registered there. `api/OPENAPI.md` section 2.2 has the operationId rule for a URI with several methods.
 
+A POST or PUT to an operation that declares no request body (`RequestContentTypeNone`, an OpenAPI operation without `requestBody`) accepts no body, white space or `{}`; any other body is refused with 422 `REQUEST_BODY_NOT_DECLARED` (its size named, not its content), the body size cap still answers 413, and its parameters come only from `X-Var`, the mandatory ones checked.
+
+A paging list can answer the columns its operation declares: `(*DXAPIEndPoint).DeclaredListColumns() (columns []string, ok bool, err error)` returns the row properties under `list.rows` (or `data.list.rows`) in the template of its 200 response, in declaration order; `ok` is false when none declares them, and two 200 responses that declare different columns are an error. A table answers them with `AnswerDeclaredListColumns` on (see `tables`).
+
 A POST or PATCH endpoint can take an idempotency key, a request header the client fills per request: `SetEndPointIdempotencyKey(method, uri, key)` declares it as a `DXAPIEndPointParameter` whose `NameId` is the header name (`Idempotency-Key`, say), `IsMustExist` whether it is required, `Type` `string` or `non-empty-string` and the string bounds its format. `PreProcessRequest` refuses a required key left out with 400 and a malformed one with 422, and the handler reads it from `aepr.IdempotencyKey`; remembering keys and answering a repeat is the handler's work. The OpenAPI document carries it as an `in: header` parameter named by `x-dxlib-idempotency-key`; `api/OPENAPI.md` section 2.8.
 
 ### Refusal bodies
@@ -777,7 +783,7 @@ The debug override that shows raw values in logs (`dxlib.IsDebug` with `utils.Ov
 | `IsMustExist` | `bool` | Returns 400 if missing |
 | `IsNullable` | `bool` | Allows null value |
 | `Children` | `[]DXAPIEndPointParameter` | Nested parameters for JSON objects |
-| `Enum` | `[]any` | Valid values — returns 400 if value not in list |
+| `Enum` | `[]any` | Valid values — returns 400 if value not in list. On `array`, `array-string` and `array-int64` it lists what each item may be: every item is checked and the first one outside is named (`items.enum` in the OpenAPI document; an `enum` on the array itself is refused when the document is read) |
 | `Minimum`, `ExclusiveMinimum`, `Maximum`, `ExclusiveMaximum`, `MultipleOf` | `*float64` | Numeric bounds beyond the type's own, for the integer and number types; nil means none. A value outside is refused with 422 |
 | `MinLength`, `MaxLength` | `*int` | Length bounds in characters of the string as sent, for the string types |
 | `Pattern` | `string` | Go RE2 regular expression the string, as sent, must match somewhere (anchor it with `^...$` for a whole match) |
@@ -814,7 +820,7 @@ The debug override that shows raw values in logs (`dxlib.IsDebug` with `utils.Ov
 | `ResponseStatusCode` | `int` | HTTP status to send |
 | `ErrorMessage` | `[]string` | Accumulated error messages |
 | `CurrentUser` | `DXAPIUser` | Authenticated user |
-| `LocalData` | `utils.JSON` | Per-request scratch space for handler data |
+| `LocalData` | `utils.JSON` | Per-request scratch space for handler data. What `OnBeforePreProcessRequest` puts here survives reading the body and reaches the middlewares and the handler; `PreProcessRequest` makes the map only when it is nil |
 | `ResponseHeaderSent` | `bool` | Whether headers have been flushed |
 | `ResponseBodySent` | `bool` | Whether body has been written |
 | `SuppressLogDump` | `bool` | When true, skips full request dump in logs |
