@@ -189,6 +189,12 @@ func TestOpenAPIRoundTripOverEveryType(t *testing.T) {
 			p.Enum = []any{"A", "B"}
 		case dxlibTypes.APIParameterTypeInt32:
 			p.Enum = []any{1, 2, 3}
+		case dxlibTypes.APIParameterTypeArrayString:
+			p.Enum = []any{"read", "write"}
+		case dxlibTypes.APIParameterTypeArrayInt64:
+			p.Enum = []any{int64(10), int64(20)}
+		case dxlibTypes.APIParameterTypeArray:
+			p.Enum = []any{"x", "y"}
 		case dxlibTypes.APIParameterTypeNullableInt64:
 			p.IsNullable = true
 		}

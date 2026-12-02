@@ -115,7 +115,8 @@ func openAPISchemaFromParameter(p *DXAPIEndPointParameter) (*DXOpenAPISchema, er
 	if p.IsNullable {
 		s.Type = append(s.Type, "null")
 	}
-	if len(p.Enum) > 0 {
+	itemsEnum := openAPIEnumIsOnItems(p.Type)
+	if len(p.Enum) > 0 && !itemsEnum {
 		s.Enum = append([]any{}, p.Enum...)
 	}
 	if err := openAPIBoundsToSchema(p, m, s); err != nil {
@@ -150,7 +151,57 @@ func openAPISchemaFromParameter(p *DXAPIEndPointParameter) (*DXOpenAPISchema, er
 	case dxlibTypes.APIParameterTypeMapStringString:
 		s.AdditionalProperties = &DXOpenAPISchema{Type: DXOpenAPISchemaType{"string"}}
 	}
+	if len(p.Enum) > 0 && itemsEnum {
+		if s.Items == nil {
+			// An untyped array: its items take the JSON type of the members.
+			itemType, err := openAPIEnumMembersType(p.Enum)
+			if err != nil {
+				return nil, errors.Wrapf(err, "OPENAPI_ITEMS_ENUM_OF:%s", p.NameId)
+			}
+			s.Items = &DXOpenAPISchema{Type: DXOpenAPISchemaType{itemType}}
+		}
+		s.Items.Enum = append([]any{}, p.Enum...)
+	}
 	return s, nil
+}
+
+// openAPIEnumMembersType is the one JSON type all members of an enum share,
+// for the items of an array that declares no item type of its own.
+func openAPIEnumMembersType(enum []any) (string, error) {
+	jsonType := ""
+	for _, v := range enum {
+		t := ""
+		switch v.(type) {
+		case string:
+			t = "string"
+		case bool:
+			t = "boolean"
+		case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+			t = "integer"
+		case float32, float64:
+			t = "number"
+		default:
+			return "", errors.Errorf("OPENAPI_ENUM_MEMBER_NOT_A_SCALAR:%T", v)
+		}
+		if jsonType != "" && jsonType != t {
+			return "", errors.Errorf("OPENAPI_ENUM_MEMBERS_OF_MIXED_TYPES:%s_AND_%s", jsonType, t)
+		}
+		jsonType = t
+	}
+	return jsonType, nil
+}
+
+// openAPIEnumIsOnItems says whether a parameter's Enum lists the values each
+// item may take rather than the values of the parameter itself. It is so for
+// the array types whose items are scalars, where the validator checks every
+// item against the enum; the document then says items.enum. A whole array
+// is never compared with a scalar member.
+func openAPIEnumIsOnItems(t dxlibTypes.APIParameterType) bool {
+	switch t {
+	case dxlibTypes.APIParameterTypeArray, dxlibTypes.APIParameterTypeArrayString, dxlibTypes.APIParameterTypeArrayInt64:
+		return true
+	}
+	return false
 }
 
 // openAPIPropertiesFromParameters builds an object schema's properties and
@@ -289,6 +340,25 @@ func openAPIParameterFromSchema(name string, s *DXOpenAPISchema, isMustExist boo
 	}
 	if err := openAPIAnnotationsFromSchema(s, &p, pointer); err != nil {
 		return p, err
+	}
+	if openAPIEnumIsOnItems(p.Type) {
+		// An enum of scalars on the array itself could never match a whole
+		// array, and the validator checks items, so it is refused rather than
+		// read as something else; the items' enum becomes the parameter's.
+		if len(s.Enum) > 0 {
+			return p, errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRAINT:enum:ON_array:%s:DECLARE_IT_ON_items", pointer)
+		}
+		p.Enum = nil
+		if s.Items != nil {
+			items, itemsRelease, err := r.resolve(s.Items, pointer+"/items")
+			if err != nil {
+				return p, err
+			}
+			if len(items.Enum) > 0 {
+				p.Enum = append([]any{}, items.Enum...)
+			}
+			itemsRelease()
+		}
 	}
 
 	switch p.Type {

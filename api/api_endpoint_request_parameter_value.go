@@ -767,16 +767,15 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) Validate() (err error) {
 		return err
 	}
 	if len(aeprpv.Metadata.Enum) > 0 {
-		found := false
-		for _, enumVal := range aeprpv.Metadata.Enum {
-			valStr := fmt.Sprintf("%v", aeprpv.Value)
-			enumStr := fmt.Sprintf("%v", enumVal)
-			if strings.EqualFold(valStr, enumStr) {
-				found = true
-				break
+		if items, isArray := enumCheckedItems(aeprpv.Metadata.Type, aeprpv.Value); isArray {
+			// On an array type the enum is the items' (items.enum in the
+			// document): every item must be one of its members.
+			for i, item := range items {
+				if !isEnumMember(aeprpv.Metadata.Enum, item) {
+					return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_ENUM_VALUE:%s[%d]=%v, allowed=%v", nameIdPath, i, aeprpv.maskedForMessage(item), aeprpv.Metadata.Enum)
+				}
 			}
-		}
-		if !found {
+		} else if !isEnumMember(aeprpv.Metadata.Enum, aeprpv.Value) {
 			return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_ENUM_VALUE:%s=%v, allowed=%v", nameIdPath, aeprpv.maskedForMessage(aeprpv.Value), aeprpv.Metadata.Enum)
 		}
 	}
@@ -784,4 +783,45 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) Validate() (err error) {
 		return nil
 	}
 	return aeprpv.validateBounds(nameIdPath)
+}
+
+// isEnumMember compares by formatted text, case-insensitively, as dxlib has
+// always compared enum members: an enum read from a document holds int64 where
+// one written in Go may hold int, and both print the same.
+func isEnumMember(enum []any, v any) bool {
+	valStr := fmt.Sprintf("%v", v)
+	for _, enumVal := range enum {
+		if strings.EqualFold(valStr, fmt.Sprintf("%v", enumVal)) {
+			return true
+		}
+	}
+	return false
+}
+
+// enumCheckedItems returns the items of an array-typed value whose enum
+// applies to each item, and false for every other type. array-json-template
+// items are objects; their own children carry their enums.
+func enumCheckedItems(t dxlibTypes.APIParameterType, v any) ([]any, bool) {
+	switch t {
+	case dxlibTypes.APIParameterTypeArray, dxlibTypes.APIParameterTypeArrayString, dxlibTypes.APIParameterTypeArrayInt64:
+	default:
+		return nil, false
+	}
+	switch items := v.(type) {
+	case []any:
+		return items, true
+	case []string:
+		out := make([]any, len(items))
+		for i, item := range items {
+			out[i] = item
+		}
+		return out, true
+	case []int64:
+		out := make([]any, len(items))
+		for i, item := range items {
+			out[i] = item
+		}
+		return out, true
+	}
+	return nil, false
 }

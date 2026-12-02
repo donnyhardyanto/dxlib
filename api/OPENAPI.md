@@ -227,7 +227,11 @@ what the server will do.
 
 `IsNullable` is spelled the 2020-12 way, `type: [T, "null"]`, and only when
 the flag is set; the `nullable-*` types are carried by `x-dxlib-type` alone,
-because a declaration may set the type without the flag. `Enum` is `enum`,
+because a declaration may set the type without the flag. `Enum` is `enum`
+(on `array`, `array-string` and `array-int64` it lists what each item may be,
+is written as `items.enum`, and every item is checked against it; an `enum`
+on such an array itself is refused, since no scalar member matches a whole
+array),
 `Description` is `description`, `IsMustExist` is membership in the enclosing
 `required` list (or `required: true` on a query or path parameter).
 

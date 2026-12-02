@@ -72,7 +72,10 @@ type DXAPIEndPointParameter struct {
 	IsMustExist bool
 	IsNullable  bool
 	Children    []DXAPIEndPointParameter
-	Enum        []any
+	// Enum lists the values accepted, compared by formatted text and case.
+	// On array, array-string and array-int64 it lists what each item may be,
+	// and every item is checked (items.enum in the OpenAPI document).
+	Enum []any
 
 	// The JSON Schema bounds Validate checks beyond what Type implies. Each is
 	// off when nil (or empty, or false), so a declaration that sets none

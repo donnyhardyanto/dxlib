@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-006: the items of an array parameter were not checked against their enum
+
+- **Reported**: 2026-12-02, by a consuming project that works around it. A document's
+  `items: {type: string, enum: [...]}` bound without error, but the reader dropped `items.enum`, so any
+  item passed; an `Enum` declared in Go on an `array-string` parameter was compared with the whole
+  array's formatted text (`[a b]`), which no scalar member matches, so every call was refused.
+- **Cause**: `enum` is not one of the bounds the reader refuses or carries below `items`, and `Validate`
+  had one comparison for every type.
+- **Fixed**: 2026-12-02, in the commit that says `Fixes BUG-006`. On `array`, `array-string` and
+  `array-int64`, `Enum` lists what each item may be: `Validate` checks every item (case-insensitively, by
+  formatted text, as before) and names the first one outside it (`INVALID_ENUM_VALUE:name[i]=...`); the
+  reader carries `items.enum` onto the parameter and refuses an `enum` on the array itself; the emitter
+  writes `items.enum`. `TestArrayItemsAreCheckedAgainstTheEnum`, `TestDocumentItemsEnumIsBoundAndEnforced`,
+  `TestDocumentEnumOnTheArrayItselfIsRefused`, and the all-types round trip with item enums.
+
 ## BUG-005: values a pre-process hook put in LocalData were gone once the body was read
 
 - **Reported**: 2026-12-02, by a consuming project that works around it. `OnBeforePreProcessRequest` runs
