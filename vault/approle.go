@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/donnyhardyanto/dxlib/errors"
+	"github.com/hashicorp/go-cleanhttp"
 	vault "github.com/hashicorp/vault/api"
 )
 
@@ -94,10 +95,12 @@ type KVMetadata struct {
 // VAULT_CACERT, VAULT_CACERT_BYTES, VAULT_CAPATH, VAULT_CLIENT_CERT,
 // VAULT_CLIENT_KEY, VAULT_SKIP_VERIFY, VAULT_TLS_SERVER_NAME,
 // VAULT_CLIENT_TIMEOUT, VAULT_MAX_RETRIES, VAULT_RATE_LIMIT,
-// VAULT_SRV_LOOKUP, VAULT_DISABLE_REDIRECTS, VAULT_HTTP_PROXY and
-// VAULT_PROXY_ADDR. So the requests go to Address only, the server's
-// certificate is always verified against CAFile (or the system roots), and
-// the client holds no token until its first login. A malformed value in one
+// VAULT_SRV_LOOKUP, VAULT_DISABLE_REDIRECTS, VAULT_HTTP_PROXY,
+// VAULT_PROXY_ADDR and VAULT_WRAP_TTL. So the requests go to Address only,
+// the server's certificate is always verified against CAFile (or the system
+// roots), no answer is response-wrapped, and the client holds no token until
+// its first login. The transport is a new one of its own, never
+// http.DefaultTransport, so nothing set on that reaches the client. A malformed value in one
 // of those variables (VAULT_SKIP_VERIFY=maybe) still fails NewAppRoleClient,
 // since the API client parses them before anything can override them. The
 // standard HTTPS_PROXY, HTTP_PROXY and NO_PROXY variables apply, as for any
@@ -130,6 +133,7 @@ func NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error) {
 	c.ClearToken()
 	c.ClearNamespace()
 	c.SetHeaders(http.Header{vault.RequestHeaderName: []string{"true"}})
+	c.SetWrappingLookupFunc(noWrapping)
 	return &DXAppRoleClient{
 		cfg:    cfg,
 		client: c,
@@ -138,6 +142,12 @@ func NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error) {
 		after:  time.After,
 	}, nil
 }
+
+// noWrapping asks for no response wrapping on any request. Without it the
+// API client falls back to DefaultWrappingLookupFunc, which wraps every
+// answer for VAULT_WRAP_TTL when that is set: a login would return a
+// wrapping token instead of the client token, and a KV read a wrapped answer.
+func noWrapping(_, _ string) string { return "" }
 
 // appRoleAPIConfig is the API configuration of cfg, with everything
 // DefaultConfig took from the environment reset to what cfg says or to the
@@ -156,8 +166,10 @@ func appRoleAPIConfig(cfg AppRoleConfig) (*vault.Config, error) {
 	config.DisableRedirects = false
 	// A new transport: the one DefaultConfig built carries the environment's
 	// TLS settings (InsecureSkipVerify, CAs, client certificate, server name)
-	// and proxy, and ConfigureTLS can add to them but never clear them.
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// and proxy, and ConfigureTLS can add to them but never clear them. Built
+	// by cleanhttp, not cloned from http.DefaultTransport: a process may have
+	// replaced that with another RoundTripper, or changed its settings.
+	transport := cleanhttp.DefaultPooledTransport()
 	transport.Proxy = http.ProxyFromEnvironment
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
@@ -209,6 +221,8 @@ func (c *DXAppRoleClient) Login(ctx context.Context) error {
 		return errors.Wrapf(err, "vault approle login at %s: clone client", c.cfg.Address)
 	}
 	lc.ClearToken()
+	// A clone does not copy the wrapping lookup function: set it again.
+	lc.SetWrappingLookupFunc(noWrapping)
 	secret, err := lc.Logical().WriteWithContext(ctx, loginPath, map[string]any{
 		"role_id":   roleID,
 		"secret_id": secretID,
