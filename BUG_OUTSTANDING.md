@@ -12,6 +12,9 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   their tests back at the module, drop the copy's `NOTICE` paragraph, run the SBOM scan and move this entry
   to `BUG_HISTORY.md`. Check with `go list -m -versions github.com/gorilla/websocket` or
   `git ls-remote --tags https://github.com/gorilla/websocket` (`websocket/gorillaws/README.md`).
+- **Scanners are blind to it**: with the module gone from `go.mod`, no scanner reports a later
+  gorilla/websocket advisory against the copy; check the Go vulnerability database or osv.dev for
+  `github.com/gorilla/websocket` at each release until the copy is retired.
 - **Last checked**: 2026-12-02, newest tag v1.5.3.
 
 ## BUG-002: 15 open code-scanning alerts (CodeQL, Scorecard, SonarCloud)

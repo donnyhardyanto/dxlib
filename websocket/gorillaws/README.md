@@ -26,12 +26,20 @@ with one security fix applied. It exists only until upstream tags a release that
    server as a CONNECT proxy that answers 200 without hijacking the connection; current `net/http` closes
    such a connection, so both fail with `Dial: unexpected EOF` on upstream v1.5.3 as well (Go 1.27.4).
 5. `example_test.go`: imports this folder's path instead of `github.com/gorilla/websocket`.
-6. Not copied: `examples/`, `.github/`, `.circleci/`, `go.mod`, `go.sum`, `README.md`, `.gitignore`.
+6. `doc.go`: reformatted by `gofmt` (doc comment headings and code blocks), which dxlib's CI requires; no text changed.
+7. Not copied: `examples/`, `.github/`, `.circleci/`, `go.mod`, `go.sum`, `README.md`, `.gitignore`.
 
 The package keeps its upstream name, `websocket`, so dxlib's code changed only its import paths
 (`websocket "github.com/donnyhardyanto/dxlib/websocket/gorillaws"`). Its types are not
 `github.com/gorilla/websocket`'s: a consumer that passes dxlib's `*websocket.Conn` or `*websocket.Dialer`
 to code typed against the upstream module imports this path instead.
+
+## Scanners do not see this copy
+
+Removing the module from `go.mod` is what cleared GO-2026-6278 from syft, grype, osv-scanner and govulncheck.
+The same holds for any later advisory: no scanner reports a gorilla/websocket finding against this folder.
+Until the copy is retired, check the Go vulnerability database or osv.dev for `github.com/gorilla/websocket`
+at each dxlib release.
 
 ## Retiring the copy
 
