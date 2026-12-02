@@ -36,6 +36,13 @@ func init() {
 
 type DXDatabaseEventFunc func(dm *DXDatabase, err error)
 
+// DXDatabaseCredentialProvider returns the user name and password for one new
+// connection. It is called for every connection the pool opens, so a
+// credential that changes (a database lease renewed into a new user, a
+// rotated password) is used from the next connection on. It must not return
+// an error text holding the password.
+type DXDatabaseCredentialProvider func(ctx context.Context) (userName string, password string, err error)
+
 type DXDatabaseTx struct {
 	*sqlx.Tx
 	Database *DXDatabase
@@ -93,7 +100,12 @@ type DXDatabase struct {
 	NonSensitiveConnectionString string
 	OnCannotConnect              DXDatabaseEventFunc
 	CreateScriptFiles            []string
-	ConcurrencySemaphore         chan struct{} // Adjust number based on your DB max_connections
+	// CredentialProvider, when set, supplies the user name and password of
+	// every new connection in place of UserName and UserPassword, and
+	// RotateCredentials retires the connections opened with the previous
+	// ones. PostgreSQL only: Connect refuses it for the other engines.
+	CredentialProvider   DXDatabaseCredentialProvider
+	ConcurrencySemaphore chan struct{} // Adjust number based on your DB max_connections
 
 	// Pool configuration
 	PoolMaxOpenConns           int // Maximum open connections (0 = unlimited)
@@ -248,7 +260,12 @@ func (d *DXDatabase) GetConnectionString() (s string, err error) {
 		if err != nil {
 			return "", err
 		}
-		s = fmt.Sprintf("user=%s password=%s host=%s port=%s dbname=%s %s", d.UserName, d.UserPassword, host, portAsString, d.DatabaseName, d.ConnectionOptions)
+		if d.CredentialProvider != nil {
+			// The user and password come from the provider per connection.
+			s = fmt.Sprintf("host=%s port=%s dbname=%s %s", host, portAsString, d.DatabaseName, d.ConnectionOptions)
+		} else {
+			s = fmt.Sprintf("user=%s password=%s host=%s port=%s dbname=%s %s", d.UserName, d.UserPassword, host, portAsString, d.DatabaseName, d.ConnectionOptions)
+		}
 	case base.DXDatabaseTypeSQLServer:
 		host, portAsString, err := net.SplitHostPort(d.Address)
 		if err != nil {
@@ -346,7 +363,7 @@ func (d *DXDatabase) ApplyFromConfiguration() (err error) {
 		d.UserName, err = configurationData.GetStringFromSubMap(d.NameId, "user_name")
 		if err != nil {
 			d.UserName, ok = databaseConfiguration["user_name"].(string)
-			if !ok {
+			if !ok && d.CredentialProvider == nil {
 				if d.MustConnected {
 					return errors.Errorf("mandatory user_name field in Database %s configuration not exist", d.NameId)
 				} else {
@@ -357,7 +374,7 @@ func (d *DXDatabase) ApplyFromConfiguration() (err error) {
 		d.UserPassword, err = configurationData.GetStringFromSubMap(d.NameId, "user_password")
 		if err != nil {
 			d.UserPassword, ok = databaseConfiguration["user_password"].(string)
-			if !ok {
+			if !ok && d.CredentialProvider == nil {
 				if d.MustConnected {
 					return errors.Errorf("mandatory user_password field in Database %s configuration not exist", d.NameId)
 				} else {
@@ -448,6 +465,16 @@ func (d *DXDatabase) Connect() (err error) {
 
 		var connection *sqlx.DB
 
+		if d.CredentialProvider != nil && !isPostgreSQL {
+			return errors.Errorf("database %s/%s: CredentialProvider is supported for PostgreSQL only, not %s", d.NameId, d.NonSensitiveConnectionString, d.DatabaseType.String())
+		}
+		if d.CredentialProvider != nil && d.ConnectionString == "" {
+			d.ConnectionString, err = d.GetConnectionString()
+			if err != nil {
+				return errors.Wrapf(err, "database %s/%s: connection string", d.NameId, d.NonSensitiveConnectionString)
+			}
+		}
+
 		if isPostgreSQL {
 			// PostgreSQL: Use pgxpool for connection management
 			log.Log.Infof("Using pgxpool for PostgreSQL database %s", d.NameId)
@@ -476,6 +503,9 @@ func (d *DXDatabase) Connect() (err error) {
 				poolConfig.MaxConnIdleTime = time.Duration(d.PoolConnMaxIdleTimeMinutes) * time.Minute
 			}
 			poolConfig.HealthCheckPeriod = 1 * time.Minute
+			if d.CredentialProvider != nil {
+				poolConfig.BeforeConnect = d.beforeConnectWithProvider
+			}
 			poolConfig.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
 
 			log.Log.Infof("pgxpool config for %s: MaxConns=%d, MinConns=%d, MaxLifetime=%dm, MaxIdleTime=%dm",
@@ -541,6 +571,40 @@ func (d *DXDatabase) Connect() (err error) {
 		d.Connected = true
 		log.Log.Infof("Connecting to databases %s/%s... done CONNECTED", d.NameId, d.NonSensitiveConnectionString)
 	}
+	return nil
+}
+
+// beforeConnectWithProvider sets the user and password of one new pgx
+// connection from CredentialProvider.
+func (d *DXDatabase) beforeConnectWithProvider(ctx context.Context, cc *pgx.ConnConfig) error {
+	userName, password, err := d.CredentialProvider(ctx)
+	if err != nil {
+		return errors.Wrapf(err, "database %s/%s: credential provider", d.NameId, d.NonSensitiveConnectionString)
+	}
+	if userName == "" {
+		return errors.Errorf("database %s/%s: credential provider returned an empty user name", d.NameId, d.NonSensitiveConnectionString)
+	}
+	cc.User = userName
+	cc.Password = password
+	return nil
+}
+
+// RotateCredentials retires every connection opened with the credentials
+// CredentialProvider returned before: idle connections are closed at once,
+// connections in use are closed when their query or transaction gives them
+// back, so no request in flight fails for it. Connections opened from then on
+// ask CredentialProvider again. Call it when the credential changed (a lease
+// replaced by a new one); a lease renewed with the same user needs nothing.
+// Before Connect it does nothing: the first connections ask the provider.
+func (d *DXDatabase) RotateCredentials() error {
+	if d.CredentialProvider == nil {
+		return errors.Errorf("database %s/%s: RotateCredentials needs a CredentialProvider", d.NameId, d.NonSensitiveConnectionString)
+	}
+	if d.PgxPool == nil {
+		return nil
+	}
+	d.PgxPool.Reset()
+	log.Log.Infof("Database %s/%s: credentials rotated, connections of the previous credentials close as they are released", d.NameId, d.NonSensitiveConnectionString)
 	return nil
 }
 

@@ -24,6 +24,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+// DXRedisCredentialProvider returns the user name and password for one new
+// connection. An empty user name authenticates the default user with the
+// password alone. It is called for every connection the pool opens, so a
+// credential that changes (an ACL user from a renewed lease, a rotated
+// password) is used from the next connection on. It must not return an error
+// text holding the password.
+type DXRedisCredentialProvider func(ctx context.Context) (userName string, password string, err error)
+
 type DXRedis struct {
 	Owner            *DXRedisManager
 	NameId           string
@@ -65,6 +73,18 @@ type DXRedis struct {
 	// TLS is the parsed block behind TLSConfig when it came from a block; nil
 	// when TLSConfig was set directly. Kept for its Summary() in the log.
 	TLS *utilsTLS.DXClientTLS
+
+	// CredentialProvider, when set, supplies the AUTH of every new
+	// connection in place of UserName and Password: each connection sends
+	// AUTH with what it returns, then SELECT DatabaseIndex. Single node only:
+	// Connect refuses it with Sentinel, whose own connections take no data
+	// node AUTH. go-redis v8 cannot close the pool's connections on demand,
+	// so connections opened with an earlier credential are retired in two
+	// ways: MaxConnAgeMinutes (set it under the time between a new
+	// credential and the revocation of the old one), and a connection the
+	// server drops when the old user is removed, which go-redis replaces and
+	// retries on a new connection (MaxRetries, default 3).
+	CredentialProvider DXRedisCredentialProvider
 }
 
 type DXRedisManager struct {
@@ -286,6 +306,9 @@ func (r *DXRedis) Connect() (err error) {
 			return errors.Wrapf(err, "Cannot configure to Redis %s to connect (%s)", r.NameId, err.Error())
 		}
 		var connection redis.UniversalClient
+		if r.CredentialProvider != nil && r.HasSentinel {
+			return errors.Errorf("Redis %s: CredentialProvider is supported for a single node only, not with Sentinel master=%q", r.NameId, r.SentinelMasterName)
+		}
 		if r.HasSentinel {
 			log.Log.Infof("Connecting to Redis %s via Sentinel master=%q sentinels=%v db=%d %s... start",
 				r.NameId, r.SentinelMasterName, r.SentinelAddresses, r.DatabaseIndex, r.tlsSummary())
@@ -392,11 +415,18 @@ func (r *DXRedis) ringOptions() *redis.RingOptions {
 		DB:        r.DatabaseIndex,
 		TLSConfig: r.effectiveTLSConfig(),
 	}
-	if r.HasUserName {
-		o.Username = r.UserName
-	}
-	if r.HasPassword {
-		o.Password = r.Password
+	if r.CredentialProvider != nil {
+		// AUTH and SELECT run in OnConnect: go-redis sends SELECT before
+		// OnConnect, which an unauthenticated connection is refused.
+		o.DB = 0
+		o.OnConnect = r.onConnectWithProvider
+	} else {
+		if r.HasUserName {
+			o.Username = r.UserName
+		}
+		if r.HasPassword {
+			o.Password = r.Password
+		}
 	}
 	if r.PoolSize > 0 {
 		o.PoolSize = r.PoolSize
@@ -423,10 +453,49 @@ func (r *DXRedis) probe() error {
 		Username:  o.Username,
 		Password:  o.Password,
 		TLSConfig: o.TLSConfig,
+		OnConnect: o.OnConnect,
 		PoolSize:  1,
 	})
 	defer func() { _ = c.Close() }()
 	return c.Ping(r.Context).Err()
+}
+
+// onConnectError is a layer for go-redis v8 to take off: its getConn returns
+// errors.Unwrap of an initConn error, which would drop the wrap that names the
+// Redis, the step and the user. Unwrap gives that wrap back whole.
+type onConnectError struct{ err error }
+
+func (e onConnectError) Error() string { return e.err.Error() }
+func (e onConnectError) Unwrap() error { return e.err }
+
+// onConnectWithProvider authenticates one new connection with what
+// CredentialProvider returns, then selects DatabaseIndex.
+func (r *DXRedis) onConnectWithProvider(ctx context.Context, cn *redis.Conn) error {
+	if err := r.authAndSelect(ctx, cn); err != nil {
+		return onConnectError{err}
+	}
+	return nil
+}
+
+func (r *DXRedis) authAndSelect(ctx context.Context, cn *redis.Conn) error {
+	userName, password, err := r.CredentialProvider(ctx)
+	if err != nil {
+		return errors.Wrapf(err, "Redis %s at %s: credential provider", r.NameId, r.Address)
+	}
+	if userName != "" {
+		err = cn.AuthACL(ctx, userName, password).Err()
+	} else {
+		err = cn.Auth(ctx, password).Err()
+	}
+	if err != nil {
+		return errors.Wrapf(err, "Redis %s at %s: AUTH as user %q from the credential provider", r.NameId, r.Address, userName)
+	}
+	if r.DatabaseIndex > 0 {
+		if err := cn.Select(ctx, r.DatabaseIndex).Err(); err != nil {
+			return errors.Wrapf(err, "Redis %s at %s: SELECT %d", r.NameId, r.Address, r.DatabaseIndex)
+		}
+	}
+	return nil
 }
 
 func (r *DXRedis) failoverOptions() *redis.FailoverOptions {
