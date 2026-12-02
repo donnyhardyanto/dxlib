@@ -34,7 +34,8 @@ This document lists every exported identifier in dxlib — types, constants, var
 | `time` | `github.com/donnyhardyanto/dxlib/time` | Timezone-aware day boundary calculations |
 | `types` | `github.com/donnyhardyanto/dxlib/types` | API parameter type constants shared across packages |
 | `state_diagram` | `github.com/donnyhardyanto/dxlib/state_diagram` | Finite state machine |
-| `vault` | `github.com/donnyhardyanto/dxlib/vault` | HashiCorp Vault client for secrets |
+| `vault` | `github.com/donnyhardyanto/dxlib/vault` | HashiCorp Vault / OpenBao client: static-token secrets at startup, and an AppRole client with token renewal, a CA file and KV v2 read by path and version, metadata, write and version delete |
+| `messaging/fcm` | `github.com/donnyhardyanto/dxlib/messaging/fcm` | Firebase Cloud Messaging clients cached per application, replaced when the credential version changes, with client options (endpoint) |
 | `otel` | `github.com/donnyhardyanto/dxlib/otel` | OpenTelemetry setup, metrics (histograms and counters) |
 | `endpoint_rate_limiter` | `github.com/donnyhardyanto/dxlib/endpoint_rate_limiter` | Redis-backed per-endpoint rate limiting |
 | `login_system` | `github.com/donnyhardyanto/dxlib/login_system` | Session and token management (Redis + DB) |
@@ -523,10 +524,12 @@ Multi-database connectivity via `jmoiron/sqlx`. Supports PostgreSQL (pgx), MySQL
 | `Connected` | `bool` | Current connection state |
 | `Connection` | `*sqlx.DB` | Active connection (nil if not connected) |
 | `PgxPool` | `*pgxpool.Pool` | PostgreSQL connection pool (PostgreSQL only) |
+| `CredentialProvider` | `DXDatabaseCredentialProvider` | `func(ctx) (userName, password string, err error)`. When set, every new connection takes its user and password from it (pgx `BeforeConnect`), in place of `UserName` and `UserPassword`, which the configuration may then leave out. PostgreSQL only: `Connect` refuses it for the other engines. Its error text must not hold the password |
 
 | Method | Description |
 |---|---|
 | `EnsureConnection() error` | Reconnects if disconnected. Called before every query. |
+| `RotateCredentials() error` | After `CredentialProvider` starts returning a new credential (a database lease replaced): closes the idle connections at once and every connection in use when its query or transaction releases it (pgx pool `Reset`), so no request in flight fails; new connections ask the provider. A lease renewed with the same user needs no call. Before `Connect`, nothing to do. Refused without a provider |
 | `TransactionBegin(ctx context.Context, isolationLevel DXDatabaseTxIsolationLevel) (*DXDatabaseTx, error)` | Starts a transaction. |
 
 **`DXDatabaseTx`** — Active transaction.
@@ -650,6 +653,7 @@ Redis client wrapper using `go-redis/v8`. Supports a single node (ring), Sentine
 | `Connection` | `redis.UniversalClient` | Active client: `*redis.Ring` (single node) or `*redis.Client` (Sentinel) |
 | `TLSConfig` | `*tls.Config` | TLS for the connection; `nil` = plain TCP. Set it directly on a struct built by hand (`IsConfigured=true`), or let the `tls` block fill it. Applied to the ring and, under Sentinel, to the sentinels and the data nodes; a `MinVersion` below TLS 1.2 is raised to TLS 1.2 |
 | `TLS` | `*utilsTLS.DXClientTLS` | The parsed `tls` block behind `TLSConfig`; `nil` when `TLSConfig` was set directly |
+| `CredentialProvider` | `DXRedisCredentialProvider` | `func(ctx) (userName, password string, err error)`. When set, every new connection sends `AUTH` with what it returns (password alone for an empty user name), then `SELECT DatabaseIndex`, in place of `UserName` and `Password`. Single node only: `Connect` refuses it with Sentinel. go-redis v8 cannot close its pool on demand, so connections of an earlier credential go when `MaxConnAgeMinutes` passes (set it under the time between a new credential and the old one's revocation), or when the server drops them as the old user is removed, after which go-redis retries the command on a new connection (`MaxRetries`, default 3). Its error text must not hold the password |
 
 | Method | Description |
 |---|---|
@@ -1219,6 +1223,54 @@ HashiCorp Vault client for fetching secrets at startup. Used by `secure_memory.S
 |---|---|
 | `NewVaultVendor(vendor, address, token, prefix, path string) *DXVault` | Creates base vault config. |
 | `NewHashiCorpVault(address, token, prefix, path string) *DXHashicorpVault` | Creates and returns a HashiCorp Vault client. Call `Start()` before use. |
+
+### AppRole client
+
+**`DXAppRoleClient`**, made by `NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error)`: a Vault or OpenBao client that logs in with AppRole, keeps its token alive, and reads and writes KV version 2 secrets at any path. Safe for concurrent use. `NewAppRoleClient` reads no file and makes no request, and ignores an ambient `VAULT_TOKEN`.
+
+**`AppRoleConfig`**
+| Field | Description |
+|---|---|
+| `Address` | Server URL |
+| `CAFile` | PEM file of the CA (or CAs) of the server's certificate; empty: the system roots |
+| `RoleIDFile`, `SecretIDFile` | Files holding the role_id and secret_id, both read again at every login and never cached, so a secret_id rotated on disk is used at the next login |
+| `AppRoleMount` | Mount of the AppRole auth method; default `approle` |
+| `Timeout` | Per request; default 30 s |
+| `OnAuthError func(error)` | Called from the renewal goroutine with every failed renewal or login; the error names the operation and the server, never a credential |
+| `OnLogin func()` | Called after a login that follows a failure succeeds |
+
+| Method | Description |
+|---|---|
+| `Start(ctx) error` | Logs in and starts the renewal goroutine. A failed first login is returned and starts nothing |
+| `Stop()` | Ends the renewal goroutine and waits for it |
+| `Login(ctx) error`, `Renew(ctx) error` | One login, one token renewal |
+| `TokenTTL() (time.Duration, bool)` | TTL of the current token as of its last login or renewal, and whether it is renewable |
+| `KVRead(ctx, mount, path) (*KVSecret, error)` | Latest version |
+| `KVReadVersion(ctx, mount, path, version int) (*KVSecret, error)` | One version; 0 is the latest |
+| `KVMetadata(ctx, mount, path) (*KVMetadata, error)`, `KVCurrentVersion(ctx, mount, path) (int, error)` | Metadata (current, oldest and max versions, update time) without reading a value |
+| `KVWrite(ctx, mount, path, data map[string]any) (int, error)` | Writes a new version and returns its number |
+| `KVDeleteVersions(ctx, mount, path, versions ...int) error` | Soft-deletes versions (they can be undeleted on the server) |
+| `Client() *vault.Client`, `Address() string` | The underlying API client, the configured address |
+
+Renewal: the token is renewed when two thirds of its TTL have passed. When the renewal fails, the token is not renewable, or what a renewal leaves is under a third of the TTL at login (near its max TTL), the client logs in again; a failed login is retried with a backoff of 1 s doubling to 1 min, each failure reported to `OnAuthError`. Every KV error names the mount, the path, the version where there is one, and the server, never a value.
+
+**`KVSecret`** — `Data map[string]any`, `Version int`, `CreatedTime time.Time`, `Deleted bool` (a version deleted or destroyed; `Data` is nil then). **`KVMetadata`** — `CurrentVersion`, `OldestVersion`, `MaxVersions int`, `UpdatedTime time.Time`.
+
+---
+
+## `messaging/fcm`
+
+**Import:** `github.com/donnyhardyanto/dxlib/messaging/fcm`
+
+Firebase Cloud Messaging clients, one per application id, in `FirebaseAppManager` (the package's `Manager`, or `NewFirebaseAppManager()`, which also holds a `Limiter` of 500 messages a minute).
+
+| Method | Description |
+|---|---|
+| `StoreApplicationVersion(ctx, applicationId int64, credentialVersion string, serviceAccountData utils.JSON, opts ...option.ClientOption) (*FirebaseServiceAccount, error)` | The client for the service account at `credentialVersion` (a secret store's version, a hash: any text that changes with the credential). The cached client is returned while its version matches; another version builds a new client and replaces the cached one, while a client already handed out keeps working. `opts` come after the credentials: `option.WithEndpoint(url)` sends to `url + "/projects/<project id>/messages:send"` in place of `https://fcm.googleapis.com/v1`; the OAuth token is still fetched from the service account's `token_uri`. Concurrent callers with the same new version get one client. Errors name the application and the version, never the service account |
+| `StoreApplication(ctx, applicationId int64, serviceAccountData utils.JSON) (*FirebaseServiceAccount, error)` | The cached client, or a new one cached with an empty version. A cached client is kept whatever `serviceAccountData` holds |
+| `GetServiceAccount(applicationId int64) (*FirebaseServiceAccount, error)`, `RemoveApp(applicationId int64)` | Read and drop the cached client |
+
+**`FirebaseServiceAccount`** — `App *firebase.App`, `Client *messaging.Client`, `CredentialVersion string`.
 
 ---
 
