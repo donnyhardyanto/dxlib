@@ -400,3 +400,72 @@ func VerifiedPeerCertificate(r *http.Request) *x509.Certificate {
 func PeerIdentityFromRequest(r *http.Request) string {
 	return utilsTLS.PeerIdentity(VerifiedPeerCertificate(r))
 }
+
+// DeclaredListColumns returns the columns a paging-list operation declares
+// for its rows: the properties of the row items under list.rows in the
+// template of its 200 response, in declaration order. The template may start
+// at the response body (data.list.rows) or at its data member (list.rows), as
+// the standard templates do. ok is false when no 200 response declares row
+// properties. Two 200 responses that declare different columns are an error,
+// since the list can answer only one set.
+func (aep *DXAPIEndPoint) DeclaredListColumns() (columns []string, ok bool, err error) {
+	if aep == nil || aep.ResponsePossibilities == nil {
+		return nil, false, nil
+	}
+	names := make([]string, 0, len(*aep.ResponsePossibilities))
+	for name := range *aep.ResponsePossibilities {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	from := ""
+	for _, name := range names {
+		rp := (*aep.ResponsePossibilities)[name]
+		if rp.StatusCode != http.StatusOK {
+			continue
+		}
+		rows := declaredListRows(rp.DataTemplate)
+		if rows == nil || len(rows.Children) == 0 {
+			continue
+		}
+		found := make([]string, 0, len(rows.Children))
+		for _, c := range rows.Children {
+			found = append(found, c.NameId)
+		}
+		if ok && strings.Join(found, ",") != strings.Join(columns, ",") {
+			return nil, false, errors.Errorf("LIST_COLUMNS_DIFFER_BETWEEN_RESPONSES:%s %s:%s=[%s]:%s=[%s]",
+				aep.Method, aep.Uri, from, strings.Join(columns, ","), name, strings.Join(found, ","))
+		}
+		columns, ok, from = found, true, name
+	}
+	return columns, ok, nil
+}
+
+// declaredListRows finds list.rows, or data.list.rows, in a response template.
+func declaredListRows(template []*DXAPIEndPointParameter) *DXAPIEndPointParameter {
+	child := func(params []DXAPIEndPointParameter, name string) *DXAPIEndPointParameter {
+		for i := range params {
+			if params[i].NameId == name {
+				return &params[i]
+			}
+		}
+		return nil
+	}
+	for _, p := range template {
+		if p == nil {
+			continue
+		}
+		switch p.NameId {
+		case "list":
+			if rows := child(p.Children, "rows"); rows != nil {
+				return rows
+			}
+		case "data":
+			if list := child(p.Children, "list"); list != nil {
+				if rows := child(list.Children, "rows"); rows != nil {
+					return rows
+				}
+			}
+		}
+	}
+	return nil
+}

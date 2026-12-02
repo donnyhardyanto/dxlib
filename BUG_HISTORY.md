@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-007: a paging list could answer only the table's OrderByFieldNames as its columns
+
+- **Reported**: 2026-12-02, by a consuming project that works around it. An operation whose 200 response
+  declares its rows' properties (a view's columns beyond the sortable ones) still got only
+  `OrderByFieldNames`; a caller could pre-set `qb.OutFields`, but that skipped the decryption mapping, so
+  an encrypted column came back as ciphertext.
+- **Cause**: `DoPagingWithSelectQueryBuilder` had one column source and applied the decryption mapping to
+  it alone.
+- **Fixed**: 2026-12-02, in the commit that says `Fixes BUG-007`. `DXAPIEndPoint.DeclaredListColumns`
+  reads the row properties under `list.rows` (or `data.list.rows`) of the 200 response;
+  `DXRawTable.AnswerDeclaredListColumns` (off by default) makes `DoRequestSearchPagingList` answer them,
+  each checked as a plain column name; `TableSelectQueryBuilder.ListColumns` carries them and gets the same
+  decryption mapping; an operation that declares none keeps `OrderByFieldNames`.
+  `TestDeclaredListColumns*`, `TestListOutFieldsDecryptsDeclaredColumns`.
+
 ## BUG-006: the items of an array parameter were not checked against their enum
 
 - **Reported**: 2026-12-02, by a consuming project that works around it. A document's

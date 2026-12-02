@@ -28,6 +28,12 @@ type TableInterface interface {
 type TableSelectQueryBuilder struct {
 	*builder.SelectQueryBuilder
 	TableInterface TableInterface
+
+	// ListColumns names the columns a paging list answers, when set and
+	// OutFields is not. The table turns each encrypted one into its
+	// decryption expression, as it does for OrderByFieldNames, which it
+	// answers when this is empty.
+	ListColumns []string
 }
 
 // NewTableSelectQueryBuilder creates a new TableSelectQueryBuilder with table interface for validation

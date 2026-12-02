@@ -58,6 +58,12 @@ type DXRawTable struct {
 	OrderByFieldNames               []string
 	FilterableFieldNames            []string // Whitelist of fields that can be filtered via filter_key_values
 	DownloadableOrderByFieldNames   []string // If set, used for SELECT in download. Falls back to OrderByFieldNames if nil.
+
+	// AnswerDeclaredListColumns makes DoRequestSearchPagingList answer the
+	// columns the operation declares for its rows (api
+	// DXAPIEndPoint.DeclaredListColumns) instead of OrderByFieldNames. An
+	// operation that declares none still answers OrderByFieldNames.
+	AnswerDeclaredListColumns bool
 }
 
 // EnsureDatabase ensures databases connection is initialized
@@ -290,37 +296,11 @@ func (t *DXRawTable) DoPagingWithSelectQueryBuilder(ctx context.Context, l *log.
 
 		// Only set OutFields if not already pre-set by caller (e.g. DoRequestSearchPagingDownload)
 		if len(qb.OutFields) == 0 {
-			// Use OrderByFieldNames to control which columns are returned
-			var outFields []string
-
-			if len(t.EncryptionColumnDefs) > 0 {
-				dbType := base.StringToDXDatabaseType(dtx.Tx.DriverName())
-				encryptionColumns := t.convertEncryptionColumnDefsForSelect()
-
-				// Process each field in OrderByFieldNames
-				for _, fieldName := range t.OrderByFieldNames {
-					added := false
-					// Check if this field needs runtime decryption
-					for _, col := range encryptionColumns {
-						if col.AliasName == fieldName && !col.ViewHasDecrypt {
-							// Field needs runtime decryption - add decryption expression
-							expr := db.DecryptExpression(dbType, col.FieldName, col.EncryptionKeyDef.SessionKey)
-							outFields = append(outFields, fmt.Sprintf("%s AS %s", expr, fieldName))
-							added = true
-							break
-						}
-					}
-					if !added {
-						// Field doesn't need runtime decryption - add as-is
-						outFields = append(outFields, fieldName)
-					}
-				}
-			} else {
-				// No encryption - use OrderByFieldNames directly
-				outFields = t.OrderByFieldNames
+			columns := t.OrderByFieldNames
+			if len(qb.ListColumns) > 0 {
+				columns = qb.ListColumns
 			}
-
-			qb.OutFields = outFields
+			qb.OutFields = t.listOutFields(base.StringToDXDatabaseType(dtx.Tx.DriverName()), columns)
 		}
 
 		// Select
@@ -341,6 +321,53 @@ func (t *DXRawTable) DoPagingWithSelectQueryBuilder(ctx context.Context, l *log.
 		return nil, txErr
 	}
 	return pagingResult, nil
+}
+
+// listOutFields is the SELECT list for the given columns: a column the table
+// stores encrypted, and whose view does not decrypt it, becomes its
+// decryption expression under its own name; every other column is selected
+// as it is.
+func (t *DXRawTable) listOutFields(dbType base.DXDatabaseType, columns []string) []string {
+	if len(t.EncryptionColumnDefs) == 0 {
+		return columns
+	}
+	encryptionColumns := t.convertEncryptionColumnDefsForSelect()
+	outFields := make([]string, 0, len(columns))
+	for _, fieldName := range columns {
+		added := false
+		for _, col := range encryptionColumns {
+			if col.AliasName == fieldName && !col.ViewHasDecrypt {
+				expr := db.DecryptExpression(dbType, col.FieldName, col.EncryptionKeyDef.SessionKey)
+				outFields = append(outFields, fmt.Sprintf("%s AS %s", expr, fieldName))
+				added = true
+				break
+			}
+		}
+		if !added {
+			outFields = append(outFields, fieldName)
+		}
+	}
+	return outFields
+}
+
+// declaredListColumns is the column list DoRequestSearchPagingList puts on
+// qb: the operation's declared columns when the table answers them and the
+// caller set neither OutFields nor ListColumns, else nil. A declared name that
+// is not a plain identifier is refused, since it goes into the SELECT list.
+func (t *DXRawTable) declaredListColumns(ep *api.DXAPIEndPoint, qb *tableQueryBuilder.TableSelectQueryBuilder) ([]string, error) {
+	if !t.AnswerDeclaredListColumns || len(qb.OutFields) > 0 || len(qb.ListColumns) > 0 {
+		return nil, nil
+	}
+	columns, ok, err := ep.DeclaredListColumns()
+	if err != nil || !ok {
+		return nil, err
+	}
+	for _, c := range columns {
+		if err := validateFieldName(c); err != nil {
+			return nil, errors.Wrapf(err, "LIST_COLUMN_DECLARED_BY_%s_%s_IS_NOT_A_COLUMN_NAME", ep.Method, ep.Uri)
+		}
+	}
+	return columns, nil
 }
 
 // PagingWithSelectQueryBuilder executes a paging query using TableSelectQueryBuilder.
@@ -439,6 +466,14 @@ func (t *DXRawTable) DoRequestSearchPagingList(aepr *api.DXAPIEndPointRequest, q
 	qb.Limit(rowPerPage)
 	if pageIndex > 0 {
 		qb.Offset(pageIndex * rowPerPage)
+	}
+
+	declared, err := t.declaredListColumns(aepr.EndPoint, qb)
+	if err != nil {
+		return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "LIST_COLUMNS_OF_THE_OPERATION:%s", err.Error())
+	}
+	if declared != nil {
+		qb.ListColumns = declared
 	}
 
 	result, err := t.DoPagingWithSelectQueryBuilder(aepr.Context, &aepr.Log, qb)
