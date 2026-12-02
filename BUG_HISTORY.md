@@ -2,6 +2,16 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-010: VaultMapString put a secret value that is not a string into its error
+
+- **Reported**: 2026-12-02, found while adding the AppRole client: `VaultMapString` answered a value that is
+  not a string (a number, a map) with `vault value for key <key> is not a string: <value>`, so the secret
+  itself reached the error and every log line that printed it.
+- **Cause**: the error formatted the value with `%v`.
+- **Fixed**: 2026-12-02. Commit `2c9528f` changed the error to name the key, the path and the value's type
+  (`%T`), never the value; the commit that says `Fixes BUG-010` adds `TestVaultMapStringErrorHoldsNoValue`,
+  which fails on the old line.
+
 ## BUG-008: client WebSocket frames were masked with keys from math/rand (GO-2026-6278)
 
 - **Reported**: 2026-12-02, by the owner, from osv-scanner on `go.mod`: GO-2026-6278 /
