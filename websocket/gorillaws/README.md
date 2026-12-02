@@ -25,9 +25,13 @@ with one security fix applied. It exists only until upstream tags a release that
 4. `client_server_test.go`: `TestProxyDial` and `TestProxyAuthorizationDial` are skipped. They use the test
    server as a CONNECT proxy that answers 200 without hijacking the connection; current `net/http` closes
    such a connection, so both fail with `Dial: unexpected EOF` on upstream v1.5.3 as well (Go 1.27.4).
-5. `example_test.go`: imports this folder's path instead of `github.com/gorilla/websocket`.
-6. `doc.go`: reformatted by `gofmt` (doc comment headings and code blocks), which dxlib's CI requires; no text changed.
-7. Not copied: `examples/`, `.github/`, `.circleci/`, `go.mod`, `go.sum`, `README.md`, `.gitignore`.
+5. `client_server_test.go`: the test server's handler (`cstHandler`) logs through its test only while the
+   test runs, and through the `log` package after it. The handler of a hijacked connection can outlive the
+   test (`httptest.Server.Close` does not wait for it), and its late `t.Logf` was a data race under
+   `go test -race` (about 1 run in 15 on Go 1.27.4; 0 in 60 after the change).
+6. `example_test.go`: imports this folder's path instead of `github.com/gorilla/websocket`.
+7. `doc.go`: reformatted by `gofmt` (doc comment headings and code blocks), which dxlib's CI requires; no text changed.
+8. Not copied: `examples/`, `.github/`, `.circleci/`, `go.mod`, `go.sum`, `README.md`, `.gitignore`.
 
 The package keeps its upstream name, `websocket`, so dxlib's code changed only its import paths
 (`websocket "github.com/donnyhardyanto/dxlib/websocket/gorillaws"`). Its types are not

@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -45,7 +46,37 @@ var cstDialer = Dialer{
 	HandshakeTimeout: 30 * time.Second,
 }
 
-type cstHandler struct{ *testing.T }
+// cstHandler logs through its test only while the test runs. The handler
+// goroutine of a hijacked connection can outlive the test (httptest.Server.Close
+// does not wait for it), and a t.Logf after the test returned is a data race
+// under -race; such late lines go to the log package instead.
+type cstHandler struct{ *cstLog }
+
+type cstLog struct {
+	mu   sync.Mutex
+	t    *testing.T
+	done bool
+}
+
+func newCstHandler(t *testing.T) cstHandler {
+	l := &cstLog{t: t}
+	t.Cleanup(func() {
+		l.mu.Lock()
+		l.done = true
+		l.mu.Unlock()
+	})
+	return cstHandler{l}
+}
+
+func (l *cstLog) Logf(format string, args ...interface{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.done {
+		log.Printf("after test end: "+format, args...)
+		return
+	}
+	l.t.Logf(format, args...)
+}
 
 type cstServer struct {
 	*httptest.Server
@@ -61,7 +92,7 @@ const (
 
 func newServer(t *testing.T) *cstServer {
 	var s cstServer
-	s.Server = httptest.NewServer(cstHandler{t})
+	s.Server = httptest.NewServer(newCstHandler(t))
 	s.Server.URL += cstRequestURI
 	s.URL = makeWsProto(s.Server.URL)
 	return &s
@@ -69,7 +100,7 @@ func newServer(t *testing.T) *cstServer {
 
 func newTLSServer(t *testing.T) *cstServer {
 	var s cstServer
-	s.Server = httptest.NewTLSServer(cstHandler{t})
+	s.Server = httptest.NewTLSServer(newCstHandler(t))
 	s.Server.URL += cstRequestURI
 	s.URL = makeWsProto(s.Server.URL)
 	return &s
