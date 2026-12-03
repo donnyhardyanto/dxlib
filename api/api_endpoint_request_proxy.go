@@ -62,6 +62,30 @@ func (aepr *DXAPIEndPointRequest) ProxyHTTPAPIClient(method string, url string, 
 // connection instead of an answer.
 var HTTPClientDoTimeout time.Duration
 
+// appendQuery adds an encoded query to rawUrl. A query the url already carries
+// is kept as it was written, and the new one follows it after '&'; a fragment
+// stays at the end; with nothing to add, the url is returned unchanged, with no
+// trailing '?'.
+//
+// The url and the query were joined with a bare '?', so a url that already held
+// "?a=1" went out as "?a=1?b=2": the downstream read a as "1?b=2" and never saw b.
+func appendQuery(rawUrl string, encodedQuery string) (string, error) {
+	if encodedQuery == "" {
+		return rawUrl, nil
+	}
+	u, err := neturl.Parse(rawUrl)
+	if err != nil {
+		return "", err
+	}
+	if u.RawQuery == "" {
+		u.RawQuery = encodedQuery
+	} else {
+		u.RawQuery = u.RawQuery + "&" + encodedQuery
+	}
+	u.ForceQuery = false
+	return u.String(), nil
+}
+
 func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters utils.JSON, headers map[string]string) (response *http.Response, err error) {
 	var client = utilsHttpClient.NewHTTPClient(HTTPClientDoTimeout)
 	var request *http.Request
@@ -73,8 +97,10 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters ut
 		for k, v := range parameters {
 			query.Set(k, fmt.Sprintf("%v", v))
 		}
-		effectiveUrl = url + "?" + query.Encode()
-		request, err = http.NewRequest(method, effectiveUrl, nil)
+		effectiveUrl, err = appendQuery(url, query.Encode())
+		if err == nil {
+			request, err = http.NewRequest(method, effectiveUrl, nil)
+		}
 	} else {
 		var parametersAsJSONString []byte
 		parametersAsJSONString, err = json.Marshal(parameters)

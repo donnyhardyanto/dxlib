@@ -2,6 +2,17 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-069: HTTPClientDo put a second '?' into a GET url that already held a query
+
+- **Reported**: 2026-12-04, from the review of BUG-064's fix. For a GET, `HTTPClientDo` (and `HTTPClient`,
+  `HTTPClient2` and `ProxyHTTPAPIClient`, which call it) joined the url and the parameters with a bare `?`.
+  A url that already held a query, `https://host/p?a=1` with `b=2`, went out as `?a=1?b=2`: the downstream
+  read `a` as `1?b=2` and never saw `b`. An empty or nil parameter map left a trailing `?`.
+- **Cause**: `api/api_endpoint_request_proxy.go` (`HTTPClientDo`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-069`: the url is parsed with `net/url`; its own
+  query is kept as written and the escaped parameters follow it after `&`; with no parameters the url is
+  sent unchanged. A fragment stays at the end. `TestHTTPClientDoKeepsAQueryTheUrlAlreadyCarries` covers it.
+
 ## BUG-068: DXDatabaseTx.TxDelete dropped the result of a delete and the error of a failed one
 
 - **Reported**: 2026-12-03, found while writing the test for BUG-066 in the audit of `login_system/`. The error

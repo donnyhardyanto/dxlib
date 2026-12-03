@@ -32,8 +32,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   without `.` or `-` must be the digits alone. Affected: clients that sent spaces or other characters around
   the number. Do: send the bare digits or the dotted form.
 - **BUG-049, `api` `DXAPIManager.StopAll`.** Before: it did not stop the servers and waited until the group's
-  context was cancelled another way. Now: it shuts every server down and returns. Affected: services that
-  call it and relied on it blocking. Do: nothing, unless shutdown order depended on the old wait.
+  context was cancelled another way. Now: it shuts every server down, then waits for the error group it was
+  started with, so it returns once everything else in that group has ended too. Affected: services that call
+  it and relied on it blocking. Do: nothing, unless shutdown order depended on the old wait. `DXApp.Stop`
+  stops the tasks first, and `task.DXTaskManager.StopAll` still does not stop them, so in an app with tasks
+  `Stop` still blocks there (open, not yet fixed).
 - **BUG-050, `api` `GetIPAddress`.** Before: a bare IPv6 address in `X-Proxy-Client-IP`, `X-Forwarded-For` or
   `X-Real-IP` came back as `""`. Now: the address itself, without brackets. Affected: audit logs and rate
   limits keyed on the client address, which saw every such IPv6 client as one empty address. Do: nothing.
@@ -94,6 +97,12 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   on every logout, kick and expiry in DBOnly and RedisWithDB mode. Now: the result and the error are
   returned. Affected: callers of these in a transaction, and DB-mode session stores. Do: handle the error a
   failed delete now returns.
+- **BUG-069, `api` `HTTPClientDo` GET url** (also `HTTPClient`, `HTTPClient2`, `ProxyHTTPAPIClient`). Before:
+  the parameters were joined to the url with a bare `?`, so a url that already held a query went out as
+  `?a=1?b=2` (the downstream read `a` as `1?b=2` and no `b`), and no parameters left a trailing `?`. Now: the
+  url's own query is kept as written and the parameters follow it after `&`; with none, the url goes out
+  unchanged. Affected: callers that put a query in the url, or that worked around the stray `?`. Do: drop
+  any such workaround.
 
 ## Reporting bugs and contributing
 
