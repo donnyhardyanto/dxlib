@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-065: sso read the user table's id column from the login column's key
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `sso/`. For `db_password` organizations
+  `ApplyData` set `DatabaseTableUserFieldUserId` from `database_table_user_field_user_login`, so it always
+  named the login column and no configuration could name the id column.
+- **Cause**: `sso/sso.go` (`DXOrganization.ApplyData`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-065`: it is read from
+  `database_table_user_field_user_id`; a configuration without that key keeps the login column, as before,
+  and one where it is not a string is refused naming the key. `TestApplyDataReadsTheUserIdColumnFromItsOwnKey`,
+  `TestApplyDataFallsBackToTheLoginColumnForTheUserId` and `TestApplyDataRefusesAUserIdColumnOfTheWrongType`
+  cover it.
+
 ## BUG-064: HTTPClientDo sent GET parameters unescaped
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `api/`. For a GET, `HTTPClientDo` (and

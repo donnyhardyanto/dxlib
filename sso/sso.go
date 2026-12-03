@@ -134,7 +134,14 @@ func (o *DXOrganization) ApplyData(d utils.JSON) (err error) {
 		o.DatabaseNameId = field.str("database_nameid")
 		o.DatabaseTableUser = field.str("database_table_user")
 		o.DatabaseTableUserFieldUserLogin = field.str("database_table_user_field_user_login")
-		o.DatabaseTableUserFieldUserId = field.str("database_table_user_field_user_login")
+		// The id column has its own key; a configuration written before it
+		// existed keeps the login column, which is what every earlier release
+		// read for both.
+		if _, ok := d["database_table_user_field_user_id"]; ok {
+			o.DatabaseTableUserFieldUserId = field.str("database_table_user_field_user_id")
+		} else {
+			o.DatabaseTableUserFieldUserId = o.DatabaseTableUserFieldUserLogin
+		}
 		o.DatabaseTablePassword = field.str("database_table_password")
 		o.DatabaseTablePasswordFieldUserId = field.str("database_table_password_field_user_id")
 		o.DatabaseTablePasswordFieldValue = field.str("database_table_password_field_value")
