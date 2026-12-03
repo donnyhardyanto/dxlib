@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
@@ -14,6 +15,12 @@ import (
 
 // SQLPartUpdateSetFieldValues generates the SET clause for UPDATE statements
 func SQLPartUpdateSetFieldValues(setFieldValues utils.JSON, driverName string) (s string) {
+	return sqlPartUpdateSetFieldValues(setFieldValues, driverName, nil)
+}
+
+// sqlPartUpdateSetFieldValues is SQLPartUpdateSetFieldValues with the
+// placeholder name of each column taken from paramNames when it is there.
+func sqlPartUpdateSetFieldValues(setFieldValues utils.JSON, driverName string, paramNames map[string]string) (s string) {
 	if len(setFieldValues) == 0 {
 		return ""
 	}
@@ -37,13 +44,64 @@ func SQLPartUpdateSetFieldValues(setFieldValues utils.JSON, driverName string) (
 			case SQLExpression:
 				setPart = formattedKey + "=" + SQLExpressionForDriver(v, driverName)
 			default:
-				setPart = formattedKey + "=:" + k
+				paramName := k
+				if n, ok := paramNames[k]; ok {
+					paramName = n
+				}
+				setPart = formattedKey + "=:" + paramName
 			}
 		}
 		setParts = append(setParts, setPart)
 	}
 
 	return strings.Join(setParts, ", ")
+}
+
+// updateClausesAndParams builds the SET and WHERE clauses of an UPDATE and
+// the parameters they bind, converted for the driver. SET and WHERE are bound
+// by name, so a column in both would share one placeholder and one value: the
+// SET placeholder of such a column gets a name of its own instead. Columns in
+// only one of the two keep their own name, so the statement is unchanged for
+// them.
+func updateClausesAndParams(setFieldValues utils.JSON, whereAndFieldNameValues utils.JSON, driverName string) (setClause string, whereClause string, params utils.JSON, err error) {
+	params = utils.JSON{}
+	setParamNames := map[string]string{}
+	for k, v := range setFieldValues {
+		if _, ok := v.(SQLExpression); ok {
+			continue
+		}
+		name := k
+		if _, clash := whereAndFieldNameValues[name]; clash {
+			name = k + "__set"
+			for i := 2; ; i++ {
+				_, inWhere := whereAndFieldNameValues[name]
+				_, inSet := setFieldValues[name]
+				if !inWhere && !inSet {
+					break
+				}
+				name = k + "__set" + strconv.Itoa(i)
+			}
+		}
+		setParamNames[k] = name
+		convertedValue, convErr := DbDriverConvertValueTypeToDBCompatible(driverName, v)
+		if convErr != nil {
+			return "", "", nil, errors.Wrapf(convErr, "failed to convert SET field value: %s", k)
+		}
+		params[name] = convertedValue
+	}
+	for k, v := range whereAndFieldNameValues {
+		if _, ok := v.(SQLExpression); ok {
+			continue
+		}
+		convertedValue, convErr := DbDriverConvertValueTypeToDBCompatible(driverName, v)
+		if convErr != nil {
+			return "", "", nil, errors.Wrapf(convErr, "failed to convert WHERE field value: %s", k)
+		}
+		params[k] = convertedValue
+	}
+	setClause = sqlPartUpdateSetFieldValues(setFieldValues, driverName, setParamNames)
+	whereClause = SQLPartWhereAndFieldNameValues(whereAndFieldNameValues, driverName)
+	return setClause, whereClause, params, nil
 }
 
 // Update executes an SQL UPDATE statement with support for returning values
@@ -95,13 +153,9 @@ func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValu
 		return nil, nil, errors.Wrap(err, "invalid table name")
 	}
 
-	// Validate SET field names
+	// Validate SET field names. The key is the column even when the value is
+	// a SQLExpression ("col = <expression>"), so it is checked either way.
 	for fieldName := range setFieldNameValues {
-		// Skip SQL expressions
-		if _, ok := setFieldNameValues[fieldName].(SQLExpression); ok {
-			continue
-		}
-
 		if err := CheckIdentifier(dbType, fieldName); err != nil {
 			return nil, nil, errors.Wrapf(err, "invalid SET field name: %s", fieldName)
 		}
@@ -127,8 +181,10 @@ func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValu
 	}
 
 	// Prepare SET and WHERE clauses
-	setClause := SQLPartUpdateSetFieldValues(setFieldNameValues, driverName)
-	whereClause := SQLPartWhereAndFieldNameValues(whereAndFieldNameValues, driverName)
+	setClause, whereClause, combinedParams, err := updateClausesAndParams(setFieldNameValues, whereAndFieldNameValues, driverName)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	var effectiveWhere string
 	if whereClause != "" {
@@ -138,26 +194,6 @@ func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValu
 	// Initialize result values
 	returningFieldValues = []utils.JSON{}
 
-	// Combine SET and WHERE values with conversion
-	combinedParams := utils.JSON{}
-	for k, v := range setFieldNameValues {
-		if _, ok := v.(SQLExpression); !ok {
-			convertedValue, convErr := DbDriverConvertValueTypeToDBCompatible(driverName, v)
-			if convErr != nil {
-				return nil, nil, errors.Wrapf(convErr, "failed to convert SET field value: %s", k)
-			}
-			combinedParams[k] = convertedValue
-		}
-	}
-	for k, v := range whereAndFieldNameValues {
-		if _, ok := v.(SQLExpression); !ok {
-			convertedValue, convErr := DbDriverConvertValueTypeToDBCompatible(driverName, v)
-			if convErr != nil {
-				return nil, nil, errors.Wrapf(convErr, "failed to convert WHERE field value: %s", k)
-			}
-			combinedParams[k] = convertedValue
-		}
-	}
 
 	// Handle databases-specific UPDATE with RETURNING
 	switch driverName {
@@ -298,13 +334,9 @@ func TxUpdate(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 		return nil, nil, errors.Wrap(err, "invalid table name")
 	}
 
-	// Validate SET field names
+	// Validate SET field names. The key is the column even when the value is
+	// a SQLExpression ("col = <expression>"), so it is checked either way.
 	for fieldName := range setFieldValues {
-		// Skip SQL expressions
-		if _, ok := setFieldValues[fieldName].(SQLExpression); ok {
-			continue
-		}
-
 		if err := CheckIdentifier(dbType, fieldName); err != nil {
 			return nil, nil, errors.Wrapf(err, "invalid SET field name: %s", fieldName)
 		}
@@ -330,8 +362,10 @@ func TxUpdate(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 	}
 
 	// Prepare SET and WHERE clauses
-	setClause := SQLPartUpdateSetFieldValues(setFieldValues, driverName)
-	whereClause := SQLPartWhereAndFieldNameValues(whereAndFieldNameValues, driverName)
+	setClause, whereClause, combinedParams, err := updateClausesAndParams(setFieldValues, whereAndFieldNameValues, driverName)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	var effectiveWhere string
 	if whereClause != "" {
@@ -341,26 +375,6 @@ func TxUpdate(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 	// Initialize result values
 	returningFieldValues = []utils.JSON{}
 
-	// Combine SET and WHERE values with conversion
-	combinedParams := utils.JSON{}
-	for k, v := range setFieldValues {
-		if _, ok := v.(SQLExpression); !ok {
-			convertedValue, convErr := DbDriverConvertValueTypeToDBCompatible(driverName, v)
-			if convErr != nil {
-				return nil, nil, errors.Wrapf(convErr, "failed to convert SET field value: %s", k)
-			}
-			combinedParams[k] = convertedValue
-		}
-	}
-	for k, v := range whereAndFieldNameValues {
-		if _, ok := v.(SQLExpression); !ok {
-			convertedValue, convErr := DbDriverConvertValueTypeToDBCompatible(driverName, v)
-			if convErr != nil {
-				return nil, nil, errors.Wrapf(convErr, "failed to convert WHERE field value: %s", k)
-			}
-			combinedParams[k] = convertedValue
-		}
-	}
 
 	// Handle databases-specific UPDATE with RETURNING
 	switch driverName {

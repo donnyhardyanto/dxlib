@@ -2,6 +2,29 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-014: an UPDATE that named a column in both SET and WHERE bound the WHERE value into SET
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `Update` and `TxUpdate` put the SET
+  and WHERE values into one parameter map keyed by column name, so `SET status=:status WHERE status=:status`
+  bound the WHERE value to both: `Update(..., {"status": "new"}, {"status": "old"}, ...)` wrote `old` over
+  `old`, changed nothing and reported success. A compare-and-set on a state column is the usual case.
+- **Cause**: `databases/db/update.go`, the "combine SET and WHERE values" step of both functions.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-014`: `updateClausesAndParams` gives the SET
+  placeholder of a column that is also in WHERE a name of its own (`<column>__set`); every other statement is
+  unchanged. `TestUpdateKeepsSetAndWhereValuesApartForTheSameColumn` fails on the old code on all four
+  engines.
+
+## BUG-015: an UPDATE's SET key went into the statement unchecked when its value was a SQLExpression
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `Update` and `TxUpdate` skipped
+  `CheckIdentifier` for a SET key whose value was a `SQLExpression`, but the key is still written into the
+  statement as the column (`<key>=<expression>`), so a key such as `name=name, secret=(select ...), x` ran as
+  SQL on every engine.
+- **Cause**: `databases/db/update.go`, the SET-name validation loops of `Update` and `TxUpdate`, which
+  copied the WHERE loop's skip (in WHERE the key is not written for an expression; in SET it is).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-015`: every SET key is checked.
+  `TestUpdateRefusesAnUncheckedSetKeyBeforeAnExpression` fails on the old code on all four engines.
+
 ## BUG-013: a quoted identifier with one doubled quote let a lone quote end it early
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `CheckIdentifier` accepted a quoted
