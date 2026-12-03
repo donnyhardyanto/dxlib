@@ -588,7 +588,7 @@ func sessionKeyExpr(dbType base.DXDatabaseType, sessionKey string) string {
 	case base.DXDatabaseTypeSQLServer:
 		return fmt.Sprintf("SESSION_CONTEXT(N'%s')", sessionKey)
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("SYS_CONTEXT('CLIENTCONTEXT', '%s')", sessionKey)
+		return db.OracleSessionKeyExpression(sessionKey)
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("@%s", strings.ReplaceAll(sessionKey, ".", "_"))
 	default:

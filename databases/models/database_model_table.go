@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
+	"github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/types"
 	"github.com/donnyhardyanto/dxlib/utils"
 	"github.com/shopspring/decimal"
@@ -664,7 +665,7 @@ func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, source ModelDBK
 		case base.DXDatabaseTypeSQLServer:
 			return fmt.Sprintf("SESSION_CONTEXT(N'%s')", value)
 		case base.DXDatabaseTypeOracle:
-			return fmt.Sprintf("SYS_CONTEXT('CLIENTCONTEXT', '%s')", value)
+			return db.OracleSessionKeyExpression(value)
 		case base.DXDatabaseTypeMariaDB:
 			return fmt.Sprintf("@%s", value)
 		default:

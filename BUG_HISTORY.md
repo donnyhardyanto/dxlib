@@ -2,6 +2,34 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-032: on Oracle the session key was written to one context and read from another
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `TxSetSessionKey` writes
+  `app.encryption_key` with `DBMS_SESSION.SET_CONTEXT('APP_CTX', 'encryption_key', ...)`, and
+  `models.BuildGetSessionConfigExpr` read it from there, but `databases`' encrypted statements,
+  `db.SessionKeyExpression` (and through it `tables`' encrypted helpers) and the model DDL's DB-session key
+  source read `SYS_CONTEXT('CLIENTCONTEXT', 'app.encryption_key')`, which is NULL. Oracle's column
+  "encryption" is a cast and ignores the key (the data relies on an encrypted tablespace), but the hash salt
+  was lost: `(NULL || :n)` hashed the bare value.
+- **Cause**: two copies of the key-to-context rule and three readers written by hand:
+  `databases/db/encryption_expression.go`, `databases/database_encryption.go`,
+  `databases/database_tx_session.go`, `databases/models/database_model.go`,
+  `databases/models/database_model_table.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-032`, on the owner's decision: one namespace, the
+  one `TxSetSessionKey` writes. `db.OracleSessionContext` is the single rule (`app.x` is `APP_CTX`/`x`; a key
+  with no dot is `APP_CTX`/key), `db.OracleSessionKeyExpression` the single read, and the writer and every
+  reader use them. `TestOracleSessionKeyIsReadWhereItIsWritten` takes the context the writer bound and
+  checks each reader reads it; it and `TestModelOracleSessionSaltIsReadFromTheAppContext` fail on the old code.
+- **Rehash**: rows hashed on Oracle before this fix hold the hash of the bare value (no salt), so lookups by
+  hash for them stop matching once the salt is read. A consumer on Oracle must, after upgrading: recompute
+  every salted hash column from the decrypted value, in a transaction where `TxSetSessionKey` has set the salt
+  key, and re-apply the DDL generated from `models` so views and triggers read `APP_CTX` too. Consumers on
+  PostgreSQL, SQL Server and MariaDB are not affected.
+- **Not tested on a live Oracle**: the statements are checked as text with a test driver only. Oracle lets
+  only a context's trusted package call `SET_CONTEXT` on it (`CREATE CONTEXT app_ctx USING <package>`); if
+  `APP_CTX` is bound to a package, the anonymous block `TxSetSessionKey` runs may raise ORA-01031, which
+  needs a live check.
+
 ## BUG-031: CreateDatabase on Oracle created a user with a fixed, published password
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `utils.CreateDatabase` on Oracle ran

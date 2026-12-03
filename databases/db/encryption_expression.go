@@ -7,6 +7,29 @@ import (
 	"github.com/donnyhardyanto/dxlib/base"
 )
 
+// OracleSessionContext maps a session config key such as "app.encryption_key"
+// to the Oracle application context that holds it: the part before the first
+// dot, upper-cased, plus "_CTX" is the namespace ("APP_CTX"), the rest is the
+// attribute ("encryption_key"); a key without a dot lives in APP_CTX under its
+// own name. TxSetSessionKey writes the key there with DBMS_SESSION.SET_CONTEXT,
+// and every reader (SessionKeyExpression, the databases package's encrypted
+// statements, models.BuildGetSessionConfigExpr and the model DDL) reads it back
+// with SYS_CONTEXT on the same pair (BUG-032).
+func OracleSessionContext(key string) (namespace string, attribute string) {
+	parts := strings.SplitN(key, ".", 2)
+	if len(parts) == 2 {
+		return strings.ToUpper(parts[0]) + "_CTX", parts[1]
+	}
+	return "APP_CTX", key
+}
+
+// OracleSessionKeyExpression is the SYS_CONTEXT read of key, in the context
+// OracleSessionContext names.
+func OracleSessionKeyExpression(key string) string {
+	namespace, attribute := OracleSessionContext(key)
+	return fmt.Sprintf("SYS_CONTEXT('%s', '%s')", namespace, attribute)
+}
+
 // SessionKeyExpression returns database-specific session key retrieval expression
 func SessionKeyExpression(dbType base.DXDatabaseType, sessionKey string) string {
 	switch dbType {
@@ -15,7 +38,7 @@ func SessionKeyExpression(dbType base.DXDatabaseType, sessionKey string) string 
 	case base.DXDatabaseTypeSQLServer:
 		return fmt.Sprintf("SESSION_CONTEXT(N'%s')", sessionKey)
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("SYS_CONTEXT('CLIENTCONTEXT', '%s')", sessionKey)
+		return OracleSessionKeyExpression(sessionKey)
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("@%s", strings.ReplaceAll(sessionKey, ".", "_"))
 	default:

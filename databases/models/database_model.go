@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
+	"github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/types"
 )
 
@@ -32,16 +33,10 @@ func ValidateSessionConfigKey(key string) error {
 	return nil
 }
 
-// parseOracleKey splits a key like "app.encryption_key" into namespace and attribute for Oracle context
+// parseOracleKey splits a key like "app.encryption_key" into namespace and
+// attribute for the Oracle context; db.OracleSessionContext is the one rule.
 func parseOracleKey(key string) (namespace string, attribute string) {
-	parts := strings.SplitN(key, ".", 2)
-	namespace = "APP_CTX"
-	attribute = key
-	if len(parts) == 2 {
-		namespace = strings.ToUpper(parts[0]) + "_CTX"
-		attribute = parts[1]
-	}
-	return
+	return db.OracleSessionContext(key)
 }
 
 // BuildSetSessionConfigSQL generates a parameterized SQL query to set a session-level configuration variable.

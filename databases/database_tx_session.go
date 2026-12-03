@@ -7,6 +7,7 @@ import (
 
 	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/configuration"
+	"github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/databases/models"
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/log"
@@ -85,16 +86,10 @@ func txSetSessionConfig(dtx *DXDatabaseTx, dbType base.DXDatabaseType, key strin
 	}
 }
 
-// parseOracleKey splits a key like "app.encryption_key" into namespace and attribute for Oracle context
+// parseOracleKey splits a key like "app.encryption_key" into namespace and
+// attribute for the Oracle context; db.OracleSessionContext is the one rule.
 func parseOracleKey(key string) (namespace string, attribute string) {
-	parts := strings.SplitN(key, ".", 2)
-	namespace = "APP_CTX"
-	attribute = key
-	if len(parts) == 2 {
-		namespace = strings.ToUpper(parts[0]) + "_CTX"
-		attribute = parts[1]
-	}
-	return
+	return db.OracleSessionContext(key)
 }
 
 // TxSetSessionKeyFromSecureMemory is a convenience method to set session key from secure memory

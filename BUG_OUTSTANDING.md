@@ -12,17 +12,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: the owner's decision on a bound replacement (a new function returning SQL and arguments, the
   old one deprecated). Until then pass it no text a caller controls on MariaDB or MySQL.
 
-## BUG-032: on Oracle the session key is written to one context and read from another
-
-- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `TxSetSessionKey` writes
-  `app.encryption_key` with `DBMS_SESSION.SET_CONTEXT('APP_CTX', 'encryption_key', ...)`, and
-  `models.BuildGetSessionConfigExpr` reads it from there, but `databases`' encrypted statements and
-  `db.SessionKeyExpression` read `SYS_CONTEXT('CLIENTCONTEXT', 'app.encryption_key')`, which is NULL. Oracle's
-  column "encryption" is a cast and ignores the key (the data relies on an encrypted tablespace), but the hash
-  salt is lost: `(NULL || :n)` hashes the bare value.
-- **To do**: not confirmed on a live Oracle. Choosing one namespace changes the stored hashes of existing
-  rows, so it is the owner's decision, with a rehash plan.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
