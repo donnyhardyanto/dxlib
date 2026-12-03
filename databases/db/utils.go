@@ -509,6 +509,12 @@ func DeformatKeys(kv map[string]interface{}, driverName string, fieldTypeMapping
 //
 // All conditions are joined with "AND" operators
 func SQLPartWhereAndFieldNameValues(whereKeyValues utils.JSON, driverName string) string {
+	return sqlPartWhereAndFieldNameValues(whereKeyValues, driverName, "")
+}
+
+// sqlPartWhereAndFieldNameValues is SQLPartWhereAndFieldNameValues with each
+// placeholder named paramPrefix+<key>.
+func sqlPartWhereAndFieldNameValues(whereKeyValues utils.JSON, driverName string, paramPrefix string) string {
 	if len(whereKeyValues) == 0 {
 		return ""
 	}
@@ -539,7 +545,7 @@ func SQLPartWhereAndFieldNameValues(whereKeyValues utils.JSON, driverName string
 				condition = SQLExpressionForDriver(v, driverName)
 			default:
 				// Handle regular equality conditions
-				condition = formattedColumn + "=:" + k
+				condition = formattedColumn + "=:" + paramPrefix + k
 			}
 		}
 		conditions = append(conditions, condition)

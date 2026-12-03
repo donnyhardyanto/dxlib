@@ -132,9 +132,9 @@ func Count(ctx context.Context, db *sqlx.DB, tableOrSubquery string, countExpres
 	}
 
 	// Execute the SELECT query with a COUNT expression
-	rowsInfo, rows, err := BaseSelect(ctx, db, effectiveTable, nil, []string{effectiveCountExpression},
+	rowsInfo, rows, err := baseSelect(ctx, db, effectiveTable, nil, []string{effectiveCountExpression},
 		whereAndFieldNameValues, joinSQLPart, groupByFields, nil, nil, nil,
-		nil, nil, withCTE)
+		nil, nil, withCTE, isSubquery)
 
 	if err != nil {
 		return 0, err
@@ -225,9 +225,9 @@ func TxCount(ctx context.Context, tx *sqlx.Tx, tableOrSubquery string, countExpr
 	}
 
 	// Execute the SELECT query with a COUNT expression
-	rowsInfo, rows, err := BaseTxSelect(ctx, tx, effectiveTable, nil, []string{effectiveCountExpression},
+	rowsInfo, rows, err := baseTxSelect(ctx, tx, effectiveTable, nil, []string{effectiveCountExpression},
 		whereAndFieldNameValues, joinSQLPart, groupByFields, havingClause, nil, nil, nil, nil,
-		withCTE)
+		withCTE, isSubquery)
 
 	if err != nil {
 		return 0, err

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -138,7 +139,9 @@ func SQLPartConstructSelect(driverName string, tableName string, fieldNames []st
 	}
 
 	// Handle HAVING clause if provided
-	havingClauseAsString := SQLPartWhereAndFieldNameValues(havingClause, driverName)
+	// HAVING binds under names of its own: a column in both WHERE and HAVING
+	// would otherwise share one value.
+	havingClauseAsString := sqlPartWhereAndFieldNameValues(havingClause, driverName, havingParamPrefix)
 
 	effectiveHaving := ""
 	if havingClauseAsString != "" && effectiveGroupBy != "" {
@@ -285,6 +288,23 @@ func BaseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMap
 	fieldNames []string, whereAndFieldNameValues utils.JSON, joinSQLPart any,
 	groupByFields []string, havingClause utils.JSON, orderByFieldNameDirections DXDatabaseTableFieldsOrderBy, limit any, offset any, forUpdatePart any,
 	withCTE string) (rowsInfo *DXDatabaseTableRowsInfo, r []utils.JSON, err error) {
+	return baseSelect(ctx, db, tableName, fieldTypeMapping, fieldNames, whereAndFieldNameValues, joinSQLPart,
+		groupByFields, havingClause, orderByFieldNameDirections, limit, offset, forUpdatePart, withCTE, false)
+}
+
+// havingParamPrefix names the HAVING clause's parameters apart from WHERE's.
+const havingParamPrefix = "having__"
+
+// integerLiteral is a select-list entry such as the "1" Count selects per group.
+var integerLiteral = regexp.MustCompile(`^[0-9]+$`)
+
+// baseSelect is BaseSelect. sourceIsSubquery marks tableName as a wrapped
+// subquery Count built from its caller's SQL: it is not a table name, so it is
+// neither qualified nor checked as one.
+func baseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMapping DXDatabaseTableFieldTypeMapping,
+	fieldNames []string, whereAndFieldNameValues utils.JSON, joinSQLPart any,
+	groupByFields []string, havingClause utils.JSON, orderByFieldNameDirections DXDatabaseTableFieldsOrderBy, limit any, offset any, forUpdatePart any,
+	withCTE string, sourceIsSubquery bool) (rowsInfo *DXDatabaseTableRowsInfo, r []utils.JSON, err error) {
 
 	if fieldNames == nil {
 		fieldNames = []string{"*"}
@@ -299,16 +319,18 @@ func BaseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMap
 
 	// Validate table name
 	// MariaDB virtual-schema: collapse schema.table to a single backtick id (no-op on other engines).
-	tableName = QualifyTableNameForExec(dbType, tableName)
-	if err := CheckIdentifier(dbType, tableName); err != nil {
-		return nil, nil, errors.Wrap(err, "invalid table name")
+	if !sourceIsSubquery {
+		tableName = QualifyTableNameForExec(dbType, tableName)
+		if err := CheckIdentifier(dbType, tableName); err != nil {
+			return nil, nil, errors.Wrap(err, "invalid table name")
+		}
 	}
 
 	// Validate field names (except for "*" which is handled specially)
 	for _, fieldName := range fieldNames {
 		if fieldName != "*" {
 			// Skip validation for expressions (functions, etc.)
-			if strings.Contains(fieldName, "(") || strings.Contains(fieldName, " ") {
+			if strings.Contains(fieldName, "(") || strings.Contains(fieldName, " ") || integerLiteral.MatchString(fieldName) {
 				continue
 			}
 			if err := CheckIdentifier(dbType, fieldName); err != nil {
@@ -324,6 +346,16 @@ func BaseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMap
 		}
 		if err := CheckIdentifier(dbType, fieldName); err != nil {
 			return nil, nil, errors.Wrapf(err, "invalid WHERE field name: %s", fieldName)
+		}
+	}
+
+	// Validate HAVING field names (written into the statement like WHERE's)
+	for fieldName, v := range havingClause {
+		if _, ok := v.(SQLExpression); ok {
+			continue
+		}
+		if err := CheckIdentifier(dbType, fieldName); err != nil {
+			return nil, nil, errors.Wrapf(err, "invalid HAVING field name: %s", fieldName)
 		}
 	}
 
@@ -353,6 +385,16 @@ func BaseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMap
 	wKV, err := DBDriverExcludeSQLExpressionFromWhereKeyValues(driverName, whereAndFieldNameValues)
 	if err != nil {
 		return nil, nil, err
+	}
+	// SQLPartConstructSelect writes HAVING only after a GROUP BY.
+	if len(groupByFields) > 0 && len(havingClause) > 0 {
+		hKV, err := DBDriverExcludeSQLExpressionFromWhereKeyValues(driverName, havingClause)
+		if err != nil {
+			return nil, nil, err
+		}
+		for k, v := range hKV {
+			wKV[havingParamPrefix+k] = v
+		}
 	}
 
 	rowsInfo, r, err = QueryRows(ctx, db, fieldTypeMapping, s, wKV)
@@ -391,6 +433,15 @@ func BaseTxSelect(ctx context.Context, tx *sqlx.Tx, tableName string, fieldTypeM
 	fieldNames []string, whereAndFieldNameValues utils.JSON, joinSQLPart any, groupByFields []string, havingClause utils.JSON,
 	orderByFieldNameDirections DXDatabaseTableFieldsOrderBy, limit any, offset any, forUpdatePart any,
 	withCTE string) (rowsInfo *DXDatabaseTableRowsInfo, r []utils.JSON, err error) {
+	return baseTxSelect(ctx, tx, tableName, fieldTypeMapping, fieldNames, whereAndFieldNameValues, joinSQLPart,
+		groupByFields, havingClause, orderByFieldNameDirections, limit, offset, forUpdatePart, withCTE, false)
+}
+
+// baseTxSelect is BaseTxSelect; sourceIsSubquery as in baseSelect.
+func baseTxSelect(ctx context.Context, tx *sqlx.Tx, tableName string, fieldTypeMapping DXDatabaseTableFieldTypeMapping,
+	fieldNames []string, whereAndFieldNameValues utils.JSON, joinSQLPart any, groupByFields []string, havingClause utils.JSON,
+	orderByFieldNameDirections DXDatabaseTableFieldsOrderBy, limit any, offset any, forUpdatePart any,
+	withCTE string, sourceIsSubquery bool) (rowsInfo *DXDatabaseTableRowsInfo, r []utils.JSON, err error) {
 
 	if fieldNames == nil {
 		fieldNames = []string{"*"}
@@ -405,16 +456,18 @@ func BaseTxSelect(ctx context.Context, tx *sqlx.Tx, tableName string, fieldTypeM
 
 	// Validate table name explicitly
 	// MariaDB virtual-schema: collapse schema.table to a single backtick id (no-op on other engines).
-	tableName = QualifyTableNameForExec(dbType, tableName)
-	if err := CheckIdentifier(dbType, tableName); err != nil {
-		return nil, nil, errors.Wrap(err, "invalid table name")
+	if !sourceIsSubquery {
+		tableName = QualifyTableNameForExec(dbType, tableName)
+		if err := CheckIdentifier(dbType, tableName); err != nil {
+			return nil, nil, errors.Wrap(err, "invalid table name")
+		}
 	}
 
 	// Validate field names (except for "*" which is handled specially)
 	for _, fieldName := range fieldNames {
 		if fieldName != "*" {
 			// Skip validation for expressions (functions, etc.)
-			if strings.Contains(fieldName, "(") || strings.Contains(fieldName, " ") {
+			if strings.Contains(fieldName, "(") || strings.Contains(fieldName, " ") || integerLiteral.MatchString(fieldName) {
 				continue
 			}
 
@@ -432,6 +485,16 @@ func BaseTxSelect(ctx context.Context, tx *sqlx.Tx, tableName string, fieldTypeM
 
 		if err := CheckIdentifier(dbType, fieldName); err != nil {
 			return nil, nil, errors.Wrapf(err, "invalid WHERE field name: %s", fieldName)
+		}
+	}
+
+	// Validate HAVING field names (written into the statement like WHERE's)
+	for fieldName, v := range havingClause {
+		if _, ok := v.(SQLExpression); ok {
+			continue
+		}
+		if err := CheckIdentifier(dbType, fieldName); err != nil {
+			return nil, nil, errors.Wrapf(err, "invalid HAVING field name: %s", fieldName)
 		}
 	}
 
@@ -461,6 +524,16 @@ func BaseTxSelect(ctx context.Context, tx *sqlx.Tx, tableName string, fieldTypeM
 	wKV, err := DBDriverExcludeSQLExpressionFromWhereKeyValues(driverName, whereAndFieldNameValues)
 	if err != nil {
 		return nil, nil, err
+	}
+	// SQLPartConstructSelect writes HAVING only after a GROUP BY.
+	if len(groupByFields) > 0 && len(havingClause) > 0 {
+		hKV, err := DBDriverExcludeSQLExpressionFromWhereKeyValues(driverName, havingClause)
+		if err != nil {
+			return nil, nil, err
+		}
+		for k, v := range hKV {
+			wKV[havingParamPrefix+k] = v
+		}
 	}
 
 	rowsInfo, r, err = TxQueryRows(ctx, tx, fieldTypeMapping, s, wKV)

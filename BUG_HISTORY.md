@@ -2,6 +2,44 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-018: a SELECT's HAVING values were never bound and its keys never checked
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `SQLPartConstructSelect` writes
+  `having <col>=:<col>` after a GROUP BY, but `BaseSelect` and `BaseTxSelect` bound only the WHERE map. A
+  HAVING value therefore failed the statement (`could not find name`), or, when WHERE named the same column,
+  ran with WHERE's value: `where status=$1 ... having status=$2` bound `where-value` twice. HAVING keys were
+  written into the statement without `CheckIdentifier`.
+- **Cause**: `databases/db/select.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-018`: HAVING placeholders are named
+  `having__<col>` and bound from the HAVING map when a GROUP BY is there, and HAVING keys are checked like
+  WHERE keys (a `SQLExpression` value is passed over, its key not being written).
+  `TestSelectBindsHavingValuesOfTheirOwn` fails on the old code on all four engines.
+
+## BUG-019: Count and TxCount refused the subquery their documentation offers
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. Count and TxCount wrap a subquery
+  source as `(<subquery>) as subquery__sq_<n>` and then call `BaseSelect`/`BaseTxSelect`, which check the
+  source with `CheckIdentifier` as a table name, so every subquery count failed with `invalid table name` on
+  PostgreSQL, SQL Server and Oracle. On MariaDB `QualifyTableNameForExec` first quoted the whole wrapped
+  subquery in backticks as one table name, which passed the check and sent a statement naming a table that
+  does not exist.
+- **Cause**: `databases/db/count.go` reused the public select, whose source must be a table name.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-019`: Count and TxCount call `baseSelect` /
+  `baseTxSelect` with the source marked as their own wrapped subquery, which is neither qualified nor checked
+  as a name; `BaseSelect` and `BaseTxSelect` keep the check. `TestCountAcceptsASubquery` fails on the old code
+  on all four engines (on MariaDB by the quoted statement).
+
+## BUG-020: Count and TxCount with GROUP BY were refused on PostgreSQL, SQL Server and Oracle
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`, found by BUG-018's test. With a
+  GROUP BY and no count expression, Count selects the literal `1` per group; the select-list check in
+  `BaseSelect` sent `1` to `CheckIdentifier`, whose patterns for those three engines need a leading letter or
+  underscore, so the count failed with `invalid field name: 1`. MariaDB's pattern accepts digits.
+- **Cause**: `databases/db/select.go`, the field-name loops of `BaseSelect` and `BaseTxSelect`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-020`: an integer literal in the select list is
+  passed over like an expression. `TestCountWithGroupBy`; the old code's failure shows in
+  `TestSelectBindsHavingValuesOfTheirOwn`'s TxCount calls on the three engines.
+
 ## BUG-016: on Oracle, Delete and Insert without RETURNING bound a SQLExpression as an argument
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. A `SQLExpression` value is written
