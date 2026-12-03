@@ -34,3 +34,26 @@ func TestAuditOnlyKeepsTheIdentityTheCallerSet(t *testing.T) {
 		t.Errorf("no identity set: %v; want SYSTEM", empty)
 	}
 }
+
+// A request without a signed-in user (an endpoint open to anyone) must not
+// let its body name who created or changed the row: the setters write
+// 0/SYSTEM over it, as they did before BUG-042 was fixed.
+func TestAuditOnlyAnonymousRequestCannotSetTheIdentity(t *testing.T) {
+	tbl := &DXTableAuditOnly{}
+	aepr, _ := newCreateRequest()
+	insert := utils.JSON{"created_by_user_id": "7", "created_by_user_nameid": "alice",
+		"last_modified_by_user_id": "7", "last_modified_by_user_nameid": "alice"}
+	tbl.SetInsertAuditFields(aepr, insert)
+	update := utils.JSON{"last_modified_by_user_id": "7", "last_modified_by_user_nameid": "alice"}
+	tbl.SetUpdateAuditFields(aepr, update)
+	for name, data := range map[string]utils.JSON{"insert": insert, "update": update} {
+		for k, v := range data {
+			if k == "created_at" || k == "last_modified_at" {
+				continue
+			}
+			if v != "0" && v != "SYSTEM" {
+				t.Errorf("%s: %s = %v; want 0/SYSTEM for a request without a user", name, k, v)
+			}
+		}
+	}
+}

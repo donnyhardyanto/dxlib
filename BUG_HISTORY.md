@@ -22,9 +22,12 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   again with no request, so a handler that set the user's identity first had the row recorded as SYSTEM's.
   `DXTable`'s setters keep an identity the caller set (their documented rule 2).
 - **Cause**: `tables/tables_table_audit_only.go`.
-- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-042`: without a request user they fill only the
-  identity fields the caller left unset, as `DXTable` does; a request user still always wins.
-  `TestAuditOnlyKeepsTheIdentityTheCallerSet` fails on the old code.
+- **Fixed**: 2026-12-03, in the commits that say `Fixes BUG-042`: with no request at all (`aepr` nil, the
+  internal re-run) they fill only the identity fields the caller left unset, as `DXTable`'s documented rule 2
+  says; a request user still always wins, and a request without a user (an endpoint open to anyone) still
+  writes `0`/`SYSTEM`, so its body cannot name who created or changed the row. The first fix kept the
+  caller's identity for that request too; the follow-up narrowed it. `TestAuditOnlyKeepsTheIdentityTheCallerSet`
+  and `TestAuditOnlyAnonymousRequestCannotSetTheIdentity` each fail on the code before their commit.
 
 ## BUG-041: DoUpdate with no data panicked
 

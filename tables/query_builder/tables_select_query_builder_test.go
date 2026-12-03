@@ -1,6 +1,7 @@
 package query_builder
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -35,7 +36,9 @@ func checkEachArgUsedAndValues(t *testing.T, name, sql string, args utils.JSON, 
 	t.Helper()
 	seen := map[any]bool{}
 	for k, v := range args {
-		if !strings.Contains(sql, ":"+k) {
+		// A word boundary after the name, so :owner_id is not found inside
+		// :owner_id_2.
+		if !regexp.MustCompile(":" + regexp.QuoteMeta(k) + `\b`).MatchString(sql) {
 			t.Errorf("%s: arg %s not in %q", name, k, sql)
 		}
 		seen[v] = true

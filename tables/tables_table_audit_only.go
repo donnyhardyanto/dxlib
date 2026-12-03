@@ -41,13 +41,18 @@ func (t *DXTableAuditOnly) SetInsertAuditFields(aepr *api.DXAPIEndPointRequest, 
 		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
 		return
 	}
-	// Without a request user, keep an identity the caller already set, as
-	// DXTable.SetInsertAuditFields does: Insert and Upsert run this again with
-	// a nil request after a handler set the real user.
-	setIfAbsent(data, "created_by_user_id", "0")
-	setIfAbsent(data, "created_by_user_nameid", "SYSTEM")
-	setIfAbsent(data, "last_modified_by_user_id", "0")
-	setIfAbsent(data, "last_modified_by_user_nameid", "SYSTEM")
+	// With no request at all, keep an identity the caller already set: Insert
+	// and Upsert run this again with a nil request after a handler set the real
+	// user. A request without a user (an endpoint open to anyone) writes
+	// 0/SYSTEM, so its body cannot name who created the row.
+	set := setAlways
+	if aepr == nil {
+		set = setIfAbsent
+	}
+	set(data, "created_by_user_id", "0")
+	set(data, "created_by_user_nameid", "SYSTEM")
+	set(data, "last_modified_by_user_id", "0")
+	set(data, "last_modified_by_user_nameid", "SYSTEM")
 }
 
 // SetUpdateAuditFields sets last_modified_at, last_modified_by_user_id, etc. for update
@@ -61,8 +66,18 @@ func (t *DXTableAuditOnly) SetUpdateAuditFields(aepr *api.DXAPIEndPointRequest, 
 		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
 		return
 	}
-	setIfAbsent(data, "last_modified_by_user_id", "0")
-	setIfAbsent(data, "last_modified_by_user_nameid", "SYSTEM")
+	// Same rule as SetInsertAuditFields.
+	set := setAlways
+	if aepr == nil {
+		set = setIfAbsent
+	}
+	set(data, "last_modified_by_user_id", "0")
+	set(data, "last_modified_by_user_nameid", "SYSTEM")
+}
+
+// setAlways sets data[key] to value.
+func setAlways(data utils.JSON, key string, value any) {
+	data[key] = value
 }
 
 // setIfAbsent sets data[key] to value unless data already holds key.
@@ -219,7 +234,7 @@ func (t *DXTableAuditOnly) TxUpdateById(dtx *databases.DXDatabaseTx, id int64, d
 
 // DoUpdate is an API helper with audit fields
 func (t *DXTableAuditOnly) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
-	// RequestEdit passes the request\'s "new" object, nil when it is left out;
+	// RequestEdit passes the request's "new" object, nil when it is left out;
 	// the audit fields are written into data.
 	if data == nil {
 		data = utils.JSON{}

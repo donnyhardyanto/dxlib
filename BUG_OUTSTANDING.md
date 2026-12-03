@@ -3,6 +3,20 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-044: DXTable lets a request without a user set the audit identity
+
+- **Reported**: 2026-12-03, from the review of BUG-042's fix. `DXTable.SetInsertAuditFields` and
+  `SetUpdateAuditFields` (`tables/tables_table.go`) keep a caller-set `created_by_*` / `last_modified_by_*`
+  whenever there is no request user, which includes a request with no signed-in user (an endpoint open to
+  anyone). `RequestCreate` copies every request parameter into the row, so on such an endpoint a body that
+  carries `created_by_user_id` or `last_modified_by_user_nameid` is recorded as given. The function's own
+  comment (rule 2) keeps the identity only when the request is nil; `DXTableAuditOnly` follows that rule
+  since BUG-042.
+- **To do**: the owner's decision, since a consumer may set the identity on an open endpoint on purpose (a
+  sign-up that records the new user as the creator): narrow the keep to a nil request, as `DXTableAuditOnly`
+  does, or keep the current behaviour and correct the comment. Until then, an open endpoint that writes
+  through `DXTable` should drop those keys from the request.
+
 ## BUG-024: utils.SQLBuildWhereInClauseStrings writes string values inline, open to injection on MariaDB
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. It quotes each value and doubles only
