@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/donnyhardyanto/dxlib/internal/fakesql"
+	"github.com/go-sql-driver/mysql"
 )
 
 // BUG-030: on MariaDB, KillConnections skipped rows it could not read, ignored
@@ -18,9 +19,17 @@ func TestKillConnectionsMariaDBReportsWhatItCouldNotKill(t *testing.T) {
 		"listing broke mid-stream": func(q string, _ []driver.NamedValue) fakesql.Result {
 			return fakesql.Result{Columns: []string{"k"}, Rows: [][]driver.Value{{"KILL 7;"}}, RowsErr: errors.New("connection reset by peer")}
 		},
+		// Review of BUG-030: a refusal whose message holds the digits 1094
+		// (the thread id) was taken for "unknown thread" and skipped.
+		"kill of thread 1094 refused with 1095": func(q string, _ []driver.NamedValue) fakesql.Result {
+			if strings.HasPrefix(q, "KILL") {
+				return fakesql.Result{Err: &mysql.MySQLError{Number: 1095, SQLState: [5]byte{'H', 'Y', '0', '0', '0'}, Message: "You are not owner of thread 1094"}}
+			}
+			return fakesql.Result{Columns: []string{"k"}, Rows: [][]driver.Value{{"KILL 1094;"}}}
+		},
 		"kill refused": func(q string, _ []driver.NamedValue) fakesql.Result {
 			if strings.HasPrefix(q, "KILL") {
-				return fakesql.Result{Err: errors.New("Error 1095: You are not owner of thread 7")}
+				return fakesql.Result{Err: &mysql.MySQLError{Number: 1095, SQLState: [5]byte{'H', 'Y', '0', '0', '0'}, Message: "You are not owner of thread 7"}}
 			}
 			return fakesql.Result{Columns: []string{"k"}, Rows: [][]driver.Value{{"KILL 7;"}}}
 		},
@@ -34,7 +43,7 @@ func TestKillConnectionsMariaDBReportsWhatItCouldNotKill(t *testing.T) {
 	}
 	ok := func(q string, _ []driver.NamedValue) fakesql.Result {
 		if strings.HasPrefix(q, "KILL") {
-			return fakesql.Result{Err: errors.New("Error 1094: Unknown thread id: 7")}
+			return fakesql.Result{Err: &mysql.MySQLError{Number: 1094, SQLState: [5]byte{'H', 'Y', '0', '0', '0'}, Message: "Unknown thread id: 7"}}
 		}
 		return fakesql.Result{Columns: []string{"k"}, Rows: [][]driver.Value{{"KILL 7;"}}}
 	}

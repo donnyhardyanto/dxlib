@@ -2,6 +2,7 @@ package utils
 
 import (
 	"database/sql"
+	stderrors "errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/log"
+	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
 )
 
@@ -229,8 +231,10 @@ func KillConnections(db *sqlx.DB, dbName string) (err error) {
 		var failed []string
 		for _, killStmt := range killStmts {
 			if _, err := db.Exec(killStmt); err != nil {
-				// 1094 Unknown thread id: the session ended on its own.
-				if strings.Contains(err.Error(), "1094") {
+				// 1094 Unknown thread id: the session ended on its own. Only the
+				// server's error number counts: a message that merely holds the
+				// digits (error 1095 "not owner of thread 1094") is a failure.
+				if isUnknownThreadError(err) {
 					continue
 				}
 				failed = append(failed, fmt.Sprintf("%s: %v", strings.TrimSpace(killStmt), err))
@@ -244,6 +248,13 @@ func KillConnections(db *sqlx.DB, dbName string) (err error) {
 	}
 
 	return nil
+}
+
+// isUnknownThreadError reports whether err is MariaDB/MySQL error 1094
+// (ER_NO_SUCH_THREAD), which a KILL returns for a session that is already gone.
+func isUnknownThreadError(err error) bool {
+	var me *mysql.MySQLError
+	return stderrors.As(err, &me) && me.Number == 1094
 }
 
 func DropDatabase(db *sqlx.DB, dbName string) (err error) {
