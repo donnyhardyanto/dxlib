@@ -1,8 +1,10 @@
 package tables
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 
 	"github.com/donnyhardyanto/dxlib/databases"
 	"github.com/donnyhardyanto/dxlib/errors"
@@ -54,15 +56,85 @@ func propertyGetAs[T any](l *log.DXLog, expectedType string, property map[string
 
 	rawValue, err := utils.GetJSONFromKV(property, "value")
 	if err != nil {
-		return zero, l.ErrorAndCreateErrorf("MISSING_VALUE_FIELD")
+		return zero, l.ErrorAndCreateErrorf("MISSING_VALUE_FIELD: %v", err)
 	}
 
 	value, ok := rawValue["value"].(T)
 	if !ok {
-		return zero, l.ErrorAndCreateErrorf("PropertyGetAs:CAN_NOT_GET_VALUE:%v", err)
+		return zero, l.ErrorAndCreateErrorf("PropertyGetAs:CAN_NOT_GET_VALUE: EXPECTED_%T_GOT_%T", zero, rawValue["value"])
 	}
 
 	return value, nil
+}
+
+// propertyGetInt64 reads an INT or INT64 property without going through
+// float64, which holds integers exactly only up to 2^53: a stored
+// 9007199254740993 came back as 9007199254740992. The stored JSON is decoded
+// with UseNumber, and a value with a fraction or out of int64 range is refused
+// instead of being truncated.
+func propertyGetInt64(l *log.DXLog, expectedType string, property map[string]any) (int64, error) {
+	actualType, ok := property["type"].(string)
+	if !ok {
+		return 0, l.ErrorAndCreateErrorf("INVALID_TYPE_FIELD_FORMAT: %T", property["type"])
+	}
+	if actualType != expectedType {
+		return 0, l.ErrorAndCreateErrorf("TYPE_MISMATCH_ERROR: EXPECTED_%s_GOT_%s", expectedType, actualType)
+	}
+
+	var stored map[string]any
+	switch raw := property["value"].(type) {
+	case map[string]any: // utils.JSON is an alias of it
+		stored = raw
+	case string, []byte:
+		var b []byte
+		if s, isString := raw.(string); isString {
+			b = []byte(s)
+		} else {
+			b = raw.([]byte)
+		}
+		d := json.NewDecoder(bytes.NewReader(b))
+		d.UseNumber()
+		if err := d.Decode(&stored); err != nil {
+			return 0, l.ErrorAndCreateErrorf("MISSING_VALUE_FIELD: %v", err)
+		}
+	default:
+		return 0, l.ErrorAndCreateErrorf("MISSING_VALUE_FIELD: KEY_value_IS_NOT_JSON: %T", raw)
+	}
+
+	switch v := stored["value"].(type) {
+	case json.Number:
+		n, err := v.Int64()
+		if err != nil {
+			return 0, l.ErrorAndCreateErrorf("PropertyGetAs:CAN_NOT_GET_VALUE: %s_IS_NOT_AN_INT64: %v", expectedType, err)
+		}
+		return n, nil
+	case float64:
+		// A value decoded elsewhere (a driver handing back a JSON column already
+		// decoded): exact only within +-2^53.
+		if v != math.Trunc(v) || v > 1<<53 || v < -(1<<53) {
+			return 0, l.ErrorAndCreateErrorf("PropertyGetAs:CAN_NOT_GET_VALUE: %s_IS_NOT_AN_EXACT_INT64: %v", expectedType, v)
+		}
+		return int64(v), nil
+	case int64:
+		return v, nil
+	case int:
+		return int64(v), nil
+	default:
+		return 0, l.ErrorAndCreateErrorf("PropertyGetAs:CAN_NOT_GET_VALUE: EXPECTED_NUMBER_GOT_%T", stored["value"])
+	}
+}
+
+// propertyGetInt is propertyGetInt64 for an int, refusing a value an int
+// cannot hold.
+func propertyGetInt(l *log.DXLog, property map[string]any) (int, error) {
+	n, err := propertyGetInt64(l, "INT", property)
+	if err != nil {
+		return 0, err
+	}
+	if int64(int(n)) != n {
+		return 0, l.ErrorAndCreateErrorf("PropertyGetAs:CAN_NOT_GET_VALUE: INT_OUT_OF_RANGE: %d", n)
+	}
+	return int(n), nil
 }
 
 // GetAsString gets a string property value
@@ -95,11 +167,7 @@ func (pt *DXPropertyTable) GetAsInt(ctx context.Context, l *log.DXLog, propertyI
 	if err != nil {
 		return 0, err
 	}
-	vv, err := propertyGetAs[float64](l, "INT", v)
-	if err != nil {
-		return 0, err
-	}
-	return int(vv), nil
+	return propertyGetInt(l, v)
 }
 
 // GetAsIntOrDefault gets an int property value, returns default if not found
@@ -117,11 +185,7 @@ func (pt *DXPropertyTable) GetAsIntOrDefault(ctx context.Context, l *log.DXLog, 
 		// call SetAsInt explicitly.
 		return defaultValue, nil
 	}
-	vv, err := propertyGetAs[float64](l, "INT", v)
-	if err != nil {
-		return 0, err
-	}
-	return int(vv), nil
+	return propertyGetInt(l, v)
 }
 
 // SetAsInt sets an int property value
@@ -160,11 +224,7 @@ func (pt *DXPropertyTable) GetAsInt64(ctx context.Context, l *log.DXLog, propert
 	if err != nil {
 		return 0, err
 	}
-	vv, err := propertyGetAs[float64](l, "INT64", v)
-	if err != nil {
-		return 0, err
-	}
-	return int64(vv), nil
+	return propertyGetInt64(l, "INT64", v)
 }
 
 // SetAsInt64 sets an int64 property value

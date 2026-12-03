@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-043: integer properties above 2^53 came back changed
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `DXPropertyTable.GetAsInt`,
+  `GetAsIntOrDefault` and `GetAsInt64` decoded the stored JSON into `float64` and converted it, so an `INT64`
+  value of 9007199254740993 came back as 9007199254740992, and a stored `1.5` was truncated to `1` without an
+  error. A failed read also printed a nil error in place of the cause.
+- **Cause**: `tables/tables_property_table.go` (`propertyGetAs[float64]`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-043`: integer properties are decoded with
+  `json.Decoder.UseNumber` and read with `json.Number.Int64`; a fraction or a value out of range is refused
+  with the reason, and `GetAsInt` refuses a value an `int` cannot hold. `TestPropertyIntegersKeepEveryDigit`
+  covers it; the old `float64` path returned 9007199254740992.
+
 ## BUG-042: DXTableAuditOnly wrote SYSTEM over an identity the caller had set
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. Without a request user,
