@@ -150,6 +150,12 @@ func executeEncryptedUpdate(
 	where utils.JSON,
 	returningFieldNames []string,
 ) (sql.Result, []utils.JSON, error) {
+	if len(where) == 0 {
+		return nil, nil, errors.Errorf("ENCRYPTED_UPDATE_WITHOUT_WHERE:%s", tableName)
+	}
+	if err := checkEncryptedWriteNames(dbType, tableName, data, encryptionColumns, where, returningFieldNames); err != nil {
+		return nil, nil, err
+	}
 
 	var setClauses []string
 	var args []any
@@ -231,6 +237,9 @@ func executeEncryptedUpdate(
 				normalizeRow(row)
 			}
 			results = append(results, row)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, nil, errors.Wrapf(err, "ENCRYPTED_UPDATE_ROWS_ERROR")
 		}
 		return nil, results, nil
 	}

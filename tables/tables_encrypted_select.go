@@ -595,14 +595,16 @@ func executeEncryptedPaging(
 		return nil, errors.Wrap(err, "ENCRYPTED_PAGING_COUNT_ERROR")
 	}
 
-	// 2. Calculate pagination
-	offset := (pageIndex - 1) * rowPerPage
-	if offset < 0 {
-		offset = 0
-	}
-	totalPages := totalRows / rowPerPage
-	if totalRows%rowPerPage > 0 {
-		totalPages++
+	// 2. Calculate pagination. rowPerPage 0 (or less) answers every row with
+	// total pages 0, as the plain paging path does.
+	offset := int64(0)
+	totalPages := int64(0)
+	if rowPerPage > 0 {
+		offset = (pageIndex - 1) * rowPerPage
+		if offset < 0 {
+			offset = 0
+		}
+		totalPages = (totalRows + rowPerPage - 1) / rowPerPage
 	}
 
 	// 3. SELECT query builder
@@ -669,8 +671,10 @@ func executeEncryptedPaging(
 	}
 
 	// 7. Add LIMIT/OFFSET
-	qbSelect.Limit(rowPerPage)
-	qbSelect.Offset(offset)
+	if rowPerPage > 0 {
+		qbSelect.Limit(rowPerPage)
+		qbSelect.Offset(offset)
+	}
 
 	// 8. Execute query (no fieldTypeMapping since we handle it manually)
 	rowsInfo, rows, err := query.TxSelectWithSelectQueryBuilder2(ctx, dtx, qbSelect, nil)

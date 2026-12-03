@@ -2,6 +2,32 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-039: the tables package's encrypted insert and update wrote unchecked names into the statement
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `executeEncryptedInsert` and
+  `executeEncryptedUpdate`, behind `TxInsertWithEncryption`, `TxUpdateWithEncryption` and the DXTable paths
+  that use them, wrote the table name, every data and WHERE key, the encrypted and hash column names and the
+  RETURNING list into the SQL as given. `RequestEdit` passes the request's `new` object as data, so a key
+  such as `id = id OR 1=1 --` went into `SET`. An update with an empty WHERE was sent as `... WHERE `, and a
+  column without its `EncryptionKeyDef` panicked. The update's RETURNING rows were not checked for an error
+  that broke the result set (as BUG-012).
+- **Cause**: `tables/tables_encrypted_insert.go`, `tables/tables_encrypted_updates.go`. The same class as
+  BUG-025, which fixed the `databases/` copy of these statements; the `tables/` copy was not covered by it.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-039`: every name goes through `db.CheckIdentifier`
+  for the engine before anything is sent (a WHERE entry whose value is a `db.SQLExpression` is written as the
+  expression alone and keeps its key unchecked), an update without WHERE is refused, a column without its key
+  is refused with its name, and the RETURNING rows' error is returned.
+  `TestTableEncryptedStatementsRefuseWhatIsNotAnIdentifier` fails on the old code in all eight cases.
+
+## BUG-038: encrypted paging with row_per_page 0 panicked with a divide by zero
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `executeEncryptedPaging` computed the
+  page count as `totalRows / rowPerPage`, so a paging request with `row_per_page` 0 panicked.
+- **Cause**: `tables/tables_encrypted_select.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-038`: a row count per page of 0 or less answers
+  every row with total pages 0 and no LIMIT, as the plain paging path does. `TestEncryptedPagingWithZeroRowsPerPage`
+  panics on the old code.
+
 ## BUG-034: a filter_key_values key was written into the statement as a bind name
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. The `gt`, `gte`, `lt`, `lte`, `between`

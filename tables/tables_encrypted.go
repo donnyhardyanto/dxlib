@@ -7,6 +7,7 @@ import (
 	"github.com/donnyhardyanto/dxlib/databases"
 	"github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/errors"
+	"github.com/donnyhardyanto/dxlib/utils"
 )
 
 // Encryption Column Definition
@@ -116,4 +117,54 @@ func concatExpression(dbType base.DXDatabaseType, expr1, expr2 string) string {
 	default:
 		return fmt.Sprintf("CONCAT(%s, %s)", expr1, expr2)
 	}
+}
+
+// checkEncryptedWriteNames refuses, before anything is sent, a table, data,
+// encrypted column, WHERE or RETURNING name that is not an identifier of the
+// engine, and an encrypted column without its key. The encrypted insert and
+// update write these names into the SQL as they are, and data can come from a
+// request body. A WHERE entry whose value is a db.SQLExpression is written as
+// the expression alone, so its key is not checked.
+func checkEncryptedWriteNames(dbType base.DXDatabaseType, tableName string, data utils.JSON, encryptionColumns []EncryptionColumn, where utils.JSON, returningFieldNames []string) error {
+	check := func(what, name string) error {
+		if err := db.CheckIdentifier(dbType, name); err != nil {
+			return errors.Wrapf(err, "INVALID_ENCRYPTED_STATEMENT_%s_NAME:%q", what, name)
+		}
+		return nil
+	}
+	if err := check("TABLE", tableName); err != nil {
+		return err
+	}
+	for fieldName := range data {
+		if err := check("FIELD", fieldName); err != nil {
+			return err
+		}
+	}
+	for _, col := range encryptionColumns {
+		if err := check("FIELD", col.FieldName); err != nil {
+			return err
+		}
+		if col.HashFieldName != "" {
+			if err := check("FIELD", col.HashFieldName); err != nil {
+				return err
+			}
+		}
+		if col.EncryptionKeyDef == nil {
+			return errors.Errorf("ENCRYPTION_COLUMN_WITHOUT_KEY_DEF:%s", col.FieldName)
+		}
+	}
+	for fieldName, value := range where {
+		if _, ok := value.(db.SQLExpression); ok {
+			continue
+		}
+		if err := check("WHERE_FIELD", fieldName); err != nil {
+			return err
+		}
+	}
+	for _, fieldName := range returningFieldNames {
+		if err := check("RETURNING_FIELD", fieldName); err != nil {
+			return err
+		}
+	}
+	return nil
 }

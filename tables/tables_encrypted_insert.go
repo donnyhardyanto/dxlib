@@ -149,6 +149,9 @@ func executeEncryptedInsert(
 	encryptionColumns []EncryptionColumn,
 	returningFieldNames []string,
 ) (sql.Result, utils.JSON, error) {
+	if err := checkEncryptedWriteNames(dbType, tableName, data, encryptionColumns, nil, returningFieldNames); err != nil {
+		return nil, nil, err
+	}
 
 	var columns []string
 	var placeholders []string
