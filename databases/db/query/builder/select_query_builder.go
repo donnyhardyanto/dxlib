@@ -101,6 +101,7 @@ type SelectQueryBuilder struct {
 	OffsetValue      int64    // OFFSET clause value (0 = no offset)
 	ForUpdatePart    any      // FOR UPDATE clause (string like "FOR UPDATE", or bool true)
 	havingArgCount   int      // internal counter for unique HAVING param names
+	inArgCount       int      // internal counter for unique IN / NOT IN param names
 }
 
 // NewSelectQueryBuilder creates a new SelectQueryBuilder
@@ -622,7 +623,30 @@ func (qb *SelectQueryBuilder) OrGroups(groups []*ConditionGroup) *SelectQueryBui
 	return qb
 }
 
-// BuildInClause builds an IN clause for the given field and values
+// bindInValues adds each value to qb.Args under a name of its own and returns the
+// placeholders. String values are never written into the statement: quoting them
+// is not enough on engines where a backslash escapes inside a literal (MariaDB).
+func (qb *SelectQueryBuilder) bindInValues(values []string) []string {
+	if qb.Args == nil {
+		qb.Args = utils.JSON{}
+	}
+	refs := make([]string, 0, len(values))
+	for _, val := range values {
+		name := fmt.Sprintf("in__%d", qb.inArgCount)
+		qb.inArgCount++
+		for _, taken := qb.Args[name]; taken; _, taken = qb.Args[name] {
+			name = fmt.Sprintf("in__%d", qb.inArgCount)
+			qb.inArgCount++
+		}
+		qb.Args[name] = val
+		refs = append(refs, ":"+name)
+	}
+	return refs
+}
+
+// BuildInClause builds an IN clause for the given field and values.
+// String values are bound: their placeholders refer to qb.Args, so the clause
+// belongs in this builder's conditions (qb.And), not in another statement.
 func (qb *SelectQueryBuilder) BuildInClause(fieldName string, values any) string {
 	switch v := values.(type) {
 	case []int64:
@@ -638,11 +662,7 @@ func (qb *SelectQueryBuilder) BuildInClause(fieldName string, values any) string
 		if len(v) == 0 {
 			return "1=0"
 		}
-		var quotedVals []string
-		for _, val := range v {
-			quotedVals = append(quotedVals, fmt.Sprintf("'%s'", strings.ReplaceAll(val, "'", "''")))
-		}
-		return fmt.Sprintf("%s IN (%s)", qb.QuoteIdentifier(fieldName), strings.Join(quotedVals, ", "))
+		return fmt.Sprintf("%s IN (%s)", qb.QuoteIdentifier(fieldName), strings.Join(qb.bindInValues(v), ", "))
 	default:
 		// Unknown type - return always false condition to prevent SQL injection
 		return "1=0"
@@ -703,11 +723,7 @@ func (qb *SelectQueryBuilder) NotIn(fieldName string, values any) *SelectQueryBu
 		if len(v) == 0 {
 			return qb
 		}
-		var quotedVals []string
-		for _, val := range v {
-			quotedVals = append(quotedVals, fmt.Sprintf("'%s'", strings.ReplaceAll(val, "'", "''")))
-		}
-		qb.Conditions = append(qb.Conditions, fmt.Sprintf("%s NOT IN (%s)", qb.QuoteIdentifier(fieldName), strings.Join(quotedVals, ", ")))
+		qb.Conditions = append(qb.Conditions, fmt.Sprintf("%s NOT IN (%s)", qb.QuoteIdentifier(fieldName), strings.Join(qb.bindInValues(v), ", ")))
 	default:
 		// Unknown type - return error to prevent SQL injection
 		qb.Error = errors.New("NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY")

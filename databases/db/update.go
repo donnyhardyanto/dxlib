@@ -194,7 +194,6 @@ func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValu
 	// Initialize result values
 	returningFieldValues = []utils.JSON{}
 
-
 	// Handle databases-specific UPDATE with RETURNING
 	switch driverName {
 	case "postgres", "mariadb":
@@ -374,7 +373,6 @@ func TxUpdate(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 
 	// Initialize result values
 	returningFieldValues = []utils.JSON{}
-
 
 	// Handle databases-specific UPDATE with RETURNING
 	switch driverName {

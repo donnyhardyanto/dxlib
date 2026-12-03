@@ -2,6 +2,32 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-023: In and NotIn wrote string values into the statement, open to injection on MariaDB
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `SelectQueryBuilder.BuildInClause`
+  (used by the table builder's `In`) and `SelectQueryBuilder.NotIn` put each string value between single
+  quotes, doubling only the quote. MariaDB and MySQL treat a backslash inside a string literal as an escape by
+  default, so the value `\' OR 1=1 -- ` became `'\'' OR 1=1 -- '`: the literal closed after the escaped
+  quote and the rest ran as SQL.
+- **Cause**: `databases/db/query/builder/select_query_builder.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-023`: string values are bound as named arguments
+  (`in__<n>`, a name not already in the builder's arguments), on every engine. Integer values stay inline.
+  `TestInClauseBindsStringValues` fails on the old code on all four engines. `utils.SQLBuildWhereInClauseStrings`
+  builds the same inline list but returns a bare string with no arguments, so it cannot bind without a new
+  signature; it is listed in `BUG_OUTSTANDING.md` until that is settled.
+
+## BUG-022: ConditionGroup.SearchLike escaped with a backslash but named no ESCAPE character
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `SearchLike` escaped `%` and `_` in
+  the search text with a backslash, which is the default LIKE escape on PostgreSQL and MariaDB only. SQL
+  Server, Oracle and SQLite have none, so there a search for `50%` matched `50\` followed by anything, and a
+  backslash in the text was doubled into the pattern.
+- **Cause**: `databases/db/query/builder/condition_group.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-022`: every LIKE names `ESCAPE '!'`, and `!`,
+  `%` and `_` in the text are escaped with `!`; a backslash is matched as itself. On SQL Server `[` still
+  opens a character class (escaping it with `!` would make Oracle refuse the pattern, ORA-01424, and the group
+  does not know its engine). `TestConditionGroupSearchLikeNamesItsEscape` fails on the old code.
+
 ## BUG-021: LogDBOperation's masking masked nothing
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `maskSensitiveArgs`, which
