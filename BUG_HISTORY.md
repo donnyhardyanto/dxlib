@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-021: LogDBOperation's masking masked nothing
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `maskSensitiveArgs`, which
+  `LogDBOperation` runs before it logs a statement's arguments, copied them unchanged: a password bound to the
+  statement went into the log in clear, at debug level on success and error level on failure. The JSON masking
+  used by the insert, update, delete and upsert logs and by `DBOperationError` masked top-level keys only, so a
+  `password` inside a nested map was logged too.
+- **Cause**: `databases/db/log.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-021`: a named argument is masked by its name; a
+  positional argument, which has no name to judge it by, is logged as its type only; nested maps and slices are
+  masked at every level. `TestLogMaskingHidesSensitiveValues` fails on the old code on all three.
+
 ## BUG-018: a SELECT's HAVING values were never bound and its keys never checked
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `SQLPartConstructSelect` writes

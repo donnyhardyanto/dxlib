@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -44,18 +45,35 @@ func isSensitiveField(fieldName string) bool {
 	return false
 }
 
-// maskSensitiveArgs creates a copy of arguments with sensitive values masked
+// maskSensitiveArgs creates a copy of arguments with sensitive values masked.
+// A named argument (sql.NamedArg) is judged by its name. A positional argument
+// has no name to judge it by, so only its type is kept: logging it could print
+// a password bound by position.
 func maskSensitiveArgs(args []any) []any {
 	if len(args) == 0 {
 		return nil
 	}
 
 	masked := make([]any, len(args))
-	copy(masked, args)
+	for i, arg := range args {
+		switch a := arg.(type) {
+		case sql.NamedArg:
+			if isSensitiveField(a.Name) {
+				masked[i] = a.Name + "=" + maskedValue
+			} else {
+				masked[i] = fmt.Sprintf("%s=%v", a.Name, maskSensitiveValue(a.Value))
+			}
+		case nil:
+			masked[i] = nil
+		default:
+			masked[i] = fmt.Sprintf("<%T>", arg)
+		}
+	}
 	return masked
 }
 
-// maskSensitiveJSON creates a copy of JSON with sensitive values masked
+// maskSensitiveJSON creates a copy of JSON with sensitive values masked, at
+// every level of nesting.
 func maskSensitiveJSON(data utils.JSON) utils.JSON {
 	if data == nil {
 		return nil
@@ -66,10 +84,33 @@ func maskSensitiveJSON(data utils.JSON) utils.JSON {
 		if isSensitiveField(k) {
 			masked[k] = maskedValue
 		} else {
-			masked[k] = v
+			masked[k] = maskSensitiveValue(v)
 		}
 	}
 	return masked
+}
+
+// maskSensitiveValue masks the sensitive keys of a nested map or of the maps
+// in a slice; any other value is returned as it is.
+func maskSensitiveValue(v any) any {
+	switch x := v.(type) {
+	case utils.JSON:
+		return maskSensitiveJSON(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = maskSensitiveValue(e)
+		}
+		return out
+	case []utils.JSON:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = maskSensitiveJSON(e)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 // formatArgsForLog formats arguments for logging, truncating long values
