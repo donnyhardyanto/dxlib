@@ -97,7 +97,7 @@ func (qb *UpdateQueryBuilder) Where(fieldName string, value any) *UpdateQueryBui
 		qb.Error = errors.Errorf("INVALID_WHERE_FIELD_NAME:%s", fieldName)
 		return qb
 	}
-	paramName := "w_" + fieldName
+	paramName := uniqueParamName(qb.Args, "w_"+fieldName)
 	qb.Conditions = append(qb.Conditions, qb.QuoteIdentifier(fieldName)+" = :"+paramName)
 	qb.Args[paramName] = value
 	return qb
@@ -107,6 +107,14 @@ func (qb *UpdateQueryBuilder) Where(fieldName string, value any) *UpdateQueryBui
 func (qb *UpdateQueryBuilder) Returning(fields ...string) *UpdateQueryBuilder {
 	if qb.Error != nil {
 		return qb
+	}
+	// The Oracle path writes these names into RETURNING ... INTO and its
+	// pre-select unquoted, so each must be a plain identifier.
+	for _, field := range fields {
+		if !utils2.IsValidIdentifier(field) {
+			qb.Error = errors.Errorf("INVALID_RETURNING_FIELD_NAME:%s", field)
+			return qb
+		}
 	}
 	qb.OutFields = append(qb.OutFields, fields...)
 	return qb

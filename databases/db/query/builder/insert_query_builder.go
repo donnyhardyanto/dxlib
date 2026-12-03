@@ -76,6 +76,14 @@ func (qb *InsertQueryBuilder) Returning(fields ...string) *InsertQueryBuilder {
 	if qb.Error != nil {
 		return qb
 	}
+	// The Oracle path writes these names into RETURNING ... INTO and its
+	// pre-select unquoted, so each must be a plain identifier.
+	for _, field := range fields {
+		if !utils2.IsValidIdentifier(field) {
+			qb.Error = errors.Errorf("INVALID_RETURNING_FIELD_NAME:%s", field)
+			return qb
+		}
+	}
 	qb.OutFields = append(qb.OutFields, fields...)
 	return qb
 }

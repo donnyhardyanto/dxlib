@@ -59,3 +59,51 @@ func TestInClauseBindsStringValues(t *testing.T) {
 		}
 	}
 }
+
+// BUG-028: Where on the update and delete builders named its argument
+// "w_<field>", so a second Where on the same field replaced the first one's
+// value: Where("id", 1).Where("id", 2) deleted the rows with id 2, where the
+// caller asked for none.
+func TestWhereOnTheSameFieldKeepsEachValue(t *testing.T) {
+	d := NewDeleteQueryBuilder(base.DXDatabaseTypePostgreSQL).Where("id", 1).Where("id", 2)
+	u := NewUpdateQueryBuilder(base.DXDatabaseTypePostgreSQL).Set("a", 0).Where("id", 1).Where("id", 2)
+	for name, build := range map[string]func() (string, map[string]any, error){
+		"delete": func() (string, map[string]any, error) { w, a, err := d.BuildWhereClause(); return w, a, err },
+		"update": func() (string, map[string]any, error) { w, a, err := u.BuildWhereClause(); return w, a, err },
+	} {
+		where, args, err := build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[any]bool{}
+		for k, v := range args {
+			if !strings.Contains(where, ":"+k) {
+				t.Errorf("%s: arg %s not in %q", name, k, where)
+			}
+			seen[v] = true
+		}
+		if !seen[1] || !seen[2] {
+			t.Errorf("%s: %q bound %v; want both 1 and 2", name, where, args)
+		}
+	}
+}
+
+// BUG-029: Returning on the insert, update and delete builders took any text.
+// The Oracle path writes those names unquoted into RETURNING ... INTO and into
+// the SELECT it runs before an update or delete, so SQL in a name ran.
+func TestReturningRefusesWhatIsNotAnIdentifier(t *testing.T) {
+	hostile := "id FROM users; --"
+	o := base.DXDatabaseTypeOracle
+	if NewInsertQueryBuilder(o).Set("a", 1).Returning(hostile).Error == nil {
+		t.Error("insert: accepted")
+	}
+	if NewUpdateQueryBuilder(o).Set("a", 1).Returning(hostile).Error == nil {
+		t.Error("update: accepted")
+	}
+	if NewDeleteQueryBuilder(o).Where("id", 1).Returning(hostile).Error == nil {
+		t.Error("delete: accepted")
+	}
+	if NewInsertQueryBuilder(o).Returning("id", "t.created_at").Error != nil {
+		t.Error("valid names refused")
+	}
+}

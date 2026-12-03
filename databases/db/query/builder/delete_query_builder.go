@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
@@ -67,7 +68,7 @@ func (qb *DeleteQueryBuilder) Where(fieldName string, value any) *DeleteQueryBui
 		qb.Error = errors.Errorf("INVALID_WHERE_FIELD_NAME:%s", fieldName)
 		return qb
 	}
-	paramName := "w_" + fieldName
+	paramName := uniqueParamName(qb.Args, "w_"+fieldName)
 	qb.Conditions = append(qb.Conditions, qb.QuoteIdentifier(fieldName)+" = :"+paramName)
 	qb.Args[paramName] = value
 	return qb
@@ -77,6 +78,14 @@ func (qb *DeleteQueryBuilder) Where(fieldName string, value any) *DeleteQueryBui
 func (qb *DeleteQueryBuilder) Returning(fields ...string) *DeleteQueryBuilder {
 	if qb.Error != nil {
 		return qb
+	}
+	// The Oracle path writes these names into RETURNING ... INTO and its
+	// pre-select unquoted, so each must be a plain identifier.
+	for _, field := range fields {
+		if !utils2.IsValidIdentifier(field) {
+			qb.Error = errors.Errorf("INVALID_RETURNING_FIELD_NAME:%s", field)
+			return qb
+		}
 	}
 	qb.OutFields = append(qb.OutFields, fields...)
 	return qb
@@ -132,4 +141,18 @@ func (qb *DeleteQueryBuilder) BuildOutputClause() (string, error) {
 	}
 
 	return "OUTPUT " + strings.Join(quotedFields, ", "), nil
+}
+
+// uniqueParamName returns name, or name_2, name_3... when args already holds it,
+// so a second condition on the same field keeps its own value.
+func uniqueParamName(args map[string]any, name string) string {
+	if _, taken := args[name]; !taken {
+		return name
+	}
+	for i := 2; ; i++ {
+		candidate := fmt.Sprintf("%s_%d", name, i)
+		if _, taken := args[candidate]; !taken {
+			return candidate
+		}
+	}
 }

@@ -2,6 +2,27 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-029: the insert, update and delete builders' Returning took any text
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `Returning(fields...)` on
+  `InsertQueryBuilder`, `UpdateQueryBuilder` and `DeleteQueryBuilder` stored the names unchecked. PostgreSQL,
+  MariaDB and SQL Server quote them, but the Oracle path (`query/oracle_returning.go`) writes them unquoted
+  into `RETURNING ... INTO` and into the SELECT it runs before an update or delete, so SQL in a name ran.
+- **Cause**: `databases/db/query/builder/{insert,update,delete}_query_builder.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-029`: each name must pass `IsValidIdentifier`,
+  as `Set` and `Where` already require; otherwise the builder's `Error` is set.
+  `TestReturningRefusesWhatIsNotAnIdentifier` fails on the old code for all three.
+
+## BUG-028: a second Where on the same field replaced the first one's value
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `Where` on `UpdateQueryBuilder` and
+  `DeleteQueryBuilder` named its argument `w_<field>`, so `Where("id", 1).Where("id", 2)` wrote
+  `id = :w_id AND id = :w_id` bound to 2: the statement updated or deleted the rows with id 2, where the
+  caller's conditions matched none.
+- **Cause**: `databases/db/query/builder/update_query_builder.go`, `delete_query_builder.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-028`: a name already taken gets `_2`, `_3`...
+  `TestWhereOnTheSameFieldKeepsEachValue` fails on the old code for both builders.
+
 ## BUG-027: a builder's WithCTE was never written into the statement
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `SelectQueryBuilder.WithCTE` stored
