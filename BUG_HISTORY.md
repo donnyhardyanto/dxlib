@@ -2,6 +2,30 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-012: a result set that broke mid-stream was returned as complete
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `rows.Next()` returns false both at
+  the end of a result set and when the connection breaks; only `rows.Err()` tells them apart, and it was never
+  read. A dropped connection or a server-side error after the first rows gave a short result and no error.
+- **Cause**: `RawQueryRows`, `RawTxQueryRows` (`databases/db/raw_query.go`), `BaseQueryRows2`,
+  `TxBaseQueryRows2` (`databases/db/query/base/`), and the encrypted select and update-returning loops in
+  `databases/database_encryption.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-012`: each loop checks `rows.Err()` and returns
+  it, wrapped with the query. `TestRawQueryRowsReportsAnErrorRaisedMidStream` (a fake driver whose result set
+  fails after one row) fails on the old code; `TestBaseQueryRows2ReportsAnErrorRaisedMidStream` and
+  `TestExecuteEncryptedSelectReportsAnErrorRaisedMidStream` hold the other loops to the same.
+
+## BUG-011: SelectPaging panicked when its commit failed, and lost the commit error
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. When the read transaction's
+  commit failed, the deferred handler printed `err.Error()` with `err` still nil, which panicked; and the
+  commit error itself was only printed, so a caller that recovered got the rows of a transaction that did
+  not commit.
+- **Cause**: `databases/db/select.go`, the commit branch of `SelectPaging`'s deferred function.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-011`: a failed commit now returns
+  `SELECT_PAGING_COMMIT_ERROR` wrapping the driver's error, with no rows. `TestSelectPagingReturnsTheCommitError`
+  panics on the old code.
+
 ## BUG-010: VaultMapString put a secret value that is not a string into its error
 
 - **Reported**: 2026-12-02, found while adding the AppRole client: `VaultMapString` answered a value that is

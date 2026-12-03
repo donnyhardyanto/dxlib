@@ -65,6 +65,9 @@ func BaseQueryRows2(ctx context.Context, db *sqlx.DB, query string, arg any, fie
 		}
 		r = append(r, rowJSON)
 	}
+	if err = rows.Err(); err != nil {
+		return nil, nil, errors.Wrapf(err, "NAMED_QUERY_ROWS_ITERATION_ERROR:QUERY=%s", query)
+	}
 
 	// Deformat keys (lowercase; case-folding engines like Oracle return UPPERCASE
 	// column names) and apply field type conversion — unconditional, matching

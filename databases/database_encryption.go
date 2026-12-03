@@ -352,6 +352,9 @@ func (dtx *DXDatabaseTx) executeEncryptedUpdate(
 			}
 			results = append(results, row)
 		}
+		if err := rows.Err(); err != nil {
+			return nil, nil, errors.Wrapf(err, "ENCRYPTED_UPDATE_ROWS_ITERATION_ERROR")
+		}
 		return nil, results, nil
 	}
 
@@ -431,6 +434,9 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 			db.TextColumnToString(row, def.AliasName)
 		}
 		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrapf(err, "ENCRYPTED_SELECT_ROWS_ITERATION_ERROR")
 	}
 
 	return results, nil

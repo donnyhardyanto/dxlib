@@ -49,6 +49,9 @@ func RawQueryRows(ctx context.Context, db *sqlx.DB, fieldTypeMapping DXDatabaseT
 		}
 		r = append(r, rowJSON)
 	}
+	if err = rows.Err(); err != nil {
+		return nil, nil, errors.Wrapf(err, "DB_ROWS_ITERATION_ERROR sql=%s", query)
+	}
 	return rowsInfo, r, nil
 }
 
@@ -85,6 +88,9 @@ func RawTxQueryRows(ctx context.Context, tx *sqlx.Tx, fieldTypeMapping DXDatabas
 			return nil, nil, errors.Wrap(err, "failed to deformat keys")
 		}
 		r = append(r, rowJSON)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, nil, errors.Wrapf(err, "DB_ROWS_ITERATION_ERROR sql=%s", query)
 	}
 	return rowsInfo, r, nil
 }

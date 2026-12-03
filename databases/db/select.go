@@ -545,13 +545,11 @@ func SelectPaging(ctx context.Context, db *sqlx.DB, pageIndex int64, rowsPerPage
 		}
 		errTx := dtx.Commit()
 		if errTx != nil {
-			fmt.Printf("Suppressed Error commit transaction:%s from %s", errTx.Error(), err.Error())
-			errTx2 := dtx.Rollback()
-			if errTx2 != nil {
-				fmt.Printf("Suppressed Error rolling back transaction:%s from %s", errTx2.Error(), errTx.Error())
-			}
+			// The commit failed, so the page read in it is not to be trusted:
+			// hand the commit's own error back instead of the rows.
+			totalRowCount, rowsInfo, r = 0, nil, nil
+			err = errors.Wrap(errTx, "SELECT_PAGING_COMMIT_ERROR")
 		}
-		return
 	}()
 	rowCount, err := TxCount(ctx, dtx, tableName, "", whereAndFieldNameValues, joinSQLPart, groupByFields, havingClause, "")
 	if err != nil {
