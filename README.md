@@ -34,12 +34,19 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-049, `api` `DXAPIManager.StopAll`.** Before: it did not stop the servers and waited until the group's
   context was cancelled another way. Now: it shuts every server down and returns. Affected: services that
   call it and relied on it blocking. Do: nothing, unless shutdown order depended on the old wait.
+- **BUG-050, `api` `GetIPAddress`.** Before: a bare IPv6 address in `X-Proxy-Client-IP`, `X-Forwarded-For` or
+  `X-Real-IP` came back as `""`. Now: the address itself, without brackets. Affected: audit logs and rate
+  limits keyed on the client address, which saw every such IPv6 client as one empty address. Do: nothing.
 - **BUG-051, `log` `LogText`.** Before: an error logged with a location was recorded under the log's prefix.
   Now: the caller's location is kept; the prefix stands in only for an empty one. Affected: log searches
   keyed on the prefix for those lines. Do: search on the location too.
 - **BUG-052, `log` Telegram alerts.** Before: cut at byte 4096, no timeout. Now: cut at 4096 characters on a
   character boundary, sent with a 10 s deadline; a failed send is logged through `slog`. Affected: services
   that set a Telegram bot. Do: nothing.
+- **BUG-053, `configuration` dumps (`ShowToLog`, `AsNonSensitiveString`).** Before: a credential inside an
+  array of objects, or a `*SecureValue` in an array, was written out in clear. Now: it is masked like one in
+  a nested object, and the configuration itself is left unchanged. Affected: log readers who found those
+  values in start-up dumps. Do: rotate any secret that was logged that way.
 - **BUG-054, `configuration` `GetInt` and `GetInt64`.** Before: a number from a JSON file (and, for
   `GetInt64`, a YAML file) was refused with `CONFIGURATION_GET_INT*_TYPE_ERROR`. Now: whole numbers of any of
   those decodings are read; a fraction, a value out of range or a float past 2^53 is refused with the reason.
@@ -53,6 +60,10 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   key `Login` returned.
 - **BUG-057, `sso` `DXOrganization.ApplyData`.** Before: a missing or mistyped field panicked. Now: it returns
   `SSO_ORGANIZATION_FIELD_INVALID:<field>`. Affected: code that recovered from the panic. Do: check the error.
+- **BUG-060, `login_system` session numbers.** Before: a whole number past 2^53 stored in a session (a user
+  id) came back rounded, as another value, and an update wrote the rounded value back. Now: every digit is
+  kept; whole top-level numbers are still `int64` and every other number `float64`, as before. Affected:
+  sessions of users whose id is past 2^53. Do: nothing.
 - **BUG-062, `login_system` negative tenant ids.** Before: a tenant id below zero shared tenant 0's session
   keys. Now: every tenant id other than 0 has its own prefix (`t-5:`). Affected: deployments with negative
   tenant ids. Do: nothing; those tenants' users sign in again once.
