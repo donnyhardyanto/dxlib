@@ -187,7 +187,6 @@ func NewLoginSystemDBOnly(tenantId int64, aType DeviceInstanceType, tokenLifetim
 
 // ====================== Redis Key Helpers ======================
 
-// hashKey returns the tenant-scoped Redis HASH key name.
 // sessionWhere finds one session in the session table: by its key and the
 // instance's tenant, so a LoginSystem never reads, renews, changes or removes
 // another tenant's session, whatever key it is handed.
@@ -198,6 +197,7 @@ func (l *LoginSystem) sessionWhere(sessionKey string) map[string]any {
 	}
 }
 
+// hashKey returns the tenant-scoped Redis HASH key name.
 func (l *LoginSystem) hashKey() string { return l.KeyPrefix + SessionStoreName }
 
 // ttlKey returns the tenant-scoped Redis TTL sentinel key for a session.
