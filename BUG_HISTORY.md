@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-025: the encrypted insert, update and select wrote unchecked names into the statement
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `DXDatabaseTx.InsertWithEncryption`,
+  `UpdateWithEncryption` and `SelectWithEncryption` wrote the table name, every data and WHERE key, the column
+  and RETURNING lists, the column definitions' names and the ORDER BY text into the SQL as given: a data map
+  or filter built from a request body carried SQL straight into the statement (`WHERE id = id OR 1=1 -- = $1`,
+  `ORDER BY id; DROP TABLE t`). An update with an empty WHERE map was sent as `... WHERE ` and a column
+  definition without its `EncryptionKeyDef` panicked.
+- **Cause**: `databases/database_encryption.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-025`: every name goes through
+  `db.CheckIdentifier` for the engine before anything is sent, ORDER BY must be a list of
+  `<identifier> [ASC|DESC]`, an update without WHERE is refused (as `Delete` does), and a definition without
+  its key is refused with its field name. `TestEncryptedStatementsRefuseWhatIsNotAnIdentifier` fails on the old
+  code in all ten cases.
+
 ## BUG-023: In and NotIn wrote string values into the statement, open to injection on MariaDB
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `SelectQueryBuilder.BuildInClause`

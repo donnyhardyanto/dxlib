@@ -179,6 +179,16 @@ func (dtx *DXDatabaseTx) executeEncryptedInsert(
 	returningFieldNames []string,
 ) (sql.Result, utils.JSON, error) {
 
+	if err := checkEncryptedNames(dbType, "table", tableName); err != nil {
+		return nil, nil, err
+	}
+	if err := checkEncryptedNames(dbType, "RETURNING field", returningFieldNames...); err != nil {
+		return nil, nil, err
+	}
+	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, data, false); err != nil {
+		return nil, nil, err
+	}
+
 	var columns []string
 	var placeholders []string
 	var args []any
@@ -194,6 +204,9 @@ func (dtx *DXDatabaseTx) executeEncryptedInsert(
 	for fieldName, value := range data {
 		if encryptedDataFields[fieldName] {
 			continue // Skip - will be handled by encrypted defs
+		}
+		if err := checkEncryptedNames(dbType, "field", fieldName); err != nil {
+			return nil, nil, err
 		}
 		columns = append(columns, fieldName)
 		placeholders = append(placeholders, placeholder(dbType, argIndex))
@@ -271,6 +284,20 @@ func (dtx *DXDatabaseTx) executeEncryptedUpdate(
 	returningFieldNames []string,
 ) (sql.Result, []utils.JSON, error) {
 
+	if err := checkEncryptedNames(dbType, "table", tableName); err != nil {
+		return nil, nil, err
+	}
+	if err := checkEncryptedNames(dbType, "RETURNING field", returningFieldNames...); err != nil {
+		return nil, nil, err
+	}
+	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, data, false); err != nil {
+		return nil, nil, err
+	}
+	// Like Delete, an update without a WHERE would reach every row.
+	if len(where) == 0 {
+		return nil, nil, errors.New("ENCRYPTED_UPDATE_WITHOUT_WHERE_IS_NOT_ALLOWED")
+	}
+
 	var setClauses []string
 	var args []any
 	argIndex := 1
@@ -285,6 +312,9 @@ func (dtx *DXDatabaseTx) executeEncryptedUpdate(
 	for fieldName, value := range data {
 		if encryptedDataFields[fieldName] {
 			continue
+		}
+		if err := checkEncryptedNames(dbType, "SET field", fieldName); err != nil {
+			return nil, nil, err
 		}
 		setClauses = append(setClauses, fmt.Sprintf("%s = %s", fieldName, placeholder(dbType, argIndex)))
 		args = append(args, value)
@@ -314,6 +344,9 @@ func (dtx *DXDatabaseTx) executeEncryptedUpdate(
 	// Build WHERE clause
 	var whereClauses []string
 	for fieldName, value := range where {
+		if err := checkEncryptedNames(dbType, "WHERE field", fieldName); err != nil {
+			return nil, nil, err
+		}
 		whereClauses = append(whereClauses, fmt.Sprintf("%s = %s", fieldName, placeholder(dbType, argIndex)))
 		args = append(args, value)
 		argIndex++
@@ -379,6 +412,21 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 	limit *int,
 ) ([]utils.JSON, error) {
 
+	if err := checkEncryptedNames(dbType, "table", tableName); err != nil {
+		return nil, err
+	}
+	if err := checkEncryptedNames(dbType, "column", columns...); err != nil {
+		return nil, err
+	}
+	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, nil, true); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		if err := checkEncryptedOrderBy(dbType, *orderBy); err != nil {
+			return nil, err
+		}
+	}
+
 	selectCols := buildSelectCols(dbType, columns, encryptionColumnDefs)
 
 	// Build WHERE clause
@@ -387,6 +435,9 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 	argIndex := 1
 
 	for fieldName, value := range where {
+		if err := checkEncryptedNames(dbType, "WHERE field", fieldName); err != nil {
+			return nil, err
+		}
 		whereClauses = append(whereClauses, fmt.Sprintf("%s = %s", fieldName, placeholder(dbType, argIndex)))
 		args = append(args, value)
 		argIndex++
@@ -440,6 +491,77 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 	}
 
 	return results, nil
+}
+
+// ============================================================================
+// Internal: Name Checks
+// ============================================================================
+
+// checkEncryptedNames refuses any name that is not an identifier of the engine.
+// The encrypted statements write table, column, WHERE and RETURNING names into
+// the SQL as they are, so a key taken from a request body must not carry SQL.
+func checkEncryptedNames(dbType base.DXDatabaseType, what string, names ...string) error {
+	for _, name := range names {
+		if err := db.CheckIdentifier(dbType, name); err != nil {
+			return errors.Wrapf(err, "INVALID_ENCRYPTED_STATEMENT_%s_NAME:%q", strings.ToUpper(strings.ReplaceAll(what, " ", "_")), name)
+		}
+	}
+	return nil
+}
+
+// checkEncryptionDefs checks the names of each column definition the statement
+// will use and that it carries its key. forSelect: every definition is used;
+// otherwise only those whose DataFieldName is in data.
+func checkEncryptionDefs(dbType base.DXDatabaseType, defs []EncryptionColumnDef, data utils.JSON, forSelect bool) error {
+	for _, def := range defs {
+		if !forSelect {
+			if _, ok := data[def.DataFieldName]; !ok {
+				continue
+			}
+		}
+		if forSelect {
+			if err := checkEncryptedNames(dbType, "alias", def.AliasName); err != nil {
+				return err
+			}
+			if def.ViewHasDecrypt {
+				continue
+			}
+		}
+		if err := checkEncryptedNames(dbType, "encrypted field", def.FieldName); err != nil {
+			return err
+		}
+		if def.EncryptionKeyDef == nil {
+			return errors.Errorf("ENCRYPTION_COLUMN_DEF_WITHOUT_KEY:%q", def.FieldName)
+		}
+		if !forSelect && def.HashFieldName != "" {
+			if err := checkEncryptedNames(dbType, "hash field", def.HashFieldName); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkEncryptedOrderBy accepts a comma-separated list of "<identifier> [ASC|DESC]".
+func checkEncryptedOrderBy(dbType base.DXDatabaseType, orderBy string) error {
+	if strings.TrimSpace(orderBy) == "" {
+		return nil
+	}
+	for _, part := range strings.Split(orderBy, ",") {
+		words := strings.Fields(part)
+		if len(words) == 0 || len(words) > 2 {
+			return errors.Errorf("INVALID_ENCRYPTED_STATEMENT_ORDER_BY:%q", orderBy)
+		}
+		if err := checkEncryptedNames(dbType, "ORDER BY field", words[0]); err != nil {
+			return err
+		}
+		if len(words) == 2 {
+			if d := strings.ToUpper(words[1]); d != "ASC" && d != "DESC" {
+				return errors.Errorf("INVALID_ENCRYPTED_STATEMENT_ORDER_BY_DIRECTION:%q", words[1])
+			}
+		}
+	}
+	return nil
 }
 
 // ============================================================================
