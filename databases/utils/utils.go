@@ -210,13 +210,34 @@ func KillConnections(db *sqlx.DB, dbName string) (err error) {
 		if err != nil {
 			return errors.Errorf("failed to get connections: %+v", err)
 		}
-		defer rows.Close()
+		// Read the whole list before killing: a KILL may land on a pooled
+		// connection, and the listing must not be cut short by it.
+		var killStmts []string
 		for rows.Next() {
 			var killStmt string
 			if err := rows.Scan(&killStmt); err != nil {
-				continue
+				_ = rows.Close()
+				return errors.Errorf("failed to read connection list of %s: %+v", dbName, err)
 			}
-			_, _ = db.Exec(killStmt)
+			killStmts = append(killStmts, killStmt)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return errors.Errorf("failed to read connection list of %s: %+v", dbName, err)
+		}
+		_ = rows.Close()
+		var failed []string
+		for _, killStmt := range killStmts {
+			if _, err := db.Exec(killStmt); err != nil {
+				// 1094 Unknown thread id: the session ended on its own.
+				if strings.Contains(err.Error(), "1094") {
+					continue
+				}
+				failed = append(failed, fmt.Sprintf("%s: %v", strings.TrimSpace(killStmt), err))
+			}
+		}
+		if len(failed) > 0 {
+			return errors.Errorf("failed to kill %d of %d connections to %s: %s", len(failed), len(killStmts), dbName, strings.Join(failed, "; "))
 		}
 	default:
 		return errors.Errorf("unsupported databases driver: %s", driverName)

@@ -2,6 +2,17 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-030: KillConnections on MariaDB reported success with connections still open
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. The MariaDB branch skipped rows it
+  could not scan, ignored the error of every `KILL` and never checked the listing for an error raised
+  mid-stream, so it returned nil with sessions still connected; `DropDatabase` then failed on its own later
+  with no word of why.
+- **Cause**: `databases/utils/utils.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-030`: the list is read whole and its errors
+  returned; each failed `KILL` is named in the error, except 1094 (unknown thread id: the session ended by
+  itself). `TestKillConnectionsMariaDBReportsWhatItCouldNotKill` fails on the old code.
+
 ## BUG-029: the insert, update and delete builders' Returning took any text
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `Returning(fields...)` on
