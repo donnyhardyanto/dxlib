@@ -14,6 +14,76 @@ Released under the MIT License; see [LICENSE](LICENSE). Third-party credits are 
 []: # with the following snippet from README.md:
 []: # # dxlib
 
+## Behaviour changes
+
+Every change a consumer can notice, newest release first: what it did before, what it does now, who is
+affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.md) hold the detail.
+
+### Next release after v1.136.0
+
+- **BUG-045, `api` int64 and id parameters.** Before: a JSON number past 2^53 - 1 was rounded and reached the
+  handler as another id. Now: it is refused with 422 `INT64_NOT_EXACT_AS_JSON_NUMBER`; a decimal string
+  keeps every digit, also for `array-int64` items and multipart values. Affected: clients that send ids past
+  2^53 - 1 as JSON numbers (JavaScript cannot hold them exactly anyway). Do: send such ids as strings.
+- **BUG-046, `api` `ProxyHTTPAPIClient`.** Before: every 2xx answer from the downstream was turned into a 500.
+  Now: a 2xx answer reaches the handler with its body. Affected: handlers that call it. Do: drop any
+  workaround that expected the 500.
+- **BUG-047, `api` `npwp` field format.** Before: any text holding 15 or 16 digits passed. Now: a value
+  without `.` or `-` must be the digits alone. Affected: clients that sent spaces or other characters around
+  the number. Do: send the bare digits or the dotted form.
+- **BUG-049, `api` `DXAPIManager.StopAll`.** Before: it did not stop the servers and waited until the group's
+  context was cancelled another way. Now: it shuts every server down and returns. Affected: services that
+  call it and relied on it blocking. Do: nothing, unless shutdown order depended on the old wait.
+- **BUG-051, `log` `LogText`.** Before: an error logged with a location was recorded under the log's prefix.
+  Now: the caller's location is kept; the prefix stands in only for an empty one. Affected: log searches
+  keyed on the prefix for those lines. Do: search on the location too.
+- **BUG-052, `log` Telegram alerts.** Before: cut at byte 4096, no timeout. Now: cut at 4096 characters on a
+  character boundary, sent with a 10 s deadline; a failed send is logged through `slog`. Affected: services
+  that set a Telegram bot. Do: nothing.
+- **BUG-054, `configuration` `GetInt` and `GetInt64`.** Before: a number from a JSON file (and, for
+  `GetInt64`, a YAML file) was refused with `CONFIGURATION_GET_INT*_TYPE_ERROR`. Now: whole numbers of any of
+  those decodings are read; a fraction, a value out of range or a float past 2^53 is refused with the reason.
+  Affected: code that worked around the refusal. Do: the workaround can go.
+- **BUG-055, `endpoint_rate_limiter` `ResetAll`.** Before: it also deleted the keys of limiters whose prefix
+  starts with this one's, and of groups its name matched as a glob. Now: only this limiter's own group keys.
+  Affected: code that relied on the wider reset. Do: reset each limiter on its own.
+- **BUG-056, `auth/simple` `Authenticate`.** Before: any Redis key holding JSON was accepted as a session, and
+  any key named got the session TTL. Now: only a 64-character lowercase hex value, the form `Login` makes,
+  is looked up; anything else is an unknown session. Affected: callers that passed other keys. Do: pass the
+  key `Login` returned.
+- **BUG-057, `sso` `DXOrganization.ApplyData`.** Before: a missing or mistyped field panicked. Now: it returns
+  `SSO_ORGANIZATION_FIELD_INVALID:<field>`. Affected: code that recovered from the panic. Do: check the error.
+- **BUG-062, `login_system` negative tenant ids.** Before: a tenant id below zero shared tenant 0's session
+  keys. Now: every tenant id other than 0 has its own prefix (`t-5:`). Affected: deployments with negative
+  tenant ids. Do: nothing; those tenants' users sign in again once.
+- **BUG-063, `login_system` RedisWithDB `InstanceUpdateSessionData`.** Before: a failed Redis or database
+  write was logged and `nil` returned. Now: the failure is returned. Affected: callers that ignored the
+  error. Do: handle it.
+- **BUG-064, `api` `HTTPClientDo` GET parameters** (also `HTTPClient`, `HTTPClient2`, `ProxyHTTPAPIClient`).
+  Before: keys and values went into the query string unescaped, so `&`, `=` or `#` in a value added or cut
+  parameters. Now: each is escaped, and the keys go out sorted. Affected: callers that escaped their values
+  themselves. Do: pass the values raw, or they are escaped twice.
+- **BUG-065, `sso` `DatabaseTableUserFieldUserId`.** Before: it was read from
+  `database_table_user_field_user_login`, so it always named the login column. Now: it is read from
+  `database_table_user_field_user_id`, falling back to the login column when that key is missing; a value
+  that is not a string is refused. Affected: `db_password` organizations. Do: nothing for existing
+  configurations; add the key to name a separate id column.
+- **BUG-066, `login_system` DBOnly and RedisWithDB session lookups.** Before: a session was found in the
+  session table by its key alone, whatever the instance's tenant. Now: also by
+  `appmanagement_appinstance_id` = the instance's `TenantId`, the value it was registered with. Affected:
+  deployments that read, update or remove a session through an instance with another tenant id than the one
+  that registered it. Do: use the registering tenant's instance, or `LoginSystemManager`, which finds it.
+- **BUG-067, `api` OpenAPI binder.** Before: a POST or PUT with an `application/x-www-form-urlencoded` or
+  `text/plain` request body bound, and every call to it was answered 422. Now: the document is refused at
+  load with `OPENAPI_UNSUPPORTED_MEDIA_TYPE`, naming the operation. Affected: services whose document
+  declares such a body; they now stop at startup instead. Do: declare the body as `application/json`,
+  `multipart/form-data` or `application/octet-stream`.
+- **BUG-068, `databases` `DXDatabaseTx.TxDelete`** (also `tables` `TxHardDelete`, `TxDeleteById`). Before: a
+  delete that succeeded returned a nil result, and one that failed returned no error; `login_system` panicked
+  on every logout, kick and expiry in DBOnly and RedisWithDB mode. Now: the result and the error are
+  returned. Affected: callers of these in a transaction, and DB-mode session stores. Do: handle the error a
+  failed delete now returns.
+
 ## Reporting bugs and contributing
 
 GitHub issues and discussions are off on this repository, and pull requests from outside contributors are
