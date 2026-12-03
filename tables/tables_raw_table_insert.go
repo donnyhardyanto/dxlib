@@ -76,7 +76,10 @@ func (t *DXRawTable) DoInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (
 		return 0, err
 	}
 
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 
 	response := utils.JSON{}
 
@@ -123,7 +126,10 @@ func (t *DXRawTable) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.JSON) (
 		return 0, nil
 	}
 
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 
 	response := utils.JSON{}
 
@@ -170,7 +176,10 @@ func (t *DXRawTable) DoCreateWithValidation(aepr *api.DXAPIEndPointRequest, data
 		if err != nil {
 			return err
 		}
-		newId, _ = utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		newId, err = utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		if err != nil {
+			return err
+		}
 		response = utils.JSON{}
 		if t.FieldNameForRowUid != "" {
 			if uid, ok := returningValues[t.FieldNameForRowUid].(string); ok {

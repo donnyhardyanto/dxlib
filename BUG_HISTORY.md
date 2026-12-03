@@ -2,6 +2,20 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-040: inserts that hand back the new id discarded the error of reading it
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. Fourteen insert paths read the new row
+  id with `id, _ := GetInt64(returningValues, ...)`: `DXRawTable` `DoInsert`, `DoCreate`, the unique-checked
+  create, `TxInsertAutoReturningId`, `InsertAutoReturningId`, `TxInsertWithEncryptionReturningId`,
+  `InsertWithEncryptionReturningId`, and the `DXTable` and `DXTableAuditOnly` inserts, creates and upserts. A
+  RETURNING row without a readable id (Oracle answers an empty string where the driver reported no value)
+  gave the caller id 0 with a nil error, and the API answered id 0 for a row it had written, as
+  `InsertReturningId` did before bfbef7f.
+- **Cause**: `tables/tables_raw_table_insert.go`, `tables_auto_insert.go`, `tables_encrypted_insert.go`,
+  `tables_table_insert.go`, `tables_table_audit_only.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-040`: each returns the read error; inside a
+  transaction it rolls the insert back. `TestReturningIdReportsAnIdItCouldNotRead` fails on the old code.
+
 ## BUG-039: the tables package's encrypted insert and update wrote unchecked names into the statement
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `executeEncryptedInsert` and

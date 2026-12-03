@@ -57,7 +57,10 @@ func (t *DXTable) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 	newUid := ""
 	if uid, ok := returningValues[t.FieldNameForRowUid].(string); ok {
 		newUid = uid
@@ -80,7 +83,10 @@ func (t *DXTable) DoCreateReturnId(aepr *api.DXAPIEndPointRequest, data utils.JS
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 	aepr.WriteResponseAsJSON(http.StatusOK, nil, utilsJson.Encapsulate(t.ResponseEnvelopeObjectName, utils.JSON{
 		t.FieldNameForRowId: newId,
 	}))
@@ -203,7 +209,10 @@ func (t *DXTable) DoCreateWithValidation(aepr *api.DXAPIEndPointRequest, data ut
 		if err != nil {
 			return err
 		}
-		newId, _ = utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		newId, err = utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		if err != nil {
+			return err
+		}
 		if uid, ok := returningValues[t.FieldNameForRowUid].(string); ok {
 			newUid = uid
 		}

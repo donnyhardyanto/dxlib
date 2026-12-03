@@ -93,7 +93,10 @@ func (t *DXTableAuditOnly) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.J
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 	newUid := ""
 	if uid, ok := returningValues[t.FieldNameForRowUid].(string); ok {
 		newUid = uid
@@ -116,7 +119,10 @@ func (t *DXTableAuditOnly) DoCreateReturnId(aepr *api.DXAPIEndPointRequest, data
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 	aepr.WriteResponseAsJSON(http.StatusOK, nil, utilsJson.Encapsulate(t.ResponseEnvelopeObjectName, utils.JSON{
 		t.FieldNameForRowId: newId,
 	}))
@@ -309,7 +315,10 @@ func (t *DXTableAuditOnly) Upsert(ctx context.Context, l *log.DXLog, data utils.
 		if err != nil {
 			return nil, 0, err
 		}
-		newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		if err != nil {
+			return nil, 0, err
+		}
 		return nil, newId, nil
 	}
 
@@ -332,7 +341,10 @@ func (t *DXTableAuditOnly) TxUpsert(dtx *databases.DXDatabaseTx, data utils.JSON
 		if err != nil {
 			return nil, 0, err
 		}
-		newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+		if err != nil {
+			return nil, 0, err
+		}
 		return nil, newId, nil
 	}
 

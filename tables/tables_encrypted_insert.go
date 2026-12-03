@@ -73,7 +73,10 @@ func (t *DXRawTable) TxInsertWithEncryptionReturningId(
 	if err != nil {
 		return 0, err
 	}
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 	return newId, nil
 }
 
@@ -88,7 +91,10 @@ func (t *DXRawTable) InsertWithEncryptionReturningId(
 	if err != nil {
 		return 0, err
 	}
-	newId, _ := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
+	if err != nil {
+		return 0, err
+	}
 	return newId, nil
 }
 
