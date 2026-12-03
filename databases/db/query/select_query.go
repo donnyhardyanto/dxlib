@@ -142,6 +142,11 @@ func SelectWithSelectQueryBuilder2(ctx context.Context, db *sqlx.DB, qb *builder
 		}
 	}
 
+	query, err = prependCTEClause(qb, query)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	return named.NamedQueryRows2(ctx, db, query, args, fieldTypeMapping)
 }
 
@@ -248,6 +253,16 @@ func CountWithSelectQueryBuilder2(ctx context.Context, db *sqlx.DB, qb *builder.
 		query += " " + havingClause
 	}
 
+	// A COUNT over a GROUP BY returns one row per group; the number of groups
+	// is the count of those rows.
+	if groupByClause != "" {
+		query = wrapGroupedCount(db.DriverName(), query)
+	}
+	query, err = prependCTEClause(qb, query)
+	if err != nil {
+		return 0, err
+	}
+
 	_, row, err := named.NamedQueryRow2(ctx, db, query, args, nil)
 	if err != nil {
 		return 0, err
@@ -272,4 +287,23 @@ func CountWithSelectQueryBuilder2(ctx context.Context, db *sqlx.DB, qb *builder.
 	default:
 		return 0, errors.Errorf("UNEXPECTED_COUNT_TYPE:%T", countVal)
 	}
+}
+
+// prependCTEClause writes the builder's WITH clause, if any, before the query.
+func prependCTEClause(qb *builder.SelectQueryBuilder, query string) (string, error) {
+	cteClause, err := qb.BuildCTEClause()
+	if err != nil {
+		return "", err
+	}
+	return cteClause + query, nil
+}
+
+// wrapGroupedCount counts the rows of a grouped COUNT query, one per group.
+// Oracle takes no AS before a table alias.
+func wrapGroupedCount(driverName string, query string) string {
+	alias := " AS grouped_count"
+	if base.NormalizeDriverName(driverName) == "oracle" {
+		alias = " grouped_count"
+	}
+	return "SELECT COUNT(*) AS count FROM (" + query + ")" + alias
 }

@@ -2,6 +2,27 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-027: a builder's WithCTE was never written into the statement
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `SelectQueryBuilder.WithCTE` stored
+  the clause and `BuildCTEClause` could build it, but neither `SelectWithSelectQueryBuilder2`,
+  `CountWithSelectQueryBuilder2` nor their transaction variants called it: a query over the CTE's name ran
+  against a table of that name, if one existed, or failed.
+- **Cause**: `databases/db/query/select_query.go`, `select_tx_query.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-027`: all four write the WITH clause first.
+  `TestSelectAndCountWriteTheirCTEs` fails on the old code for all four.
+
+## BUG-026: CountWithSelectQueryBuilder2 with GROUP BY returned the first group's size
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. A COUNT over a GROUP BY returns one
+  row per group; `CountWithSelectQueryBuilder2` read the first row, so it returned the size of one group, not
+  the number of groups. `TxCountWithSelectQueryBuilder2` wrapped the grouped query but wrote
+  `) AS _grouped`, which Oracle refuses twice (no AS before a table alias; no leading underscore).
+- **Cause**: `databases/db/query/select_query.go`, `select_tx_query.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-026`: both wrap the grouped query and count its
+  rows, aliased `grouped_count`, without AS on Oracle. `TestCountWithGroupByCountsTheGroups` fails on the old
+  code on all four engines.
+
 ## BUG-025: the encrypted insert, update and select wrote unchecked names into the statement
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `DXDatabaseTx.InsertWithEncryption`,

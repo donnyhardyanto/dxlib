@@ -142,6 +142,11 @@ func TxSelectWithSelectQueryBuilder2(ctx context.Context, dtx *databases.DXDatab
 		}
 	}
 
+	query, err = prependCTEClause(qb, query)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	return named.TxNamedQueryRows2(ctx, dtx, query, args, fieldTypeMapping)
 }
 
@@ -253,7 +258,11 @@ func TxCountWithSelectQueryBuilder2(ctx context.Context, dtx *databases.DXDataba
 	// the grouped query and counting its output asks the question that was meant.
 	// HAVING has to travel inside the wrapper with the GROUP BY it belongs to.
 	if groupByClause != "" {
-		query = "SELECT COUNT(*) AS count FROM (" + query + ") AS _grouped"
+		query = wrapGroupedCount(dtx.Tx.DriverName(), query)
+	}
+	query, err = prependCTEClause(qb, query)
+	if err != nil {
+		return 0, err
 	}
 
 	_, row, err := named.TxNamedQueryRow2(ctx, dtx, query, args, nil)
