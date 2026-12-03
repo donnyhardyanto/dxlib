@@ -2,6 +2,28 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-042: DXTableAuditOnly wrote SYSTEM over an identity the caller had set
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. Without a request user,
+  `DXTableAuditOnly.SetInsertAuditFields` and `SetUpdateAuditFields` set `created_by_*` and
+  `last_modified_by_*` to `0`/`SYSTEM` unconditionally. `Insert`, `TxInsert`, `Upsert` and `TxUpsert` run them
+  again with no request, so a handler that set the user's identity first had the row recorded as SYSTEM's.
+  `DXTable`'s setters keep an identity the caller set (their documented rule 2).
+- **Cause**: `tables/tables_table_audit_only.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-042`: without a request user they fill only the
+  identity fields the caller left unset, as `DXTable` does; a request user still always wins.
+  `TestAuditOnlyKeepsTheIdentityTheCallerSet` fails on the old code.
+
+## BUG-041: DoUpdate with no data panicked
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `DXTable.DoUpdate`,
+  `DXTable.DoUpdateWithValidation` and `DXTableAuditOnly.DoUpdate` write the audit fields into the data map
+  they are given. `RequestEdit` passes the request's `new` object, nil when the request leaves it out, and the
+  write panicked (`assignment to entry in nil map`).
+- **Cause**: `tables/tables_table_update.go`, `tables/tables_table_audit_only.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-041`: nil data is taken as an empty map, so the
+  update sets the audit fields only. `TestDoUpdateWithNoDataDoesNotPanic` panics on the old code in all three.
+
 ## BUG-040: inserts that hand back the new id discarded the error of reading it
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. Fourteen insert paths read the new row

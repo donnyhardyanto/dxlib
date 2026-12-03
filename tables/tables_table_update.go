@@ -40,6 +40,11 @@ func (t *DXTable) TxUpdateById(dtx *databases.DXDatabaseTx, id int64, data utils
 
 // DoUpdate is an API helper with audit fields
 func (t *DXTable) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
+	// RequestEdit passes the request\'s "new" object, nil when it is left out;
+	// the audit fields are written into data.
+	if data == nil {
+		data = utils.JSON{}
+	}
 	_, row, err := t.GetByIdNotDeletedAuto(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
@@ -131,6 +136,11 @@ func (t *DXTable) RequestEditByUid(aepr *api.DXAPIEndPointRequest) error {
 
 // DoUpdateWithValidation updates with unique field validation, merging current row data with new data for validation
 func (t *DXTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
+	// RequestEdit passes the request\'s "new" object, nil when it is left out;
+	// the audit fields are written into data.
+	if data == nil {
+		data = utils.JSON{}
+	}
 	_, row, err := t.DirectGetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err

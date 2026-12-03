@@ -39,12 +39,15 @@ func (t *DXTableAuditOnly) SetInsertAuditFields(aepr *api.DXAPIEndPointRequest, 
 		data["created_by_user_nameid"] = aepr.CurrentUser.LoginId
 		data["last_modified_by_user_id"] = aepr.CurrentUser.Id
 		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
-	} else {
-		data["created_by_user_id"] = "0"
-		data["created_by_user_nameid"] = "SYSTEM"
-		data["last_modified_by_user_id"] = "0"
-		data["last_modified_by_user_nameid"] = "SYSTEM"
+		return
 	}
+	// Without a request user, keep an identity the caller already set, as
+	// DXTable.SetInsertAuditFields does: Insert and Upsert run this again with
+	// a nil request after a handler set the real user.
+	setIfAbsent(data, "created_by_user_id", "0")
+	setIfAbsent(data, "created_by_user_nameid", "SYSTEM")
+	setIfAbsent(data, "last_modified_by_user_id", "0")
+	setIfAbsent(data, "last_modified_by_user_nameid", "SYSTEM")
 }
 
 // SetUpdateAuditFields sets last_modified_at, last_modified_by_user_id, etc. for update
@@ -56,9 +59,16 @@ func (t *DXTableAuditOnly) SetUpdateAuditFields(aepr *api.DXAPIEndPointRequest, 
 	if aepr != nil && aepr.CurrentUser.Id != "" {
 		data["last_modified_by_user_id"] = aepr.CurrentUser.Id
 		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
-	} else {
-		data["last_modified_by_user_id"] = "0"
-		data["last_modified_by_user_nameid"] = "SYSTEM"
+		return
+	}
+	setIfAbsent(data, "last_modified_by_user_id", "0")
+	setIfAbsent(data, "last_modified_by_user_nameid", "SYSTEM")
+}
+
+// setIfAbsent sets data[key] to value unless data already holds key.
+func setIfAbsent(data utils.JSON, key string, value any) {
+	if _, ok := data[key]; !ok {
+		data[key] = value
 	}
 }
 
@@ -209,6 +219,11 @@ func (t *DXTableAuditOnly) TxUpdateById(dtx *databases.DXDatabaseTx, id int64, d
 
 // DoUpdate is an API helper with audit fields
 func (t *DXTableAuditOnly) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
+	// RequestEdit passes the request\'s "new" object, nil when it is left out;
+	// the audit fields are written into data.
+	if data == nil {
+		data = utils.JSON{}
+	}
 	_, row, err := t.DXRawTable.ShouldGetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
