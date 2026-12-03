@@ -1,9 +1,11 @@
 package utils
 
 import (
+	"crypto/rand"
 	"database/sql"
 	stderrors "errors"
 	"fmt"
+	"math/big"
 	"regexp"
 	"strings"
 
@@ -329,6 +331,16 @@ func DropDatabase(db *sqlx.DB, dbName string) (err error) {
 	return nil
 }
 
+// CreateDatabase creates a database named dbName (PostgreSQL, SQL Server,
+// MariaDB). On Oracle, which has no CREATE DATABASE, it creates a schema user
+// of that name with a random password that is never logged or returned, and
+// with ACCOUNT LOCK: nobody can sign in as it until an administrator sets a
+// password and unlocks it, with
+//
+//	ALTER USER <name> IDENTIFIED BY "<password>" ACCOUNT UNLOCK
+//
+// To create an Oracle schema user with a known password from the start, call
+// CreateOracleUser instead of this function (not after it: both run CREATE USER).
 func CreateDatabase(db *sqlx.DB, dbName string) error {
 	if err := ValidateDatabaseName(dbName); err != nil {
 		return err
@@ -358,17 +370,29 @@ func CreateDatabase(db *sqlx.DB, dbName string) error {
 		if !oracleUserNamePattern.MatchString(dbName) {
 			return errors.Errorf("invalid oracle schema name: %q: expected %s", dbName, oracleUserNamePattern.String())
 		}
-		// CreateOracleUser is the maintained path for this and takes a password
-		// rather than embedding one. This branch is kept for callers that reach
-		// CreateDatabase generically; the placeholder password is unchanged
-		// behaviour and should be rotated by the caller.
+		// The schema user gets a random password nobody is told and is locked
+		// (BUG-031: it used to get a fixed password published in this source).
+		// Before anyone signs in as it, set a password and unlock it:
+		//   ALTER USER <name> IDENTIFIED BY "<password>" ACCOUNT UNLOCK
+		// or create it with CreateOracleUser instead when a known password is
+		// wanted from the start (CreateOracleUser runs CREATE USER itself, so it
+		// cannot follow CreateDatabase for the same name).
+		password, err := randomOraclePassword()
+		if err != nil {
+			return errors.Errorf("failed to create oracle schema %s: no random password: %v", dbName, err)
+		}
 		query = fmt.Sprintf(`
             BEGIN
-                EXECUTE IMMEDIATE 'CREATE USER %s IDENTIFIED BY "TemporaryPassword123!"';
+                EXECUTE IMMEDIATE 'CREATE USER %s IDENTIFIED BY "%s" ACCOUNT LOCK';
                 EXECUTE IMMEDIATE 'GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW TO %s';
                 EXECUTE IMMEDIATE 'GRANT UNLIMITED TABLESPACE TO %s';
             END;
-        `, dbName, dbName, dbName)
+        `, dbName, password, dbName, dbName)
+		if _, err = db.Exec(query); err != nil {
+			// A driver may echo the statement in its error: keep the password out.
+			return errors.Errorf("failed to create databases/user: %s", strings.ReplaceAll(fmt.Sprintf("%+v", err), password, "[password withheld]"))
+		}
+		return nil
 	case "mariadb":
 		query = "CREATE DATABASE " + quoted
 	default:
@@ -382,6 +406,63 @@ func CreateDatabase(db *sqlx.DB, dbName string) error {
 
 	return nil
 
+}
+
+// randomOraclePassword returns a 24-character password from crypto/rand with at
+// least one upper-case letter, one lower-case letter, one digit and one of
+// # _ $, so it passes the usual password-complexity profiles. None of its
+// characters is a quote, so it sits safely inside "..." inside the PL/SQL
+// string literal of CreateDatabase.
+func randomOraclePassword() (string, error) {
+	const (
+		upper   = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+		lower   = "abcdefghijklmnopqrstuvwxyz"
+		digits  = "0123456789"
+		special = "#_$"
+		length  = 24
+	)
+	all := upper + lower + digits + special
+	pick := func(set string) (byte, error) {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(set))))
+		if err != nil {
+			return 0, err
+		}
+		return set[n.Int64()], nil
+	}
+	out := make([]byte, 0, length)
+	for _, set := range []string{upper, lower, digits, special} {
+		c, err := pick(set)
+		if err != nil {
+			return "", err
+		}
+		out = append(out, c)
+	}
+	for len(out) < length {
+		c, err := pick(all)
+		if err != nil {
+			return "", err
+		}
+		out = append(out, c)
+	}
+	// Shuffle so the guaranteed classes are not always in the first four places,
+	// then make the first character a letter.
+	for i := len(out) - 1; i > 0; i-- {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
+		if err != nil {
+			return "", err
+		}
+		j := int(n.Int64())
+		out[i], out[j] = out[j], out[i]
+	}
+	if !strings.ContainsRune(upper+lower, rune(out[0])) {
+		for i := 1; i < len(out); i++ {
+			if strings.ContainsRune(upper+lower, rune(out[i])) {
+				out[0], out[i] = out[i], out[0]
+				break
+			}
+		}
+	}
+	return string(out), nil
 }
 
 // oracleUserNamePattern validates a user/schema name before it is embedded in

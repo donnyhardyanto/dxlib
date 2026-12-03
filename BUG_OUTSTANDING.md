@@ -12,14 +12,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: the owner's decision on a bound replacement (a new function returning SQL and arguments, the
   old one deprecated). Until then pass it no text a caller controls on MariaDB or MySQL.
 
-## BUG-031: CreateDatabase on Oracle creates a user with a fixed, published password
-
-- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `utils.CreateDatabase` on Oracle runs
-  `CREATE USER <name> IDENTIFIED BY "TemporaryPassword123!"`; the password is in this public repository, so
-  every schema made this way can be signed into by anyone who reaches the listener, until someone changes it.
-- **To do**: the owner's decision: a random password (returned or discarded, with `ACCOUNT LOCK`), or
-  refuse and point callers at `CreateOracleUser`, which takes the password.
-
 ## BUG-032: on Oracle the session key is written to one context and read from another
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `TxSetSessionKey` writes

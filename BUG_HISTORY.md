@@ -2,6 +2,22 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-031: CreateDatabase on Oracle created a user with a fixed, published password
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `utils.CreateDatabase` on Oracle ran
+  `CREATE USER <name> IDENTIFIED BY "TemporaryPassword123!"`; the password is in this public repository, so
+  every schema made this way could be signed into by anyone who reached the listener, until someone changed it.
+- **Cause**: `databases/utils/utils.go`, the Oracle branch of `CreateDatabase`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-031`, on the owner's decision: the user gets a
+  24-character password from `crypto/rand` (upper and lower case, digits and one of `#_$`; never logged,
+  never returned, kept out of the error when the driver echoes the statement) and `ACCOUNT LOCK`.
+  `TestCreateDatabaseOracleUsesARandomPasswordAndLocksTheUser` fails on the old code.
+- **What a caller must do**: nobody can sign in as a user made this way until an administrator runs
+  `ALTER USER <name> IDENTIFIED BY "<password>" ACCOUNT UNLOCK`. A caller that wants a known password from the
+  start calls `CreateOracleUser` instead (not after `CreateDatabase`: both run `CREATE USER`, ORA-01920).
+  Callers that signed in with the old fixed password stop working, as intended.
+- **Not tested on a live Oracle**: the statement is checked as text with a test driver only.
+
 ## BUG-033: a statement retried after connection errors could end with a nil error
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `DXDatabase.Select`, `Count`,
