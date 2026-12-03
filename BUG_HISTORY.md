@@ -2,6 +2,46 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-063: login_system RedisWithDB reported a failed session update as saved
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `login_system/`. In RedisWithDB mode
+  `InstanceUpdateSessionData` logged a refused `HSET` or database update and returned `nil`, so the caller
+  took a change as saved that Redis, the database or both did not hold.
+- **Cause**: `login_system/login_system.go` (`redisWithDBInstanceUpdateSessionData`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-063`: both writes are still tried, and the failure
+  of either is returned (both joined when both fail). `TestRedisWithDBUpdateReportsAFailedWrite` covers it.
+
+## BUG-062: a negative tenant id shared tenant 0's sessions
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `login_system/`. The constructors gave a key prefix
+  only to a tenant id above zero, so a `LoginSystem` for tenant -5 read, renewed and removed the sessions of
+  tenant 0 (the single-tenant or system sessions), and the other way round.
+- **Cause**: `login_system/login_system.go` (`NewLoginSystem`, `NewLoginSystemWithDB`, `NewLoginSystemDBOnly`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-062`: every tenant id other than 0 gets its prefix
+  (`t-5:`). Sessions a negative tenant stored before the fix stay under the shared keys, so its users sign in
+  again once. `TestNegativeTenantHasItsOwnKeyPrefix` covers it.
+
+## BUG-061: login_system InstanceRegister panicked on nil sessionData
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `login_system/`. `InstanceRegister` and
+  `InstanceRegisterWithTTL` wrote the system fields into the caller's map, which panicked when it was `nil`.
+- **Cause**: `login_system/login_system.go` (`InstanceRegisterWithTTL`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-061`: a nil map is replaced by an empty one, and
+  the session holds the system fields alone. `TestInstanceRegisterTakesNilSessionData` covers it.
+
+## BUG-060: a session's user id past 2^53 came back as another id
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `login_system/`. Stored sessions were decoded with
+  `json.Unmarshal` into `float64` and turned back into `int64`, so a user id of 9007199254740993 was read as
+  9007199254740992, another user's id, and `InstanceUpdateSessionData` wrote the rounded id back into the
+  session.
+- **Cause**: `login_system/login_system.go`: every session read (`json.Unmarshal` followed by
+  `fixJsonNumbers`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-060`: sessions are decoded with `UseNumber`; a whole
+  top-level number comes back as `int64` with every digit, and every other number as `float64`, as before.
+  `TestSessionUserIdPast2Pow53KeepsEveryDigit` covers it. A session row the database driver already decoded
+  into a map is taken as it is.
+
 ## BUG-059: auth/simple Login panicked on a credential without a string secret
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `auth/`. A credential whose key matched but whose

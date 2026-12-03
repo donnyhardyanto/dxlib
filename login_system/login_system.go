@@ -1,10 +1,12 @@
 package login_system
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -88,7 +90,7 @@ type LoginSystem struct {
 // ====================== Constructors ======================
 
 // NewLoginSystem creates a Redis-only backed LoginSystem.
-// tenantId: 0 = single-tenant/system (no key prefix), >0 = per-tenant (prefixed Redis keys).
+// tenantId: 0 = single-tenant/system (no key prefix), any other value = per-tenant (prefixed Redis keys).
 func NewLoginSystem(tenantId int64, aType DeviceInstanceType, tokenLifetime TokenLifetimeType,
 	expiredTime, syncInterval time.Duration,
 	redisAddress, redisUsername, redisPassword string, redisDB int,
@@ -96,7 +98,7 @@ func NewLoginSystem(tenantId int64, aType DeviceInstanceType, tokenLifetime Toke
 	log dxlibLog.DXLog) *LoginSystem {
 
 	keyPrefix := ""
-	if tenantId > 0 {
+	if tenantId != 0 {
 		keyPrefix = fmt.Sprintf("t%d:", tenantId)
 	}
 	return &LoginSystem{
@@ -122,7 +124,7 @@ func NewLoginSystem(tenantId int64, aType DeviceInstanceType, tokenLifetime Toke
 
 // NewLoginSystemWithDB creates a Redis+DB backed LoginSystem.
 // Redis is the auth cache (fast path). PostgreSQL is the authoritative session store.
-// tenantId: 0 = single-tenant/system, >0 = per-tenant.
+// tenantId: 0 = single-tenant/system, any other value = per-tenant.
 func NewLoginSystemWithDB(tenantId int64, aType DeviceInstanceType, tokenLifetime TokenLifetimeType,
 	expiredTime, syncInterval time.Duration,
 	redisAddress, redisUsername, redisPassword string, redisDB int,
@@ -131,7 +133,7 @@ func NewLoginSystemWithDB(tenantId int64, aType DeviceInstanceType, tokenLifetim
 	log dxlibLog.DXLog) *LoginSystem {
 
 	keyPrefix := ""
-	if tenantId > 0 {
+	if tenantId != 0 {
 		keyPrefix = fmt.Sprintf("t%d:", tenantId)
 	}
 	return &LoginSystem{
@@ -157,7 +159,7 @@ func NewLoginSystemWithDB(tenantId int64, aType DeviceInstanceType, tokenLifetim
 }
 
 // NewLoginSystemDBOnly creates a DB-only backed LoginSystem. No Redis dependency.
-// tenantId: 0 = single-tenant/system, >0 = per-tenant.
+// tenantId: 0 = single-tenant/system, any other value = per-tenant.
 func NewLoginSystemDBOnly(tenantId int64, aType DeviceInstanceType, tokenLifetime TokenLifetimeType,
 	expiredTime, syncInterval time.Duration,
 	db *databases.DXDatabase,
@@ -165,7 +167,7 @@ func NewLoginSystemDBOnly(tenantId int64, aType DeviceInstanceType, tokenLifetim
 	log dxlibLog.DXLog) *LoginSystem {
 
 	keyPrefix := ""
-	if tenantId > 0 {
+	if tenantId != 0 {
 		keyPrefix = fmt.Sprintf("t%d:", tenantId)
 	}
 	return &LoginSystem{
@@ -261,6 +263,9 @@ func (l *LoginSystem) InstanceRegister(sessionKey string, userId int64, deviceId
 // session keeps it for life. Zero or less means ExpiredTimeDuration.
 func (l *LoginSystem) InstanceRegisterWithTTL(sessionKey string, userId int64, deviceId string, sessionData map[string]any, ttl time.Duration) error {
 	// Inject system fields into sessionData
+	if sessionData == nil {
+		sessionData = map[string]any{}
+	}
 	sessionData["session_key"] = sessionKey
 	sessionData["usermanagement_user_id"] = userId
 	sessionData["device_id"] = deviceId
@@ -523,7 +528,7 @@ func (l *LoginSystem) redisOnlyInstanceGet(sessionKey string) (map[string]any, e
 	}
 
 	var sessionData map[string]any
-	if err := json.Unmarshal(val, &sessionData); err != nil {
+	if err := unmarshalSessionData(val, &sessionData); err != nil {
 		return nil, fmt.Errorf("redisOnlyInstanceGet:unmarshal: %w", err)
 	}
 
@@ -552,7 +557,7 @@ func (l *LoginSystem) redisOnlyInstanceUnregister(sessionKey string, reason Toke
 	// Fire callback if we have session data
 	if dataRemoved && val != nil && l.OnSessionUnregistered != nil {
 		var sessionData map[string]any
-		if err := json.Unmarshal(val, &sessionData); err == nil {
+		if err := unmarshalSessionData(val, &sessionData); err == nil {
 			l.fixJsonNumbers(sessionData)
 			l.OnSessionUnregistered(sessionKey, reason, reasonData, sessionData)
 		}
@@ -569,7 +574,7 @@ func (l *LoginSystem) redisOnlyInstanceUpdateSessionData(sessionKey string, upda
 	}
 
 	var sessionData map[string]any
-	if err := json.Unmarshal(val, &sessionData); err != nil {
+	if err := unmarshalSessionData(val, &sessionData); err != nil {
 		return fmt.Errorf("redisOnlyInstanceUpdateSessionData:unmarshal: %w", err)
 	}
 
@@ -597,7 +602,7 @@ func (l *LoginSystem) redisOnlyInstanceGetDevicesByUserId(userId int64) []map[st
 	var result []map[string]any
 	for _, val := range all {
 		var sessionData map[string]any
-		if err := json.Unmarshal([]byte(val), &sessionData); err != nil {
+		if err := unmarshalSessionData([]byte(val), &sessionData); err != nil {
 			continue
 		}
 		l.fixJsonNumbers(sessionData)
@@ -619,7 +624,7 @@ func (l *LoginSystem) redisOnlyFindSessionsToKick(userId int64, deviceId string)
 	var toKick []string
 	for key, val := range all {
 		var sessionData map[string]any
-		if err := json.Unmarshal([]byte(val), &sessionData); err != nil {
+		if err := unmarshalSessionData([]byte(val), &sessionData); err != nil {
 			continue
 		}
 		l.fixJsonNumbers(sessionData)
@@ -667,7 +672,7 @@ func (l *LoginSystem) redisOnlyExpirationCallback(sessionKey string, reason Toke
 
 	if l.OnSessionUnregistered != nil {
 		var sessionData map[string]any
-		if err := json.Unmarshal(val, &sessionData); err == nil {
+		if err := unmarshalSessionData(val, &sessionData); err == nil {
 			l.fixJsonNumbers(sessionData)
 			l.OnSessionUnregistered(sessionKey, reason, nil, sessionData)
 		}
@@ -789,7 +794,7 @@ func (l *LoginSystem) redisWithDBInstanceGet(sessionKey string) (map[string]any,
 	}
 
 	var sessionData map[string]any
-	if err := json.Unmarshal(val, &sessionData); err != nil {
+	if err := unmarshalSessionData(val, &sessionData); err != nil {
 		return nil, fmt.Errorf("redisWithDBInstanceGet:unmarshal: %w", err)
 	}
 
@@ -835,7 +840,7 @@ func (l *LoginSystem) redisWithDBInstanceUpdateSessionData(sessionKey string, up
 	}
 
 	var sessionData map[string]any
-	if err := json.Unmarshal(val, &sessionData); err != nil {
+	if err := unmarshalSessionData(val, &sessionData); err != nil {
 		return fmt.Errorf("redisWithDBInstanceUpdateSessionData:unmarshal: %w", err)
 	}
 
@@ -849,9 +854,12 @@ func (l *LoginSystem) redisWithDBInstanceUpdateSessionData(sessionKey string, up
 		return fmt.Errorf("redisWithDBInstanceUpdateSessionData:marshal: %w", err)
 	}
 
-	// Update Redis HASH
+	// Update Redis HASH. Both writes are tried; a failure of either is
+	// returned, so the caller does not take an unsaved change as saved.
+	var writeErrs []error
 	if err := l.RedisClient.HSet(ctx, l.hashKey(), sessionKey, updated).Err(); err != nil {
 		l.Log.Error("redisWithDBInstanceUpdateSessionData:HSET:", err)
+		writeErrs = append(writeErrs, fmt.Errorf("redisWithDBInstanceUpdateSessionData:HSET: %w", err))
 	}
 
 	// Update PG
@@ -862,8 +870,9 @@ func (l *LoginSystem) redisWithDBInstanceUpdateSessionData(sessionKey string, up
 	}, nil)
 	if err != nil {
 		l.Log.Error("redisWithDBInstanceUpdateSessionData:PG_UPDATE:", err)
+		writeErrs = append(writeErrs, fmt.Errorf("redisWithDBInstanceUpdateSessionData:PG_UPDATE: %w", err))
 	}
-	return nil
+	return errors.Join(writeErrs...)
 }
 
 func (l *LoginSystem) redisWithDBInstanceGetDevicesByUserId(userId int64) []map[string]any {
@@ -1277,12 +1286,12 @@ func (l *LoginSystem) extractSessionData(row map[string]any) map[string]any {
 	var sessionData map[string]any
 	switch v := row["session_data"].(type) {
 	case []byte:
-		if err := json.Unmarshal(v, &sessionData); err != nil {
+		if err := unmarshalSessionData(v, &sessionData); err != nil {
 			l.Log.Error("extractSessionData:unmarshal_bytes:", err)
 			return nil
 		}
 	case string:
-		if err := json.Unmarshal([]byte(v), &sessionData); err != nil {
+		if err := unmarshalSessionData([]byte(v), &sessionData); err != nil {
 			l.Log.Error("extractSessionData:unmarshal_string:", err)
 			return nil
 		}
@@ -1294,6 +1303,53 @@ func (l *LoginSystem) extractSessionData(row map[string]any) map[string]any {
 	}
 	l.fixJsonNumbers(sessionData)
 	return sessionData
+}
+
+// unmarshalSessionData decodes a stored session. Top-level numbers that are
+// whole come back as int64 with every digit (a user id past 2^53 included);
+// other numbers, and every number below the top level, come back as float64,
+// as json.Unmarshal gave them before.
+func unmarshalSessionData(b []byte, out *map[string]any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return fmt.Errorf("unmarshalSessionData: data after the session object")
+	}
+	for k, v := range m {
+		if n, ok := v.(json.Number); ok {
+			if i, err := n.Int64(); err == nil {
+				m[k] = i
+				continue
+			}
+		}
+		m[k] = sessionNumbersToFloat(v)
+	}
+	*out = m
+	return nil
+}
+
+// sessionNumbersToFloat turns every json.Number in v into float64.
+func sessionNumbersToFloat(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		f, _ := t.Float64()
+		return f
+	case map[string]any:
+		for k, e := range t {
+			t[k] = sessionNumbersToFloat(e)
+		}
+		return t
+	case []any:
+		for i, e := range t {
+			t[i] = sessionNumbersToFloat(e)
+		}
+		return t
+	}
+	return v
 }
 
 // fixJsonNumbers converts ALL whole-number float64 values back to int64.
