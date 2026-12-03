@@ -2,6 +2,20 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-013: a quoted identifier with one doubled quote let a lone quote end it early
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `CheckIdentifier` accepted a quoted
+  identifier when its content held the quote character doubled anywhere, so `"a""b" , (select secret from
+  users) as "c"` passed: the lone `"` after `b` ends the identifier and the rest runs as SQL. Every builder
+  that checks a table or column name with `CheckIdentifier` and then puts it in the statement was open to it,
+  on PostgreSQL, Oracle, MariaDB (backticks) and SQL Server's `"` form. SQL Server's `[...]` form checked for
+  `[` where `]` is the character that closes it, so `[col[name]` was refused although it is valid.
+- **Cause**: `databases/db/sqlchecker.go`, the quoted branch of `CheckIdentifier`: one `strings.Contains` of
+  the doubled quote stood for every occurrence.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-013`: every closing-quote character inside the
+  content must be doubled, and NUL is refused. `TestCheckIdentifierRefusesAQuoteThatClosesEarly` fails on
+  the old code (five breakouts accepted, `[col[name]` refused).
+
 ## BUG-012: a result set that broke mid-stream was returned as complete
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `rows.Next()` returns false both at

@@ -163,15 +163,24 @@ func CheckIdentifier(dialect base.DXDatabaseType, identifier string) error {
 				identifier, maxLen, dialect)
 		}
 
-		// Check for quote doubling (escaping) in the content
-		quoteChar := QuoteCharacters[dialect].Start[quoteType]
-		if strings.Count(content, string(quoteChar)) > 0 {
-			// In SQL, quotes within quoted identifiers must be doubled
-			// e.g., "column" "name" is valid and represents: column"name
-			// Verify this pattern
-			if !strings.Contains(content, string(quoteChar)+string(quoteChar)) {
-				return errors.Errorf("invalid quote character in identifier without proper escaping")
+		// Inside a quoted identifier the closing quote character may appear
+		// only doubled (`"a""b"` is a"b; `[a]]b]` is a]b). A single one ends
+		// the identifier, and whatever follows it would run as SQL, so every
+		// occurrence is checked, not just one. NUL is refused outright.
+		endChar := QuoteCharacters[dialect].End[quoteType]
+		runes := []rune(content)
+		for i := 0; i < len(runes); i++ {
+			if runes[i] == 0 {
+				return errors.Errorf("quoted identifier %q contains a NUL character", identifier)
 			}
+			if runes[i] != endChar {
+				continue
+			}
+			if i+1 < len(runes) && runes[i+1] == endChar {
+				i++
+				continue
+			}
+			return errors.Errorf("quoted identifier %q has an unescaped %q inside it (write it doubled)", identifier, endChar)
 		}
 
 		// Still check for suspicious patterns, as even quoted identifiers shouldn't contain SQL injection
