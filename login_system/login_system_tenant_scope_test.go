@@ -78,6 +78,9 @@ func TestDBOnlySessionLookupsAreTenantScoped(t *testing.T) {
 	if err := l.InstanceUpdateSessionData("k", map[string]any{"x": 1}); err != nil {
 		t.Fatalf("InstanceUpdateSessionData: %v", err)
 	}
+	if err := l.InstanceUnregister("k", LoggedOut, nil); err != nil {
+		t.Fatalf("InstanceUnregister: %v", err)
+	}
 	assertTenantScoped(t, rec, 7)
 }
 
@@ -90,5 +93,42 @@ func TestRedisWithDBSessionLookupsAreTenantScoped(t *testing.T) {
 	if err := l.InstanceUpdateSessionData("k", map[string]any{"x": 1}); err != nil {
 		t.Fatalf("InstanceUpdateSessionData: %v", err)
 	}
+	if err := l.InstanceUnregister("k", LoggedOut, nil); err != nil {
+		t.Fatalf("InstanceUnregister: %v", err)
+	}
+	l.redisWithDBExpirationCallback("k", LoggedOut)
 	assertTenantScoped(t, rec, 7)
+}
+
+// A logout or an expiry in a database mode removes the row and fires the
+// unregister callback once. DXDatabaseTx.TxDelete handed back a nil result
+// for a delete that succeeded, so txFireUnregister panicked on it inside the
+// transaction for every one of them (BUG-068).
+func TestDBModeUnregisterFiresTheCallback(t *testing.T) {
+	stored := `{"session_key":"k","usermanagement_user_id":1,"device_id":"d"}`
+	for name, storage := range map[string]StorageType{"DBOnly": DBOnly, "RedisWithDB": RedisWithDB} {
+		t.Run(name, func(t *testing.T) {
+			l := newHookedLoginSystem(t, storage, &sessionHook{session: stored})
+			db, _ := sessionTableDB(t)
+			l.Db = db
+			fired := 0
+			l.OnSessionUnregistered = func(string, TokenRemoveReasonType, any, map[string]any) { fired++ }
+
+			var err error
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Fatalf("InstanceUnregister panicked: %v", r)
+					}
+				}()
+				err = l.InstanceUnregister("k", LoggedOut, nil)
+			}()
+			if err != nil {
+				t.Fatalf("InstanceUnregister: %v", err)
+			}
+			if fired != 1 {
+				t.Errorf("the unregister callback fired %d times, want 1", fired)
+			}
+		})
+	}
 }

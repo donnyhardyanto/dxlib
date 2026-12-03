@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-068: DXDatabaseTx.TxDelete dropped the result of a delete and the error of a failed one
+
+- **Reported**: 2026-12-03, found while writing the test for BUG-066 in the audit of `login_system/`. The error
+  check in `DXDatabaseTx.TxDelete` was inverted: a delete that succeeded returned a nil `sql.Result`, and one
+  that failed returned no error, so the transaction committed as if the row were gone. `login_system`'s
+  `txFireUnregister` called `RowsAffected()` on that nil result, so every logout, kick and expiry in DBOnly
+  and RedisWithDB mode panicked inside the transaction. `tables`' `TxHardDelete` and `TxDeleteById` handed
+  the same nil result and swallowed error to their callers.
+- **Cause**: `databases/database_tx_delete.go` (`DXDatabaseTx.TxDelete`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-068`: it returns what `db.TxDelete` returns. A
+  caller that relied on a failed delete looking like success now gets the error, and its transaction rolls
+  back. `TestTxDeleteReturnsTheResultOfADelete`, `TestTxDeleteReturnsTheErrorOfAFailedDelete` and
+  `TestDBModeUnregisterFiresTheCallback` cover it; the logout and expiry paths are now also in the BUG-066
+  tests.
+
 ## BUG-067: an OpenAPI form or text body bound an operation no call could reach
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `api/`. The binder accepted a POST or PUT whose
