@@ -387,12 +387,20 @@ func openAPIEndPointFromOperation(a *DXAPI, path, method string, op *DXOpenAPIOp
 			if err != nil {
 				return ep, nil, err
 			}
+			// Only a body PreProcessRequest reads is bound. A form or text
+			// body would start the service and then answer every call 422.
+			switch ct {
+			case utilsHttp.RequestContentTypeApplicationJSON,
+				utilsHttp.RequestContentTypeMultiPartFormData,
+				utilsHttp.RequestContentTypeApplicationOctetStream:
+			default:
+				return ep, nil, errors.Errorf("OPENAPI_UNSUPPORTED_MEDIA_TYPE:%q:%s:A_%s_BODY_IS_NOT_READ_BY_PREPROCESS_REQUEST", mediaType, mtPointer, method)
+			}
 			ep.RequestContentType = ct
 			mt, _ := op.RequestBody.Content.Get(mediaType)
 			switch ct {
 			case utilsHttp.RequestContentTypeApplicationJSON,
-				utilsHttp.RequestContentTypeMultiPartFormData,
-				utilsHttp.RequestContentTypeApplicationXWwwFormUrlEncoded:
+				utilsHttp.RequestContentTypeMultiPartFormData:
 				if mt.Schema == nil {
 					return ep, nil, openAPIMissing(mtPointer, "schema")
 				}
@@ -405,7 +413,7 @@ func openAPIEndPointFromOperation(a *DXAPI, path, method string, op *DXOpenAPIOp
 		}
 		if op.ParametersSchema != nil {
 			switch ep.RequestContentType {
-			case utilsHttp.RequestContentTypeNone, utilsHttp.RequestContentTypeApplicationOctetStream, utilsHttp.RequestContentTypeTextPlain:
+			case utilsHttp.RequestContentTypeNone, utilsHttp.RequestContentTypeApplicationOctetStream:
 			default:
 				return ep, nil, errors.Errorf("OPENAPI_X_DXLIB_PARAMETERS_WITH_A_PARAMETER_BODY:%s/%s:THE_BODY_SCHEMA_IS_THE_PARAMETER_SET", pointer, OpenAPIExtensionParameters)
 			}

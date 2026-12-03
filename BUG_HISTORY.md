@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-067: an OpenAPI form or text body bound an operation no call could reach
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. The binder accepted a POST or PUT whose
+  request body is `application/x-www-form-urlencoded` or `text/plain`, so the service started, and then
+  `PreProcessRequest`, which reads only JSON, multipart, octet-stream and no body, answered every call to the
+  operation 422 "Request content-type is not supported yet".
+- **Cause**: `api/openapi_bind.go` (`openAPIEndPointFromOperation`, the request body branch).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-067`: such a document is refused at load with
+  `OPENAPI_UNSUPPORTED_MEDIA_TYPE`, naming the media type and the operation's pointer, and nothing is bound.
+  A GET's declared content type (`x-dxlib-request-content-type`) is still kept, since dxlib ignores it at
+  request time. `TestOpenAPIBindRefusesABodyPreProcessRequestCannotRead` and
+  `TestOpenAPIBindKeepsAContentTypeOnAGET` cover it.
+
 ## BUG-066: a session-table lookup by key reached another tenant's session
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `login_system/`. In DBOnly and RedisWithDB mode every

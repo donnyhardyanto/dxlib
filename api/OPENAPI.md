@@ -177,9 +177,9 @@ The document places the parameters where dxlib will read them:
 | method | content type | parameters appear as |
 |---|---|---|
 | GET, DELETE (and any other non-body method) | any | `parameters[in=query]`; a non-empty content type is kept in `x-dxlib-request-content-type`, since dxlib ignores it here but the declaration holds it |
-| POST, PUT | `application/json`, `multipart/form-data`, `application/x-www-form-urlencoded` | `requestBody.content.<type>.schema`, an object with one property per parameter and a `required` list |
+| POST, PUT | `application/json`, `multipart/form-data` | `requestBody.content.<type>.schema`, an object with one property per parameter and a `required` list |
 | POST, PUT | `application/octet-stream` | `requestBody` is `{type: string, format: binary}`; parameters go to `x-dxlib-parameters`, because dxlib reads them from the `X-Var` header for a raw body |
-| POST, PUT | `text/plain` | `requestBody` is `{type: string}`; parameters to `x-dxlib-parameters` |
+| POST, PUT | `application/x-www-form-urlencoded`, `text/plain` | refused at load with `OPENAPI_UNSUPPORTED_MEDIA_TYPE`, naming the operation: `PreProcessRequest` does not read these bodies, so every call would be answered 422. The emitter still writes them for an endpoint declared in code (a form body as an object schema, a text body as `{type: string}` with its parameters in `x-dxlib-parameters`), so such a document does not load back |
 | POST, PUT | none | no `requestBody`; parameters, if any, to `x-dxlib-parameters`. A call with no body, or with `{}`, is accepted; any other body is refused with 422 `REQUEST_BODY_NOT_DECLARED` |
 
 Path templates (`/users/{id}`) add `parameters[in=path]`, always `required`.
