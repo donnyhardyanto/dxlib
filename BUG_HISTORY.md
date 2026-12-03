@@ -2,6 +2,23 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-045: an id past 2^53 sent as a JSON number reached the handler as a different id
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. An `int64`, `int64p`, `int64zp`,
+  `nullable-int64` or `id` parameter sent as a JSON number was read through `float64`, so
+  `{"id": 9007199254740993}` resolved to `9007199254740992` with no error, and a handler could read,
+  change or delete the neighbouring row. `array-int64` items did the same, and a multipart value for those
+  types was parsed with `ParseFloat`.
+- **Cause**: `api/api_endpoint_request_parameter_value.go` (`rawValueToInt64`, the `array-int64` branch of
+  `resolveValue`) accepted any whole float in the int64 range; `api/api_endpoint_request.go`
+  (`multiPartValueToNative`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-045`: a JSON number for those types is taken only
+  when its magnitude is at most 2^53 - 1; a larger one is refused with `INT64_NOT_EXACT_AS_JSON_NUMBER`, and
+  the client sends it as a decimal string, which keeps every digit. `array-int64` items take a decimal
+  string too, and a multipart value is parsed with `ParseInt`. `TestInt64ParameterPast2Pow53IsNotRounded`
+  and the new rows of `TestResolveInt64RefusesFractionsAndOutOfRangeNumbers` cover it; the old path
+  accepted `2^53+1` as `9007199254740992`.
+
 ## BUG-043: integer properties above 2^53 came back changed
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `DXPropertyTable.GetAsInt`,

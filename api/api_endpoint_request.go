@@ -1123,8 +1123,14 @@ func multiPartValueToNative(t dxlibTypes.APIParameterType, s string) any {
 	switch t {
 	case dxlibTypes.APIParameterTypeInt64, dxlibTypes.APIParameterTypeInt64P,
 		dxlibTypes.APIParameterTypeInt64ZP, dxlibTypes.APIParameterTypeNullableInt64,
-		dxlibTypes.APIParameterTypeID,
-		dxlibTypes.APIParameterTypeFloat64, dxlibTypes.APIParameterTypeFloat64P,
+		dxlibTypes.APIParameterTypeID:
+		// Read as an integer, never through a float: an id past 2^53 would
+		// come out as its neighbour.
+		if i, parseErr := strconv.ParseInt(s, 10, 64); parseErr == nil {
+			return i
+		}
+		return s
+	case dxlibTypes.APIParameterTypeFloat64, dxlibTypes.APIParameterTypeFloat64P,
 		dxlibTypes.APIParameterTypeFloat64ZP:
 		if f, parseErr := strconv.ParseFloat(s, 64); parseErr == nil {
 			return f

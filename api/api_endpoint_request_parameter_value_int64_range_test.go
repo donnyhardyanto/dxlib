@@ -2,10 +2,28 @@ package api
 
 import (
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	dxlibTypes "github.com/donnyhardyanto/dxlib/types"
+	utilsHttp "github.com/donnyhardyanto/dxlib/utils/http"
 )
+
+// jsonBodyRequest builds a POST JSON request to an endpoint taking params,
+// ready for PreProcessRequest.
+func jsonBodyRequest(t *testing.T, params []DXAPIEndPointParameter, body string) (*DXAPIEndPointRequest, *httptest.ResponseRecorder) {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodPost, "/probe", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	return newPreProcessContext(r, &DXAPIEndPoint{
+		Method:             http.MethodPost,
+		EndPointType:       EndPointTypeHTTPJSON,
+		RequestContentType: utilsHttp.RequestContentTypeApplicationJSON,
+		Parameters:         params,
+	})
+}
 
 // A JSON number for an int64-family parameter is taken only when it is a
 // whole number the int64 can hold, in either sign. Both layers are exercised
@@ -24,10 +42,17 @@ func TestResolveInt64RefusesFractionsAndOutOfRangeNumbers(t *testing.T) {
 		{"negative fraction", dxlibTypes.APIParameterTypeInt64, -5.5, 0, true},
 		{"negative whole", dxlibTypes.APIParameterTypeInt64, float64(-5), -5, false},
 		{"negative zero", dxlibTypes.APIParameterTypeInt64, negZero, 0, false},
-		{"2^53", dxlibTypes.APIParameterTypeInt64, float64(1 << 53), 1 << 53, false},
-		{"-2^53", dxlibTypes.APIParameterTypeInt64, -float64(1 << 53), -(1 << 53), false},
+		{"2^53-1", dxlibTypes.APIParameterTypeInt64, float64(1<<53 - 1), 1<<53 - 1, false},
+		{"-(2^53-1)", dxlibTypes.APIParameterTypeInt64, -float64(1<<53 - 1), -(1<<53 - 1), false},
+		// 2^53 is also where 9007199254740993 lands as a float64, so it
+		// cannot be told from its neighbour and is refused.
+		{"2^53", dxlibTypes.APIParameterTypeInt64, float64(1 << 53), 0, true},
+		{"-2^53", dxlibTypes.APIParameterTypeInt64, -float64(1 << 53), 0, true},
+		{"2^53+2", dxlibTypes.APIParameterTypeInt64, float64(1<<53 + 2), 0, true},
+		{"id 2^53+1 as number", dxlibTypes.APIParameterTypeID, 9007199254740993.0, 0, true},
+		{"nullable 2^53+1 as number", dxlibTypes.APIParameterTypeNullableInt64, 9007199254740993.0, 0, true},
 		{"2^53+1 as string keeps its digits", dxlibTypes.APIParameterTypeInt64, "9007199254740993", 1<<53 + 1, false},
-		{"min int64 as number", dxlibTypes.APIParameterTypeInt64, float64(math.MinInt64), math.MinInt64, false},
+		{"min int64 as number", dxlibTypes.APIParameterTypeInt64, float64(math.MinInt64), 0, true},
 		{"min int64 as string", dxlibTypes.APIParameterTypeInt64, "-9223372036854775808", math.MinInt64, false},
 		{"max int64 as string", dxlibTypes.APIParameterTypeInt64, "9223372036854775807", math.MaxInt64, false},
 		{"max int64 as number is 2^63", dxlibTypes.APIParameterTypeInt64, float64(math.MaxInt64), 0, true},
@@ -94,7 +119,10 @@ func TestResolveArrayInt64RefusesFractionsAndOutOfRangeElements(t *testing.T) {
 		{"1e30", []any{1e30}, nil, true},
 		{"2^63", []any{float64(1 << 63)}, nil, true},
 		{"NaN", []any{math.NaN()}, nil, true},
-		{"string element", []any{"1"}, nil, true},
+		{"2^53+1 as number", []any{9007199254740993.0}, nil, true},
+		{"2^53+1 as string keeps its digits", []any{"9007199254740993", float64(2)}, []int64{1<<53 + 1, 2}, false},
+		{"string that is not a number", []any{"1x"}, nil, true},
+		{"object element", []any{map[string]any{}}, nil, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			v := &DXAPIEndPointRequestParameterValue{
@@ -122,5 +150,30 @@ func TestResolveArrayInt64RefusesFractionsAndOutOfRangeElements(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The whole path: a JSON body whose id is past 2^53 is refused rather than
+// handed to the handler as the neighbouring id, and the same id as a decimal
+// string keeps every digit. A multipart value is read as an integer too.
+func TestInt64ParameterPast2Pow53IsNotRounded(t *testing.T) {
+	param := DXAPIEndPointParameter{NameId: "id", Type: dxlibTypes.APIParameterTypeID, IsMustExist: true}
+
+	aepr, _ := jsonBodyRequest(t, []DXAPIEndPointParameter{param}, `{"id": 9007199254740993}`)
+	if err := aepr.PreProcessRequest(); err == nil {
+		got := aepr.ParameterValues["id"].Value
+		t.Fatalf("a JSON number past 2^53 was taken as %v; it must be refused", got)
+	}
+
+	aepr, _ = jsonBodyRequest(t, []DXAPIEndPointParameter{param}, `{"id": "9007199254740993"}`)
+	if err := aepr.PreProcessRequest(); err != nil {
+		t.Fatalf("the id as a string was refused: %v", err)
+	}
+	if got := aepr.ParameterValues["id"].Value; got != int64(9007199254740993) {
+		t.Fatalf("the id as a string resolved to %v, want 9007199254740993", got)
+	}
+
+	if got := multiPartValueToNative(dxlibTypes.APIParameterTypeID, "9007199254740993"); got != int64(9007199254740993) {
+		t.Fatalf("a multipart id resolved to %#v, want int64 9007199254740993", got)
 	}
 }

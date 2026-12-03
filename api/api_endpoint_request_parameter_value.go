@@ -216,18 +216,23 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) validateWhenNotSameWithRawValu
 // checked against a nil RawValue only, so an empty string that resolved to zero
 // would let a mandatory id be satisfied by a value the caller never sent.
 //
-// A JSON number is refused unless it is a whole number within the int64 range,
-// checked on the float before it is converted (Go leaves an out-of-range
-// float-to-int conversion undefined). This is the check every int64-family
-// type goes through, nullable-int64 included; the type switch in
-// validateWhenNotSameWithRawValue only runs for some of them. float64 cannot
-// hold MaxInt64 (it rounds to 2^63), so a client that needs the top of the
-// range sends it as a string.
+// A JSON number is refused unless it is a whole number whose magnitude is
+// below 2^53, checked on the float before it is converted. encoding/json reads
+// every number into a float64, which holds each integer exactly only up to
+// 2^53: 9007199254740993 arrives as 9007199254740992, so an id past that point
+// would reach the handler as a different id without a word. A client sends
+// such a value as a decimal string, which keeps every digit up to the int64
+// range. This is the check every int64-family type goes through,
+// nullable-int64 included; the type switch in validateWhenNotSameWithRawValue
+// only runs for some of them.
 func (aeprpv *DXAPIEndPointRequestParameterValue) rawValueToInt64(nameIdPath string) (int64, error) {
 	switch val := aeprpv.RawValue.(type) {
 	case float64:
-		if !utils.FloatFitsInt64(val) {
+		if !utils.IfFloatIsInt(val) {
 			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_OUT_OF_RANGE:%s=%v", nameIdPath, val)
+		}
+		if !jsonNumberHoldsInt64Exactly(val) {
+			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_NOT_EXACT_AS_JSON_NUMBER:%s=%v:SEND_IT_AS_A_DECIMAL_STRING", nameIdPath, val)
 		}
 		return int64(val), nil
 	case int:
@@ -272,6 +277,18 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToInt64XXX(nameIdPath s
 		}
 	}
 	return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, nameIdPath, aeprpv.Metadata.Type, utils.TypeAsString(aeprpv.RawValue), aeprpv.maskedForMessage(aeprpv.RawValue))
+}
+
+// jsonMaxSafeInteger is 2^53 - 1, the largest integer every JSON parser that
+// reads numbers as IEEE doubles keeps exactly; 2^53 itself is where
+// 9007199254740993 lands too.
+const jsonMaxSafeInteger = 1<<53 - 1
+
+// jsonNumberHoldsInt64Exactly says whether a whole float64 read from JSON is
+// the integer the sender wrote: its magnitude is at most 2^53 - 1. Past that,
+// neighbouring integers read as the same float.
+func jsonNumberHoldsInt64Exactly(f float64) bool {
+	return f >= -jsonMaxSafeInteger && f <= jsonMaxSafeInteger
 }
 
 // rawValueToInt32 takes the same wire shapes as rawValueToInt64 (a JSON number
@@ -678,17 +695,28 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveValue(nameIdPath string
 		}
 
 		// Each element arrives as a float64 from encoding/json and gets the
-		// same whole-number and range check as a scalar int64 parameter.
+		// same whole-number and exactness check as a scalar int64 parameter;
+		// an element past 2^53 travels as a decimal string, as a scalar does.
 		s := make([]int64, len(rawSlice))
 		for i, v := range rawSlice {
-			aNumber, ok := v.(float64)
-			if !ok {
+			switch aNumber := v.(type) {
+			case float64:
+				if !utils.IfFloatIsInt(aNumber) {
+					return aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_OUT_OF_RANGE:%s[%d]=%v", nameIdPath, i, aNumber)
+				}
+				if !jsonNumberHoldsInt64Exactly(aNumber) {
+					return aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_NOT_EXACT_AS_JSON_NUMBER:%s[%d]=%v:SEND_IT_AS_A_DECIMAL_STRING", nameIdPath, i, aNumber)
+				}
+				s[i] = int64(aNumber)
+			case string:
+				parsed, err := strconv.ParseInt(aNumber, 10, 64)
+				if err != nil {
+					return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_INT64_FORMAT:%s[%d]=%q", nameIdPath, i, aNumber)
+				}
+				s[i] = parsed
+			default:
 				return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, nameIdPath, aeprpv.Metadata.Type, utils.TypeAsString(aeprpv.RawValue), aeprpv.maskedForMessage(aeprpv.RawValue))
 			}
-			if !utils.FloatFitsInt64(aNumber) {
-				return aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_OUT_OF_RANGE:%s[%d]=%v", nameIdPath, i, aNumber)
-			}
-			s[i] = int64(aNumber)
 		}
 		aeprpv.Value = s
 		return nil
