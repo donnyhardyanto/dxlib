@@ -10,8 +10,10 @@ type DXDEndpointRateLimiterManager struct {
 
 var Manager = DXDEndpointRateLimiterManager{}
 
+// Get returns the manager's limiter, nil before Init. The manager holds one
+// limiter for every group, so key does not select another one.
 func (d *DXDEndpointRateLimiterManager) Get(key string) *EndpointRateLimiter {
-	return nil
+	return d.EndpointRateLimiter
 }
 
 func (d *DXDEndpointRateLimiterManager) Init(keyPrefix string, defaultConfig RateLimitConfig,

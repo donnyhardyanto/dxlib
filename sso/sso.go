@@ -93,41 +93,74 @@ func (om *DXOrganizationsManager) GetValidOrganizationAndApplication(organizatio
 	return organization, applicationSettings, nil
 }
 
+// organizationFields reads an organization's settings and keeps the first
+// field that is missing or not of the type asked for.
+type organizationFields struct {
+	d   utils.JSON
+	err error
+}
+
+func (f *organizationFields) str(key string) string {
+	v, ok := f.d[key].(string)
+	if !ok && f.err == nil {
+		f.err = errors.Errorf("SSO_ORGANIZATION_FIELD_INVALID:%s:want_string:got_%T", key, f.d[key])
+	}
+	return v
+}
+
+func (f *organizationFields) json(key string) utils.JSON {
+	v, ok := f.d[key].(utils.JSON)
+	if !ok && f.err == nil {
+		f.err = errors.Errorf("SSO_ORGANIZATION_FIELD_INVALID:%s:want_object:got_%T", key, f.d[key])
+	}
+	return v
+}
+
 func (o *DXOrganization) ApplyData(d utils.JSON) (err error) {
-	o.NameId = d["nameid"].(string)
-	o.Name = d["name"].(string)
-	o.HMACSecret = d["hmac_secret"].(string)
-	o.RedisNameId = d["redis_nameid"].(string)
-	o.AuthenticationMethod = d["authentication_method"].(string)
+	// Every field is read through field, which records the first one missing
+	// or of the wrong type; ApplyData then returns that as its error instead
+	// of panicking on a type assertion.
+	field := &organizationFields{d: d}
+	o.NameId = field.str("nameid")
+	o.Name = field.str("name")
+	o.HMACSecret = field.str("hmac_secret")
+	o.RedisNameId = field.str("redis_nameid")
+	o.AuthenticationMethod = field.str("authentication_method")
+	if field.err != nil {
+		return field.err
+	}
 	switch o.AuthenticationMethod {
 	case "db_password":
-		o.DatabaseNameId = d["database_nameid"].(string)
-		o.DatabaseTableUser = d["database_table_user"].(string)
-		o.DatabaseTableUserFieldUserLogin = d["database_table_user_field_user_login"].(string)
-		o.DatabaseTableUserFieldUserId = d["database_table_user_field_user_login"].(string)
-		o.DatabaseTablePassword = d["database_table_password"].(string)
-		o.DatabaseTablePasswordFieldUserId = d["database_table_password_field_user_id"].(string)
-		o.DatabaseTablePasswordFieldValue = d["database_table_password_field_value"].(string)
+		o.DatabaseNameId = field.str("database_nameid")
+		o.DatabaseTableUser = field.str("database_table_user")
+		o.DatabaseTableUserFieldUserLogin = field.str("database_table_user_field_user_login")
+		o.DatabaseTableUserFieldUserId = field.str("database_table_user_field_user_login")
+		o.DatabaseTablePassword = field.str("database_table_password")
+		o.DatabaseTablePasswordFieldUserId = field.str("database_table_password_field_user_id")
+		o.DatabaseTablePasswordFieldValue = field.str("database_table_password_field_value")
 	case "url":
-		o.RemoteServiceLoginRequestUrl = d["remote_service_login_request_url"].(string)
-		o.RemoteServiceLoginRequestMethod = d["remote_service_login_request_method"].(string)
-		o.RemoteServiceLoginRequestPayload = d["remote_service_login_request_payload"].(utils.JSON)
-		o.RemoteServiceLoginResponseFieldPathStatus = d["remote_service_login_response_field_path_status"].(string)
-		o.RemoteServiceLoginResponseFieldStatusIfSuccess = d["remote_service_login_response_field_status_if_success"].(string)
-		o.RemoteServiceLoginResponseFieldPathAccessToken = d["remote_service_login_response_field_path_access_token"].(string)
-		o.RemoteServiceLoginResponseFieldPathData = d["remote_service_login_response_field_path_data"].(string)
+		o.RemoteServiceLoginRequestUrl = field.str("remote_service_login_request_url")
+		o.RemoteServiceLoginRequestMethod = field.str("remote_service_login_request_method")
+		o.RemoteServiceLoginRequestPayload = field.json("remote_service_login_request_payload")
+		o.RemoteServiceLoginResponseFieldPathStatus = field.str("remote_service_login_response_field_path_status")
+		o.RemoteServiceLoginResponseFieldStatusIfSuccess = field.str("remote_service_login_response_field_status_if_success")
+		o.RemoteServiceLoginResponseFieldPathAccessToken = field.str("remote_service_login_response_field_path_access_token")
+		o.RemoteServiceLoginResponseFieldPathData = field.str("remote_service_login_response_field_path_data")
 
-		o.RemoteServiceUserViewRequestUrl = d["remote_service_user_view_request_url"].(string)
-		o.RemoteServiceUserViewRequestMethod = d["remote_service_user_view_request_method"].(string)
-		o.RemoteServiceUserViewRequestPayload = d["remote_service_user_view_request_payload"].(utils.JSON)
-		o.RemoteServiceUserViewResponseFieldPathStatus = d["remote_service_user_view_response_field_path_status"].(string)
-		o.RemoteServiceUserViewResponseFieldStatusIfSuccess = d["remote_service_user_view_response_field_status_if_success"].(string)
-		o.RemoteServiceUserViewResponseFieldPathData = d["remote_service_user_view_response_field_path_data"].(string)
+		o.RemoteServiceUserViewRequestUrl = field.str("remote_service_user_view_request_url")
+		o.RemoteServiceUserViewRequestMethod = field.str("remote_service_user_view_request_method")
+		o.RemoteServiceUserViewRequestPayload = field.json("remote_service_user_view_request_payload")
+		o.RemoteServiceUserViewResponseFieldPathStatus = field.str("remote_service_user_view_response_field_path_status")
+		o.RemoteServiceUserViewResponseFieldStatusIfSuccess = field.str("remote_service_user_view_response_field_status_if_success")
+		o.RemoteServiceUserViewResponseFieldPathData = field.str("remote_service_user_view_response_field_path_data")
 	default:
 		return errors.Errorf("invalid AuthenticationMethod %s", o.AuthenticationMethod)
 	}
 
-	o.Applications = d["applications"].(utils.JSON)
+	o.Applications = field.json("applications")
+	if field.err != nil {
+		return field.err
+	}
 	o.Database = databases.Manager.Get(o.DatabaseNameId)
 	o.Redis = redis.Manager.Redises[o.RedisNameId]
 	o.AccessTokenTimeoutDurationSec, err = json2.GetInt64(d, "access_token_timeout_duration_sec")

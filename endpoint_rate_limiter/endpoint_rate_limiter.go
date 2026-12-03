@@ -3,6 +3,7 @@ package endpoint_rate_limiter
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/donnyhardyanto/dxlib/errors"
@@ -142,40 +143,56 @@ func (e *EndpointRateLimiter) GetRemainingAttempts(ctx context.Context, groupNam
 	return config.MaxAttempts - attempts, nil
 }
 
-// ResetAll clears all rate limit data for a specific API path
+// ResetAll clears all rate limit data for a specific API path.
+//
+// It scans the two key forms this limiter writes, "<prefix>:attempts:<group>:"
+// and "<prefix>:blocked:<group>:", with the prefix and group escaped, so a
+// '*', '?' or '[' in either is not read as a glob and another limiter whose
+// prefix starts with this one's is left alone. A group name that itself holds
+// ':' still shares keys with the group named by its part before that colon.
 func (e *EndpointRateLimiter) ResetAll(ctx context.Context, groupNameId string) error {
-	pattern := fmt.Sprintf("%s:*:%s:*", e.KeyPrefix, groupNameId)
 	p := *(e.RedisInstance)
-
-	var cursor uint64
-	var keys []string
-	var err error
-
-	// Scan for all keys matching the pattern
-	for {
-		keys, cursor, err = p.Connection.Scan(ctx, cursor, pattern, 100).Result()
-		if err != nil {
-			return errors.Wrap(err, "ERROR_IN_ENDPOINT_RATE_LIMITER_RESET_ALL_SCAN_PATTERN")
-		}
-
-		if len(keys) > 0 {
-			// Delete all found keys in a pipeline
-			pipe := p.Connection.Pipeline()
-			for _, key := range keys {
-				pipe.Del(ctx, key)
-			}
-			_, err = pipe.Exec(ctx)
+	prefix := escapeRedisGlob(e.KeyPrefix)
+	group := escapeRedisGlob(groupNameId)
+	for _, kind := range []string{"attempts", "blocked"} {
+		pattern := fmt.Sprintf("%s:%s:%s:*", prefix, kind, group)
+		var cursor uint64
+		for {
+			keys, next, err := p.Connection.Scan(ctx, cursor, pattern, 100).Result()
 			if err != nil {
-				return errors.Wrap(err, "ERROR_IN_ENDPOINT_RATE_LIMITER_RESET_ALL_DELETE_KEYS")
+				return errors.Wrapf(err, "ERROR_IN_ENDPOINT_RATE_LIMITER_RESET_ALL_SCAN_PATTERN:%s", pattern)
 			}
-		}
-
-		if cursor == 0 {
-			break
+			if len(keys) > 0 {
+				// Delete all found keys in a pipeline
+				pipe := p.Connection.Pipeline()
+				for _, key := range keys {
+					pipe.Del(ctx, key)
+				}
+				if _, err = pipe.Exec(ctx); err != nil {
+					return errors.Wrapf(err, "ERROR_IN_ENDPOINT_RATE_LIMITER_RESET_ALL_DELETE_KEYS:%s", pattern)
+				}
+			}
+			cursor = next
+			if cursor == 0 {
+				break
+			}
 		}
 	}
-
 	return nil
+}
+
+// escapeRedisGlob escapes the characters a Redis MATCH pattern treats as
+// special, so s matches only itself.
+func escapeRedisGlob(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '*', '?', '[', ']', '\\':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // GetBlockedStatus checks if an identifier is currently blocked for a specific API

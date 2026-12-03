@@ -2,6 +2,55 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-059: auth/simple Login panicked on a credential without a string secret
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `auth/`. A credential whose key matched but whose
+  `secret` was missing or not a string made `Login` panic on a type assertion.
+- **Cause**: `auth/simple/simple.go` (`Login`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-059`: such a credential is skipped, and the secret
+  is compared in constant time. `TestLoginSkipsACredentialWithoutASecret` covers it.
+
+## BUG-058: endpoint_rate_limiter Manager.Get always returned nil
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `endpoint_rate_limiter/`. `Get` was a stub returning
+  `nil`, so a caller that reached the limiter through it panicked on the first call.
+- **Cause**: `endpoint_rate_limiter/endpoint_rate_limiter_manager.go` (`Get`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-058`: `Get` returns the limiter `Init` made (the
+  manager holds one for every group). `TestManagerGetReturnsTheLimiter` covers it.
+
+## BUG-057: sso ApplyData panicked on a missing or mistyped field
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `sso/`. `DXOrganization.ApplyData` asserted each
+  setting's type, so an organization configuration that left out a field, or gave it the wrong type, crashed
+  the process at start-up instead of naming the field.
+- **Cause**: `sso/sso.go` (`ApplyData`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-057`: every field is read through a helper that
+  keeps the first missing or mistyped one, and `ApplyData` returns `SSO_ORGANIZATION_FIELD_INVALID:<field>`
+  with the type it found. `TestApplyDataNamesAMissingField` covers it.
+
+## BUG-056: auth/simple Authenticate read, and renewed, any Redis key the caller named
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `auth/`. `Authenticate` passed the caller's session
+  value straight to `GETEX`, so any key of that Redis instance holding JSON was accepted as a session, and
+  any key the caller named, a session or not, was given the session TTL, which made a key meant to last
+  expire.
+- **Cause**: `auth/simple/simple.go` (`Authenticate`): no check that the value was a key `Login` makes.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-056`: only a value of the form `Login` makes (64
+  lowercase hex characters) reaches Redis; anything else is refused as an unknown session.
+  `TestAuthenticateRefusesAKeyLoginDidNotMake` covers it.
+
+## BUG-055: endpoint_rate_limiter ResetAll deleted other limiters' keys
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `endpoint_rate_limiter/`. `ResetAll` scanned
+  `<prefix>:*:<group>:*`; the first `*` runs across colons, so it also deleted the attempts and blocks of a
+  limiter whose prefix starts with this one's (`rl:x` for `rl`), and a group name holding `*`, `?` or `[` was
+  read as a glob that reached other groups.
+- **Cause**: `endpoint_rate_limiter/endpoint_rate_limiter.go` (`ResetAll`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-055`: it scans the two key forms the limiter
+  writes, `<prefix>:attempts:<group>:*` and `<prefix>:blocked:<group>:*`, with the prefix and group
+  glob-escaped. A group name that itself holds `:` still shares keys with the group named by its part before
+  that colon, by the key format. `TestResetAllReachesOnlyItsOwnKeys` covers it.
+
 ## BUG-054: configuration GetInt and GetInt64 refused numbers read from JSON and YAML files
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `configuration/`. `GetInt` accepted only a Go `int`
