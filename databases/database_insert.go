@@ -26,9 +26,10 @@ func (d *DXDatabase) Insert(ctx context.Context, tableName string, setFieldValue
 		if err.Error() != "ERROR_DB_NOT_CONNECTED" {
 			return nil, nil, err
 		}
-		err = d.CheckConnectionAndReconnect()
-		if err != nil {
-			log.Log.Warnf("RECONNECT_ERROR:%s", err.Error())
+		// The reconnect has its own error: err keeps the statement's, which is
+		// what the caller gets if every try fails.
+		if rerr := d.CheckConnectionAndReconnect(); rerr != nil {
+			log.Log.Warnf("RECONNECT_ERROR:%s", rerr.Error())
 		}
 	}
 

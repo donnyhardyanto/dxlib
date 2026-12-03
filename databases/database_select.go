@@ -28,9 +28,10 @@ func (d *DXDatabase) Select(ctx context.Context, tableName string, fieldTypeMapp
 			log.Log.Errorf(err, "SELECT_ERROR:%s=%+v", tableName, err)
 			return nil, nil, err
 		}
-		err = d.CheckConnectionAndReconnect()
-		if err != nil {
-			log.Log.Warnf("RECONNECT_ERROR:%+v", err)
+		// The reconnect has its own error: err keeps the statement's, which is
+		// what the caller gets if every try fails.
+		if rerr := d.CheckConnectionAndReconnect(); rerr != nil {
+			log.Log.Warnf("RECONNECT_ERROR:%+v", rerr)
 		}
 	}
 	return nil, nil, err
@@ -79,9 +80,10 @@ func (d *DXDatabase) Count(ctx context.Context, tableName string, whereAndFieldN
 		if !IsConnectionError(err) {
 			return 0, err
 		}
-		err = d.CheckConnectionAndReconnect()
-		if err != nil {
-			log.Log.Warnf("RECONNECT_ERROR:TRY_COUNT=%d,ERR=%+v", tryCount, err)
+		// The reconnect has its own error: err keeps the statement's, which is
+		// what the caller gets if every try fails.
+		if rerr := d.CheckConnectionAndReconnect(); rerr != nil {
+			log.Log.Warnf("RECONNECT_ERROR:TRY_COUNT=%d,ERR=%+v", tryCount, rerr)
 		}
 	}
 	return 0, err
@@ -105,9 +107,10 @@ func (d *DXDatabase) SelectPaging(ctx context.Context, pageIndex int64, rowsPerP
 		if !IsConnectionError(err) {
 			return 0, nil, nil, err
 		}
-		err = d.CheckConnectionAndReconnect()
-		if err != nil {
-			log.Log.Warnf("RECONNECT_ERROR:TRY_COUNT=%d,ERR=%+v", tryCount, err)
+		// The reconnect has its own error: err keeps the statement's, which is
+		// what the caller gets if every try fails.
+		if rerr := d.CheckConnectionAndReconnect(); rerr != nil {
+			log.Log.Warnf("RECONNECT_ERROR:TRY_COUNT=%d,ERR=%+v", tryCount, rerr)
 		}
 	}
 	return totalRowCount, rowsInfo, resultDataRows, err

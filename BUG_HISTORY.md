@@ -2,6 +2,20 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-033: a statement retried after connection errors could end with a nil error
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `DXDatabase.Select`, `Count`,
+  `SelectPaging`, `Update` and `Delete` retry a statement that failed on a connection error, reconnecting
+  between tries, but stored the reconnect's result in the statement's `err`. When all four tries failed and
+  the last reconnect succeeded (the ping passes while statements keep failing), they returned no rows, a nil
+  `sql.Result` and a nil error: the caller took an update that never ran for one that did, and a call on the
+  nil result panicked.
+- **Cause**: `databases/database_select.go`, `database_update.go`, `database_delete.go` (and the same shape in
+  `database_insert.go`, which happened to return earlier).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-033`: the reconnect's error has its own variable
+  and is logged; the caller gets the statement's last error. `TestRetriedStatementsReturnTheirLastError` fails
+  on the old code for the five.
+
 ## BUG-030: KillConnections on MariaDB reported success with connections still open
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. The MariaDB branch skipped rows it
