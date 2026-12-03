@@ -110,7 +110,9 @@ func (l *DXLog) LogText(err error, severity DXLogLevel, location string, text st
 	text = SanitizeForPostgreSQL(text)
 
 	if err != nil {
-		location = l.Prefix
+		if location == "" {
+			location = l.Prefix
+		}
 		stack = fmt.Sprintf("%+v", err)
 		// Sanitize stack trace as well
 		stack = SanitizeForPostgreSQL(stack)

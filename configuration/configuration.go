@@ -2,6 +2,8 @@ package configuration
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"os"
 
 	"github.com/donnyhardyanto/dxlib/errors"
@@ -76,13 +78,10 @@ func (c *DXConfiguration) ByteArrayYAMLToJSON(v []byte) (r utils.JSON, err error
 }
 
 func (c *DXConfiguration) FilterSensitiveData() (r utils.JSON) {
-	r = json2.Copy(*c.Data)
-
-	// Mask any *SecureValue entries that survived the shallow copy
-	maskSecureValuesInMap(r)
-
-	// Apply automatic pattern-based masking first
-	r = utils.MaskSensitiveDataInJSON(r)
+	// A deep copy that masks as it goes: credential keys (by name or dot
+	// path) and *SecureValue entries, at every depth, objects inside arrays
+	// included. The configuration itself is never changed.
+	r = maskConfigMap(*c.Data, "")
 
 	// Also apply explicit sensitive key list (for backwards compatibility and unique cases)
 	// This ensures any keys not caught by pattern matching are still masked
@@ -93,15 +92,65 @@ func (c *DXConfiguration) FilterSensitiveData() (r utils.JSON) {
 	return r
 }
 
-func maskSecureValuesInMap(m map[string]any) {
+func maskConfigMap(m map[string]any, keyPath string) map[string]any {
+	result := make(map[string]any, len(m))
 	for k, v := range m {
-		switch val := v.(type) {
-		case *secure_memory.SecureValue:
-			m[k] = utils.MaskRedactedMarker + "[SECURE]"
-		case map[string]any:
-			maskSecureValuesInMap(val)
-		default:
+		fullKey := k
+		if keyPath != "" {
+			fullKey = keyPath + "." + k
 		}
+		if utils.IsSensitiveField(fullKey) || utils.IsSensitiveField(k) {
+			result[k] = utils.MaskRedactedMarker
+			continue
+		}
+		result[k] = maskConfigValue(v, fullKey)
+	}
+	return result
+}
+
+func maskConfigValue(v any, keyPath string) any {
+	switch val := v.(type) {
+	case *secure_memory.SecureValue:
+		return utils.MaskRedactedMarker + "[SECURE]"
+	case map[string]any:
+		return maskConfigMap(val, keyPath)
+	case []any:
+		out := make([]any, len(val))
+		for i, e := range val {
+			out[i] = maskConfigValue(e, keyPath)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// configInteger reads a whole number the way JSON (float64) or YAML (int,
+// int64, uint64) decoded it. A fraction, or a float64 past 2^53 that the
+// decoder may already have rounded, is refused with the reason.
+func configInteger(value any) (int64, string) {
+	switch v := value.(type) {
+	case int:
+		return int64(v), ""
+	case int64:
+		return v, ""
+	case int32:
+		return int64(v), ""
+	case uint64:
+		if v > math.MaxInt64 {
+			return 0, "out_of_range"
+		}
+		return int64(v), ""
+	case float64:
+		if v != math.Trunc(v) {
+			return 0, "not_whole"
+		}
+		if math.Abs(v) > 1<<53-1 {
+			return 0, "not_exact_past_2^53"
+		}
+		return int64(v), ""
+	default:
+		return 0, fmt.Sprintf("got_%T", value)
 	}
 }
 
@@ -162,11 +211,14 @@ func (c *DXConfiguration) GetInt(dotPath string) (int, error) {
 	if err != nil {
 		return 0, errors.Wrapf(err, "CONFIGURATION_GET_INT_NOT_FOUND:%s:%s", c.NameId, dotPath)
 	}
-	v, ok := value.(int)
-	if !ok {
-		return 0, errors.Errorf("CONFIGURATION_GET_INT_TYPE_ERROR:%s:%s:got_%T", c.NameId, dotPath, value)
+	v, reason := configInteger(value)
+	if reason == "" && (v < math.MinInt || v > math.MaxInt) {
+		reason = "out_of_range"
 	}
-	return v, nil
+	if reason != "" {
+		return 0, errors.Errorf("CONFIGURATION_GET_INT_TYPE_ERROR:%s:%s:%s", c.NameId, dotPath, reason)
+	}
+	return int(v), nil
 }
 
 // GetInt64 retrieves an int64 value by dot-path.
@@ -175,9 +227,9 @@ func (c *DXConfiguration) GetInt64(dotPath string) (int64, error) {
 	if err != nil {
 		return 0, errors.Wrapf(err, "CONFIGURATION_GET_INT64_NOT_FOUND:%s:%s", c.NameId, dotPath)
 	}
-	v, ok := value.(int64)
-	if !ok {
-		return 0, errors.Errorf("CONFIGURATION_GET_INT64_TYPE_ERROR:%s:%s:got_%T", c.NameId, dotPath, value)
+	v, reason := configInteger(value)
+	if reason != "" {
+		return 0, errors.Errorf("CONFIGURATION_GET_INT64_TYPE_ERROR:%s:%s:%s", c.NameId, dotPath, reason)
 	}
 	return v, nil
 }

@@ -2,6 +2,51 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-054: configuration GetInt and GetInt64 refused numbers read from JSON and YAML files
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `configuration/`. `GetInt` accepted only a Go `int`
+  and `GetInt64` only an `int64`, but a JSON file decodes every number as `float64` and a YAML file as `int`,
+  so `GetInt` failed on every JSON configuration and `GetInt64` on every JSON and YAML one with
+  `CONFIGURATION_GET_INT*_TYPE_ERROR`.
+- **Cause**: `configuration/configuration.go` (`GetInt`, `GetInt64`): a plain type assertion.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-054`: both read `int`, `int32`, `int64`, `uint64`
+  and a whole `float64` up to 2^53 - 1; a fraction, a value out of range or a float past 2^53 (which the JSON
+  decoder may already have rounded) is refused with the reason. `TestGetIntReadsJSONAndYAMLNumbers` covers it.
+
+## BUG-053: the configuration dump showed secrets inside arrays
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `configuration/`. `FilterSensitiveData`, behind
+  `ShowToLog` and `AsNonSensitiveString`, masked credential keys only in nested objects: a password or API key
+  inside an array of objects (a list of upstreams, each with its own credentials) was written to the log at
+  every start, and a `*SecureValue` inside an array was not masked either.
+- **Cause**: `configuration/configuration.go`: neither `maskSecureValuesInMap` nor
+  `utils.MaskSensitiveDataInJSON` walked arrays, and the shallow copy shared the arrays with the configuration.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-053`: the dump is a deep copy masked as it is
+  built, objects inside arrays included, and the configuration itself is left unchanged.
+  `TestFilterSensitiveDataMasksSecretsInsideArrays` covers it.
+
+## BUG-052: Telegram alerts were cut inside a character, had no timeout and kept their connection
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `log/`. The handler `SetTelegramBot` installs cut
+  an alert at byte 4096, often inside a multi-byte character, which Telegram refuses as invalid UTF-8, so a
+  long alert in a non-ASCII language was lost. The request had no timeout, so a Telegram API that did not
+  answer held the goroutine that logged the warning, and the response body was never closed, so each alert
+  kept its connection. A failed send was dropped without a word.
+- **Cause**: `log/log_telegram.go` (`http.PostForm` with the default client, its result discarded).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-052`: the alert is cut to 4096 characters on a
+  character boundary, sent with a 10 s deadline, its body read and closed; a failure or a non-2xx answer is
+  logged through `slog` (not through `DXLog`, so it raises no further alert) without the URL, which holds the
+  bot token. `TestTelegramAlertIsCutOnACharacterAndClosed` covers it.
+
+## BUG-051: an error logged with a location lost the location
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `log/`. `DXLog.LogText` replaced the caller's
+  `location` with the log's prefix whenever an error was given, so `Panic(location, err)` never recorded
+  where it came from.
+- **Cause**: `log/log.go` (`LogText`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-051`: the prefix stands in only for an empty
+  location. `TestLogTextKeepsTheCallersLocationWithAnError` covers it.
+
 ## BUG-050: GetIPAddress returned an empty address for a bare IPv6 address
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `api/`. An `X-Proxy-Client-IP`, `X-Forwarded-For` or
