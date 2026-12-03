@@ -39,6 +39,7 @@ type Result struct {
 	// Err fails the statement itself.
 	Err          error
 	RowsAffected int64
+	LastInsertID int64
 }
 
 // Handler answers a statement.
@@ -115,8 +116,13 @@ func (c *conn) ExecContext(_ context.Context, q string, args []driver.NamedValue
 	if res.Err != nil {
 		return nil, res.Err
 	}
-	return driver.RowsAffected(res.RowsAffected), nil
+	return execResult{res}, nil
 }
+
+type execResult struct{ res Result }
+
+func (r execResult) LastInsertId() (int64, error) { return r.res.LastInsertID, nil }
+func (r execResult) RowsAffected() (int64, error) { return r.res.RowsAffected, nil }
 
 type tx struct{ r *Recorder }
 

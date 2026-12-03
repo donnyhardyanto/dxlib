@@ -145,6 +145,12 @@ func OracleSafeBindNames(sqlStatement string, sqlArguments utils.JSON) (string, 
 
 	args := make([]any, 0, len(sqlArguments))
 	for name, value := range sqlArguments {
+		// A SQLExpression is written into the SQL text by the builders and has
+		// no placeholder; bound as well, go-ora refuses the struct ("call
+		// register type before use user defined type (UDT)").
+		if _, isSQLExpression := value.(SQLExpression); isSQLExpression {
+			continue
+		}
 		args = append(args, sql.Named("p_"+name, value))
 	}
 	return b.String(), args
@@ -166,8 +172,8 @@ func DBDriverExcludeSQLExpressionFromWhereKeyValues(driverName string, kv utils.
 		// SQLPartWhereAndFieldNameValues, which emits no :placeholder for it, so it
 		// must not also become a bind parameter. Oracle binds every key in this map
 		// (OracleSafeBindNames), so leaving it in handed the struct to go-ora and
-		// produced "call register type before use user defined type (UDT)". Every
-		// other builder -- insert, update, delete -- already filters it out here.
+		// produced "call register type before use user defined type (UDT)".
+		// OracleSafeBindNames also drops it now, for every caller.
 		if _, isSQLExpression := v.(SQLExpression); isSQLExpression {
 			continue
 		}

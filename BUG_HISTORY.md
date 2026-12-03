@@ -2,6 +2,35 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-016: on Oracle, Delete and Insert without RETURNING bound a SQLExpression as an argument
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. A `SQLExpression` value is written
+  into the SQL text; `Delete`/`TxDelete` (always) and `Insert`/`TxInsert` (without RETURNING) still left it in
+  the argument map, and `OracleSafeBindNames` binds every key of that map, so go-ora received the struct as a
+  named argument and refused the statement ("call register type before use user defined type (UDT)"). The
+  other engines go through `sqlx.Named`, which binds only the names the SQL uses, so only Oracle failed.
+- **Cause**: `databases/db/delete.go` copied the expression into `convertedWhereValues`; `insert.go`'s
+  no-RETURNING path passed `convertedFieldValues` as it was; `OracleSafeBindNames` (`utils.go`) did not skip
+  it.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-016`: `OracleSafeBindNames` skips a
+  `SQLExpression` for every caller, and `Delete`/`TxDelete` no longer put it in the map.
+  `TestOracleDeleteAndInsertBindNoSQLExpression` fails on the old code for all four functions.
+
+## BUG-017: Upsert bound insertData, updateData and whereKeys as one map
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `Upsert` and `TxUpsert` merged the
+  three maps into one parameter map keyed by column. A column in both insertData and updateData was inserted
+  with updateData's value; the UPDATE branch on PostgreSQL (`EXCLUDED.<col>`), MariaDB (`VALUES(<col>)`) and
+  SQL Server (`src.<col>`) assigned the INSERT's value, not updateData's; a column only in updateData was set
+  to NULL on PostgreSQL and MariaDB and named a column the MERGE source does not have on SQL Server; and a
+  whereKeys value overwrote the same column in both. `DXTable.Upsert` passes the same values in both maps, so
+  it did not show; a direct caller with different values did.
+- **Cause**: `databases/db/upsert.go`, `prepareUpsert`'s single `mergedArgs` map and the four builders'
+  UPDATE assignments.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-017`: the three maps are bound as `i_<col>`,
+  `u_<col>` and `w_<col>`, and every UPDATE branch assigns `:u_<col>`. `TestUpsertBindsInsertAndUpdateValuesApart`
+  fails on the old code on all four engines, direct and in a transaction.
+
 ## BUG-014: an UPDATE that named a column in both SET and WHERE bound the WHERE value into SET
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `Update` and `TxUpdate` put the SET

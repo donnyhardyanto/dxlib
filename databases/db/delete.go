@@ -96,8 +96,6 @@ func Delete(ctx context.Context, db *sqlx.DB, tableName string, whereAndFieldNam
 				return nil, nil, errors.Wrapf(convErr, "failed to convert WHERE field value: %s", k)
 			}
 			convertedWhereValues[k] = convertedValue
-		} else {
-			convertedWhereValues[k] = v
 		}
 	}
 
@@ -271,8 +269,6 @@ func TxDelete(ctx context.Context, tx *sqlx.Tx, tableName string, whereAndFieldN
 				return nil, nil, errors.Wrapf(convErr, "failed to convert WHERE field value: %s", k)
 			}
 			convertedWhereValues[k] = convertedValue
-		} else {
-			convertedWhereValues[k] = v
 		}
 	}
 

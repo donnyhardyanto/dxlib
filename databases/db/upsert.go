@@ -161,9 +161,12 @@ func prepareUpsert(
 		return 0, nil, nil, nil, nil, errors.Wrap(err, "invalid idField")
 	}
 
+	// The three maps are bound under names of their own (i_, u_, w_ + column):
+	// one shared map gave the INSERT updateData's value for a column in both,
+	// and let whereKeys overwrite either.
 	mergedArgs = utils.JSON{}
 
-	collect := func(src utils.JSON) error {
+	collect := func(src utils.JSON, prefix string) error {
 		for k, v := range src {
 			if err := CheckIdentifier(dbType, k); err != nil {
 				return errors.Wrapf(err, "invalid field name: %s", k)
@@ -172,17 +175,17 @@ func prepareUpsert(
 			if convErr != nil {
 				return errors.Wrapf(convErr, "failed to convert field value: %s", k)
 			}
-			mergedArgs[k] = converted
+			mergedArgs[prefix+k] = converted
 		}
 		return nil
 	}
-	if err := collect(insertData); err != nil {
+	if err := collect(insertData, upsertInsertPrefix); err != nil {
 		return 0, nil, nil, nil, nil, err
 	}
-	if err := collect(updateData); err != nil {
+	if err := collect(updateData, upsertUpdatePrefix); err != nil {
 		return 0, nil, nil, nil, nil, err
 	}
-	if err := collect(whereKeys); err != nil {
+	if err := collect(whereKeys, upsertWherePrefix); err != nil {
 		return 0, nil, nil, nil, nil, err
 	}
 
@@ -192,6 +195,13 @@ func prepareUpsert(
 
 	return dbType, insertCols, updateCols, whereCols, mergedArgs, nil
 }
+
+// Parameter-name prefixes of the three value sets of an upsert.
+const (
+	upsertInsertPrefix = "i_"
+	upsertUpdatePrefix = "u_"
+	upsertWherePrefix  = "w_"
+)
 
 func sortedKeys(m utils.JSON) []string {
 	keys := make([]string, 0, len(m))
@@ -207,11 +217,13 @@ func sortedKeys(m utils.JSON) []string {
 func buildUpsertPostgresSQL(tableName string, insertCols, updateCols, whereCols []string, idField string) string {
 	valueRefs := make([]string, len(insertCols))
 	for i, c := range insertCols {
-		valueRefs[i] = ":" + c
+		valueRefs[i] = ":" + upsertInsertPrefix + c
 	}
+	// The UPDATE assigns updateData's own values; EXCLUDED holds the INSERT's,
+	// and NULL for a column that is only in updateData.
 	updateAssigns := make([]string, 0, len(updateCols))
 	for _, c := range updateCols {
-		updateAssigns = append(updateAssigns, fmt.Sprintf("%s = EXCLUDED.%s", c, c))
+		updateAssigns = append(updateAssigns, fmt.Sprintf("%s = :%s%s", c, upsertUpdatePrefix, c))
 	}
 	return fmt.Sprintf(
 		`INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s RETURNING %s, (xmax = 0) AS was_inserted`,
@@ -264,11 +276,13 @@ func execUpsertPostgres(
 func buildUpsertMariaDBSQL(tableName string, insertCols, updateCols []string, idField string) string {
 	valueRefs := make([]string, len(insertCols))
 	for i, c := range insertCols {
-		valueRefs[i] = ":" + c
+		valueRefs[i] = ":" + upsertInsertPrefix + c
 	}
+	// updateData's own values, not VALUES(<col>) (the INSERT's, or NULL for a
+	// column that is only in updateData).
 	updateAssigns := make([]string, 0, len(updateCols)+1)
 	for _, c := range updateCols {
-		updateAssigns = append(updateAssigns, fmt.Sprintf("%s = VALUES(%s)", c, c))
+		updateAssigns = append(updateAssigns, fmt.Sprintf("%s = :%s%s", c, upsertUpdatePrefix, c))
 	}
 	// LAST_INSERT_ID(<id>) trick: on UPDATE path, makes result.LastInsertId() return the
 	// existing row's id. On INSERT path, auto-increment naturally populates LastInsertId.
@@ -325,7 +339,7 @@ func execUpsertMariaDB(
 func buildUpsertSQLServerSQL(tableName string, insertCols, updateCols, whereCols []string, idField string) string {
 	sourceSelects := make([]string, len(insertCols))
 	for i, c := range insertCols {
-		sourceSelects[i] = fmt.Sprintf(":%s AS %s", c, c)
+		sourceSelects[i] = fmt.Sprintf(":%s%s AS %s", upsertInsertPrefix, c, c)
 	}
 	srcInsertCols := make([]string, len(insertCols))
 	for i, c := range insertCols {
@@ -333,7 +347,8 @@ func buildUpsertSQLServerSQL(tableName string, insertCols, updateCols, whereCols
 	}
 	updateAssigns := make([]string, len(updateCols))
 	for i, c := range updateCols {
-		updateAssigns[i] = fmt.Sprintf("tgt.%s = src.%s", c, c)
+		// updateData's own value: src holds only the INSERT's columns.
+		updateAssigns[i] = fmt.Sprintf("tgt.%s = :%s%s", c, upsertUpdatePrefix, c)
 	}
 	onConditions := make([]string, len(whereCols))
 	for i, c := range whereCols {
@@ -397,15 +412,15 @@ func buildUpsertOraclePLSQL(tableName string, insertCols, updateCols, whereCols 
 	valueRefs := make([]string, len(insertCols))
 	for i, c := range insertCols {
 		quotedInsertCols[i] = DbDriverFormatIdentifier("oracle", c)
-		valueRefs[i] = ":" + c
+		valueRefs[i] = ":" + upsertInsertPrefix + c
 	}
 	updateAssigns := make([]string, len(updateCols))
 	for i, c := range updateCols {
-		updateAssigns[i] = fmt.Sprintf("%s = :%s", DbDriverFormatIdentifier("oracle", c), c)
+		updateAssigns[i] = fmt.Sprintf("%s = :%s%s", DbDriverFormatIdentifier("oracle", c), upsertUpdatePrefix, c)
 	}
 	whereAssigns := make([]string, len(whereCols))
 	for i, c := range whereCols {
-		whereAssigns[i] = fmt.Sprintf("%s = :%s", DbDriverFormatIdentifier("oracle", c), c)
+		whereAssigns[i] = fmt.Sprintf("%s = :%s%s", DbDriverFormatIdentifier("oracle", c), upsertWherePrefix, c)
 	}
 	quotedIDField := DbDriverFormatIdentifier("oracle", idField)
 	// Oracle MERGE does not expose $action or support RETURNING on MERGE portably,
