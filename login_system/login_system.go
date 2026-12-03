@@ -188,6 +188,16 @@ func NewLoginSystemDBOnly(tenantId int64, aType DeviceInstanceType, tokenLifetim
 // ====================== Redis Key Helpers ======================
 
 // hashKey returns the tenant-scoped Redis HASH key name.
+// sessionWhere finds one session in the session table: by its key and the
+// instance's tenant, so a LoginSystem never reads, renews, changes or removes
+// another tenant's session, whatever key it is handed.
+func (l *LoginSystem) sessionWhere(sessionKey string) map[string]any {
+	return map[string]any{
+		"appmanagement_appinstance_id": l.TenantId,
+		"session_key":                  sessionKey,
+	}
+}
+
 func (l *LoginSystem) hashKey() string { return l.KeyPrefix + SessionStoreName }
 
 // ttlKey returns the tenant-scoped Redis TTL sentinel key for a session.
@@ -812,9 +822,7 @@ func (l *LoginSystem) redisWithDBInstanceUnregister(sessionKey string, reason To
 
 	// Delete from PG and fire callback
 	dbErr := l.Db.Tx(ctx, &l.Log, databases.LevelSerializable, func(dtx *databases.DXDatabaseTx) (err error) {
-		_, session, err := dtx.SelectOne(ctx, SessionStoreName, nil, nil, map[string]any{
-			"session_key": sessionKey,
-		}, nil, nil, nil, nil, nil, nil)
+		_, session, err := dtx.SelectOne(ctx, SessionStoreName, nil, nil, l.sessionWhere(sessionKey), nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -865,9 +873,7 @@ func (l *LoginSystem) redisWithDBInstanceUpdateSessionData(sessionKey string, up
 	// Update PG
 	_, _, err = l.Db.Update(ctx, SessionStoreName, map[string]any{
 		"session_data": json.RawMessage(updated),
-	}, map[string]any{
-		"session_key": sessionKey,
-	}, nil)
+	}, l.sessionWhere(sessionKey), nil)
 	if err != nil {
 		l.Log.Error("redisWithDBInstanceUpdateSessionData:PG_UPDATE:", err)
 		writeErrs = append(writeErrs, fmt.Errorf("redisWithDBInstanceUpdateSessionData:PG_UPDATE: %w", err))
@@ -904,9 +910,7 @@ func (l *LoginSystem) redisWithDBExpirationCallback(sessionKey string, reason To
 
 	// Read from PG and fire callback
 	err := l.Db.Tx(context.Background(), &l.Log, databases.LevelSerializable, func(dtx *databases.DXDatabaseTx) (err error) {
-		_, session, err := dtx.SelectOne(context.Background(), SessionStoreName, nil, nil, map[string]any{
-			"session_key": sessionKey,
-		}, nil, nil, nil, nil, nil, nil)
+		_, session, err := dtx.SelectOne(context.Background(), SessionStoreName, nil, nil, l.sessionWhere(sessionKey), nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -1008,9 +1012,7 @@ func (l *LoginSystem) dbOnlyInstanceGet(sessionKey string) (map[string]any, erro
 	ctx := context.Background()
 
 	// SELECT with expired_at check
-	_, session, err := l.Db.SelectOne(ctx, SessionStoreName, nil, nil, map[string]any{
-		"session_key": sessionKey,
-	}, nil, nil, nil, nil, nil, nil)
+	_, session, err := l.Db.SelectOne(ctx, SessionStoreName, nil, nil, l.sessionWhere(sessionKey), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1037,9 +1039,7 @@ func (l *LoginSystem) dbOnlyInstanceGet(sessionKey string) (map[string]any, erro
 		newExpiredAt := time.Now().UTC().Add(l.sessionTTL(sessionData))
 		_, _, err = l.Db.Update(ctx, SessionStoreName, map[string]any{
 			"expired_at": newExpiredAt,
-		}, map[string]any{
-			"session_key": sessionKey,
-		}, nil)
+		}, l.sessionWhere(sessionKey), nil)
 		if err != nil {
 			l.Log.Error("dbOnlyInstanceGet:UPDATE_expired_at:", err)
 		}
@@ -1050,9 +1050,7 @@ func (l *LoginSystem) dbOnlyInstanceGet(sessionKey string) (map[string]any, erro
 func (l *LoginSystem) dbOnlyInstanceUnregister(sessionKey string, reason TokenRemoveReasonType, reasonData any) error {
 	ctx := context.Background()
 	return l.Db.Tx(ctx, &l.Log, databases.LevelSerializable, func(dtx *databases.DXDatabaseTx) (err error) {
-		_, session, err := dtx.SelectOne(ctx, SessionStoreName, nil, nil, map[string]any{
-			"session_key": sessionKey,
-		}, nil, nil, nil, nil, nil, nil)
+		_, session, err := dtx.SelectOne(ctx, SessionStoreName, nil, nil, l.sessionWhere(sessionKey), nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -1067,9 +1065,7 @@ func (l *LoginSystem) dbOnlyInstanceUpdateSessionData(sessionKey string, updateF
 	ctx := context.Background()
 
 	// Read current session_data
-	_, session, err := l.Db.SelectOne(ctx, SessionStoreName, nil, nil, map[string]any{
-		"session_key": sessionKey,
-	}, nil, nil, nil, nil, nil, nil)
+	_, session, err := l.Db.SelectOne(ctx, SessionStoreName, nil, nil, l.sessionWhere(sessionKey), nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -1094,9 +1090,7 @@ func (l *LoginSystem) dbOnlyInstanceUpdateSessionData(sessionKey string, updateF
 
 	_, _, err = l.Db.Update(ctx, SessionStoreName, map[string]any{
 		"session_data": json.RawMessage(updated),
-	}, map[string]any{
-		"session_key": sessionKey,
-	}, nil)
+	}, l.sessionWhere(sessionKey), nil)
 	return err
 }
 
@@ -1201,9 +1195,7 @@ func (l *LoginSystem) txFireUnregister(dtx *databases.DXDatabaseTx, session map[
 		return errors.New("txFireUnregister:session_key_missing_or_wrong_type")
 	}
 
-	result, _, err := dtx.TxDelete(context.Background(), SessionStoreName, map[string]any{
-		"session_key": sessionKey,
-	}, nil)
+	result, _, err := dtx.TxDelete(context.Background(), SessionStoreName, l.sessionWhere(sessionKey), nil)
 	if err != nil {
 		return err
 	}

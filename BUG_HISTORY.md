@@ -2,6 +2,23 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-066: a session-table lookup by key reached another tenant's session
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `login_system/`. In DBOnly and RedisWithDB mode every
+  statement that finds one session (read, sliding renewal, update, unregister, expiry, the delete that fires
+  the unregister callback) filtered on `session_key` alone, so a `LoginSystem` for one tenant read, renewed,
+  changed or removed another tenant's session whenever it was handed that session's key. The
+  `LoginSystemManager` fallback scan therefore took the first instance it tried as the session's tenant and
+  routed later calls there. Only the randomness of the key kept tenants apart.
+- **Cause**: `login_system/login_system.go`: the `WHERE` maps of `redisWithDBInstanceUnregister`,
+  `redisWithDBInstanceUpdateSessionData`, `redisWithDBExpirationCallback`, `dbOnlyInstanceGet`,
+  `dbOnlyInstanceUnregister`, `dbOnlyInstanceUpdateSessionData` and `txFireUnregister`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-066`: each of them also filters on
+  `appmanagement_appinstance_id` = the instance's `TenantId`, the value every row is inserted with. A
+  deployment that reads sessions through an instance with another tenant id than the one that registered
+  them no longer finds them. `TestDBOnlySessionLookupsAreTenantScoped` and
+  `TestRedisWithDBSessionLookupsAreTenantScoped` cover it.
+
 ## BUG-065: sso read the user table's id column from the login column's key
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `sso/`. For `db_password` organizations
