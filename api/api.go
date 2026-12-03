@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata"
 
@@ -120,8 +121,12 @@ type DXAPI struct {
 	// listener is plaintext, exactly as before the block existed. A block with
 	// enabled=false leaves this non-nil with a nil Config, so the settings can
 	// still be reported.
-	TLS                      *utilsTLS.DXServerTLS
+	TLS *utilsTLS.DXServerTLS
+	// RuntimeIsActive is true from StartAndWait until its server has stopped.
+	// dxlib reads and writes it under runtimeMu; read it from elsewhere only
+	// when no start or shutdown can be running.
 	RuntimeIsActive          bool
+	runtimeMu                sync.Mutex
 	HTTPServer               *http.Server
 	Log                      log.DXLog
 	Context                  context.Context
@@ -187,6 +192,12 @@ type DXAPIManager struct {
 	APIs              map[string]*DXAPI
 	ErrorGroup        *errgroup.Group
 	ErrorGroupContext context.Context
+
+	// stopRequested is closed by StopAll: the shutdown goroutine StartAll
+	// adds to the group waits on it as well as on ErrorGroupContext, whose
+	// cancel belongs to the caller.
+	stopRequested chan struct{}
+	stopOnce      sync.Once
 }
 
 func (am *DXAPIManager) NewAPI(nameId string) (*DXAPI, error) {
@@ -228,9 +239,15 @@ func (am *DXAPIManager) LoadFromConfiguration(configurationNameId string) (err e
 func (am *DXAPIManager) StartAll(errorGroup *errgroup.Group, errorGroupContext context.Context) error {
 	am.ErrorGroup = errorGroup
 	am.ErrorGroupContext = errorGroupContext
+	am.stopRequested = make(chan struct{})
+	am.stopOnce = sync.Once{}
+	stopRequested := am.stopRequested
 
 	am.ErrorGroup.Go(func() (err error) {
-		<-am.ErrorGroupContext.Done()
+		select {
+		case <-am.ErrorGroupContext.Done():
+		case <-stopRequested:
+		}
 		log.Log.Info("API Manager shutting down... start")
 		for _, v := range am.APIs {
 			vErr := v.StartShutdown()
@@ -251,8 +268,16 @@ func (am *DXAPIManager) StartAll(errorGroup *errgroup.Group, errorGroupContext c
 	return nil
 }
 
+// StopAll shuts down every API StartAll started and waits for the group.
 func (am *DXAPIManager) StopAll() (err error) {
-	am.ErrorGroupContext.Done()
+	if am.ErrorGroup == nil {
+		return nil
+	}
+	am.stopOnce.Do(func() {
+		if am.stopRequested != nil {
+			close(am.stopRequested)
+		}
+	})
 	err = am.ErrorGroup.Wait()
 	if err != nil {
 		return errors.Wrap(err, "error occurred in Wait()")
@@ -386,9 +411,12 @@ func GetIPAddress(r *http.Request) string {
 	if i := strings.IndexByte(ip, ','); i >= 0 {
 		ip = strings.TrimSpace(ip[:i])
 	}
-	// Remove port if present
-	if strings.Contains(ip, ":") {
-		ip, _, _ = net.SplitHostPort(ip)
+	// Remove the port if present. A bare IPv6 address has colons and no port:
+	// SplitHostPort refuses it, and the address is kept as it is.
+	if host, _, err := net.SplitHostPort(ip); err == nil {
+		ip = host
+	} else if strings.HasPrefix(ip, "[") && strings.HasSuffix(ip, "]") {
+		ip = ip[1 : len(ip)-1]
 	}
 	return ip
 }
@@ -803,6 +831,12 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 }
 
 func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
+	// Held until the serving goroutine is handed to the group, with
+	// RuntimeIsActive already true: a StartShutdown from then on calls
+	// Shutdown, which makes a ListenAndServe that has not begun yet return
+	// ErrServerClosed instead of serving.
+	a.runtimeMu.Lock()
+	defer a.runtimeMu.Unlock()
 	if a.RuntimeIsActive {
 		return errors.New("SERVER_ALREADY_ACTIVE")
 	}
@@ -909,8 +943,9 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 		mux.Handle(rh.Pattern, corsMiddleware(rh.Handler))
 	}
 
+	server := a.HTTPServer
+	a.RuntimeIsActive = true
 	errorGroup.Go(func() error {
-		a.RuntimeIsActive = true
 		var err error
 		if tlsEnabled {
 			trust := ""
@@ -921,15 +956,17 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 			// Empty file arguments: the certificate comes from GetCertificate,
 			// which is what makes rotation on disk take effect without a
 			// restart.
-			err = a.HTTPServer.ListenAndServeTLS("", "")
+			err = server.ListenAndServeTLS("", "")
 		} else {
 			log.Log.Infof("Listening at %s... start", a.Address)
-			err = a.HTTPServer.ListenAndServe()
+			err = server.ListenAndServe()
 		}
 		if (err != nil) && (!errors.Is(err, http.ErrServerClosed)) {
 			log.Log.Errorf(err, "HTTP server error: %+v", err)
 		}
+		a.runtimeMu.Lock()
 		a.RuntimeIsActive = false
+		a.runtimeMu.Unlock()
 		log.Log.Infof("Listening at %s... stopped", a.Address)
 		return nil
 	})
@@ -938,9 +975,12 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 }
 
 func (a *DXAPI) StartShutdown() (err error) {
-	if a.RuntimeIsActive {
+	a.runtimeMu.Lock()
+	active, server := a.RuntimeIsActive, a.HTTPServer
+	a.runtimeMu.Unlock()
+	if active && server != nil {
 		log.Log.Infof("Shutdown api %s start...", a.NameId)
-		err = a.HTTPServer.Shutdown(core.RootContext)
+		err = server.Shutdown(core.RootContext)
 		if err != nil {
 			return errors.Wrap(err, "error occurred in HTTPServer.Shutdown()")
 		}

@@ -148,8 +148,9 @@ func FormatNPWPorNIKCheckValid(s string) bool {
 			regex := regexp.MustCompile(pattern)
 			return regex.MatchString(s)
 		}
-		// If no separators, the digits-only string is valid
-		return true
+		// Without separators the text must be the digits alone: letters,
+		// spaces or other signs between them are not an NPWP.
+		return s == digitsOnly
 	}
 
 	// Check if it's an NIK (16 digits)

@@ -94,3 +94,26 @@ func TestHTTPClientDoTimeoutBoundsAWedgedDownstream(t *testing.T) {
 		t.Errorf("answered %d, want 502", recorder.Code)
 	}
 }
+
+// A downstream that answers 200 with a JSON body is passed on as a success.
+// The check after HTTPClient was inverted, so every 200 was answered with
+// INVALID_PROXY_RESPONSE and the proxy never succeeded (BUG-046).
+func TestProxyHTTPAPIClientPassesOnA200(t *testing.T) {
+	downstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":"OK","value":7}`))
+	}))
+	defer downstream.Close()
+
+	aepr, recorder := proxyRequest(t)
+	statusCode, r, err := aepr.ProxyHTTPAPIClient(http.MethodPost, downstream.URL, utils.JSON{"a": 1}, nil)
+	if err != nil {
+		t.Fatalf("ProxyHTTPAPIClient refused a 200: %v", err)
+	}
+	if statusCode != http.StatusOK || r["code"] != "OK" {
+		t.Errorf("got status %d body %v, want 200 and the downstream's body", statusCode, r)
+	}
+	if recorder.Body.Len() != 0 {
+		t.Errorf("wrote %q to the caller; a success leaves the response to the handler", recorder.Body.String())
+	}
+}

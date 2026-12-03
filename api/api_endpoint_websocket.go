@@ -97,7 +97,20 @@ func (p *DXAPIEndPoint) runWSLoop(aepr *DXAPIEndPointRequest) {
 	}
 
 	writerDone := make(chan struct{})
+	// writerExited is closed when the pump stops for any reason. When it stops
+	// on its own (a failed write, OnWSPeriodic failing, a panic) it also closes
+	// the connection, so ReadMessage below returns instead of reading from a
+	// connection nobody answers any more, and a reply waiting on a full Send
+	// is dropped instead of blocking the loop for ever.
+	writerExited := make(chan struct{})
 	go func() {
+		stoppedByReader := false
+		defer close(writerExited)
+		defer func() {
+			if !stoppedByReader {
+				_ = client.Conn.Close()
+			}
+		}()
 		defer func() {
 			if r := recover(); r != nil {
 				aepr.Log.Errorf(errors.Errorf("%v", r), "WS_WRITE_PUMP_PANIC: %s", string(debug.Stack()))
@@ -131,6 +144,9 @@ func (p *DXAPIEndPoint) runWSLoop(aepr *DXAPIEndPointRequest) {
 					return
 				}
 			case <-writerDone:
+				// The read loop ended and the deferred OnWSClose may still
+				// write a closing frame: leave the connection to it.
+				stoppedByReader = true
 				return
 			case <-aepr.Context.Done():
 				return
@@ -154,6 +170,8 @@ func (p *DXAPIEndPoint) runWSLoop(aepr *DXAPIEndPointRequest) {
 			// writer and the pump is it. Writing here would be a second.
 			select {
 			case client.Send <- response:
+			case <-writerExited:
+				return
 			case <-aepr.Context.Done():
 				return
 			}

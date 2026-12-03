@@ -21,7 +21,9 @@ func (aepr *DXAPIEndPointRequest) ProxyHTTPAPIClient(method string, url string, 
 		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "PROXY_HTTP_API_CLIENT_ERROR:%v", err.Error())
 		return statusCode, r, err
 	}
-	if (200 <= statusCode) && (statusCode < 300) {
+	// HTTPClient already refuses anything but 200, so this only guards a future
+	// change there: a status outside 2xx is not passed on as a success.
+	if (statusCode < 200) || (statusCode >= 300) {
 		s := ""
 		if r != nil {
 			s, _ = r["code"].(string)

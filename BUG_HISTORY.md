@@ -2,6 +2,64 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-050: GetIPAddress returned an empty address for a bare IPv6 address
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. An `X-Proxy-Client-IP`, `X-Forwarded-For` or
+  `X-Real-IP` value such as `2001:db8::1` came back as `""`, so the audit log and any rate limit keyed on the
+  address saw every IPv6 client as the same empty address.
+- **Cause**: `api/api.go` (`GetIPAddress`) called `net.SplitHostPort` on any value with a colon and kept its
+  empty result when it refused a value without a port.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-050`: the host is taken only when `SplitHostPort`
+  succeeds; otherwise the value is kept, without its brackets when it is `[addr]`.
+  `TestGetIPAddressKeepsABareIPv6Address` covers it.
+
+## BUG-049: DXAPIManager.StopAll never stopped the servers, and an early shutdown left one running
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. `StopAll` called
+  `ErrorGroupContext.Done()`, which only returns a channel, then waited on the group; nothing told the
+  shutdown goroutine to run, so `StopAll` waited until the caller cancelled the group's context some other
+  way. `DXAPI.RuntimeIsActive` was set by the serving goroutine and read by `StartShutdown` without a lock: a
+  shutdown that came before the goroutine ran saw `false`, skipped `Shutdown`, and the server then started
+  and stayed up.
+- **Cause**: `api/api.go` (`StopAll`, `StartAndWait`, `StartShutdown`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-049`: `StopAll` closes a stop channel the
+  shutdown goroutine also waits on; `StartAndWait` sets `RuntimeIsActive` before it starts the goroutine,
+  and both it and `StartShutdown` use it under a lock. A `Shutdown` before `ListenAndServe` makes the
+  server return `ErrServerClosed` at once. `TestStopAllStopsTheServersItStarted` covers it; on the old code
+  `StopAll` still waited after 3 s.
+
+## BUG-048: a WebSocket connection stayed open after its write pump stopped
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. In `runWSLoop`, when the write pump
+  stopped on its own (a failed write, or `OnWSPeriodic` returning an error), the read loop kept reading a
+  connection nobody wrote to any more: it waited as long as the client stayed connected, and a client that
+  kept sending filled `Send` (256 replies) and blocked the loop for ever, holding the goroutine and the socket.
+- **Cause**: `api/api_endpoint_websocket.go` (`runWSLoop`): the read loop did not know the pump had stopped.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-048`: a pump that stops on its own closes the
+  connection, so `ReadMessage` returns, and the read loop also stops waiting on `Send` once the pump is
+  gone. When the read loop ends first the pump leaves the connection to `OnWSClose`, as before.
+  `TestWebSocketReadLoopEndsWhenTheWriterStops` covers it; the old loop still ran 3 s later.
+
+## BUG-047: FormatNPWPorNIKCheckValid accepted text around 15 or 16 digits
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. Without a `.` or `-`, any value holding 15
+  or 16 digits passed, letters, spaces, line breaks and markup included (`abc012345678901234`,
+  `0123456789012345<script>`), so the `npwp` field format let such text through to the handler.
+- **Cause**: `api/field_format_check.go`: the digits were counted after every other character was removed,
+  and the value itself was not checked.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-047`: without separators the value must be the
+  digits alone. `TestFormatNPWPorNIKCheckValidRefusesTextAroundTheDigits` covers it. The NIK branch after it
+  is still unreachable (16 digits are taken as an NPWP first); that is left as it is.
+
+## BUG-046: ProxyHTTPAPIClient refused every successful answer
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. A downstream answer of 200 was turned into
+  `INVALID_PROXY_RESPONSE:200` and a 500 to the caller, so the call never succeeded.
+- **Cause**: `api/api_endpoint_request_proxy.go`: the status check was inverted (it refused 2xx instead of
+  anything else).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-046`: a 2xx answer is returned to the handler with
+  its body and nothing is written to the caller. `TestProxyHTTPAPIClientPassesOnA200` covers it.
+
 ## BUG-045: an id past 2^53 sent as a JSON number reached the handler as a different id
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `api/`. An `int64`, `int64p`, `int64zp`,
