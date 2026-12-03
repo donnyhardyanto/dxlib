@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 
@@ -65,15 +66,14 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters ut
 	var client = utilsHttpClient.NewHTTPClient(HTTPClientDoTimeout)
 	var request *http.Request
 	effectiveUrl := url
-	parametersInUrl := ""
 	if method == "GET" {
+		// Each key and value is escaped: joined raw, a value holding '&', '='
+		// or '#' added parameters of its own or cut the rest off.
+		query := neturl.Values{}
 		for k, v := range parameters {
-			if parametersInUrl != "" {
-				parametersInUrl = parametersInUrl + "&"
-			}
-			parametersInUrl = parametersInUrl + fmt.Sprintf("%s=%v", k, v)
+			query.Set(k, fmt.Sprintf("%v", v))
 		}
-		effectiveUrl = url + "?" + parametersInUrl
+		effectiveUrl = url + "?" + query.Encode()
 		request, err = http.NewRequest(method, effectiveUrl, nil)
 	} else {
 		var parametersAsJSONString []byte

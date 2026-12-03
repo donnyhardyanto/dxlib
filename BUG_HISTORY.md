@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-064: HTTPClientDo sent GET parameters unescaped
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `api/`. For a GET, `HTTPClientDo` (and
+  `HTTPClient`, `HTTPClient2` and `ProxyHTTPAPIClient`, which call it) joined each parameter as a raw `k=v`,
+  so a value holding `&`, `=` or `#` added parameters of its own or cut the rest off: `a&role=admin` reached
+  the downstream service as two parameters, and everything after a `#` was lost. A space made the request
+  fail to build.
+- **Cause**: `api/api_endpoint_request_proxy.go` (`HTTPClientDo`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-064`: keys and values are escaped with
+  `url.Values.Encode` (keys now go out sorted). A caller that escaped its values itself now has them escaped
+  twice and must pass them raw. `TestHTTPClientDoEscapesGETParameters` covers it.
+
 ## BUG-063: login_system RedisWithDB reported a failed session update as saved
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `login_system/`. In RedisWithDB mode
