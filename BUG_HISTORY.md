@@ -26,6 +26,10 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-030`: the list is read whole and its errors
   returned; each failed `KILL` is named in the error, except 1094 (unknown thread id: the session ended by
   itself). `TestKillConnectionsMariaDBReportsWhatItCouldNotKill` fails on the old code.
+- **Corrected before release**: the first fix recognised 1094 by the digits in the error text, so a refusal
+  such as error 1095 "You are not owner of thread 1094" was skipped as gone. It now takes the server's
+  error number (`*mysql.MySQLError`, `Number == 1094`); the test's case for thread 1094 refused with 1095
+  fails on the first fix.
 
 ## BUG-029: the insert, update and delete builders' Returning took any text
 
@@ -148,6 +152,12 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   `baseTxSelect` with the source marked as their own wrapped subquery, which is neither qualified nor checked
   as a name; `BaseSelect` and `BaseTxSelect` keep the check. `TestCountAcceptsASubquery` fails on the old code
   on all four engines (on MariaDB by the quoted statement).
+- **Corrected before release**: the first fix trusted the old subquery guess (a parenthesis anywhere, three
+  spaces, a word such as `from `), so a table name holding SQL (`users) x; DELETE FROM accounts; --`) skipped
+  the check and reached the database; `SelectPaging` reached it through `TxCount`. Only one balanced
+  `( SELECT ... )` or `( WITH ... )` with no `;`, `--` or `/*` is now written as it is; anything else is checked
+  as a table name. `TestCountRefusesSQLPassedAsATableName` fails on the first fix: the hostile names reach
+  the driver.
 
 ## BUG-020: Count and TxCount with GROUP BY were refused on PostgreSQL, SQL Server and Oracle
 

@@ -11,44 +11,58 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-// isSubquery checks if a string is likely a SQL subquery rather than a table name
+// isSubquery reports whether str is a subquery that Count and TxCount may write
+// into the FROM clause as it is, without the identifier check a table name gets.
 //
-// Parameters:
-//   - str: The string to analyze
-//
-// Returns:
-//   - true if the string appears to be a SQL subquery
-//   - false if the string appears to be a simple table name
-//
-// The function uses multiple heuristics to detect subqueries:
-//   - Checks if the string is enclosed in parentheses
-//   - Searches for SQL keywords like SELECT, FROM, JOIN, etc.
-//   - Analyzes string patterns like spaces and special characters
-//
-// This is a heuristic function and may not be 100% accurate in all cases,
-// but it covers most common scenarios.
+// Only one form is accepted: the trimmed text is a single parenthesised block,
+// "( ... )", whose opening parenthesis is closed by the last character and
+// nowhere before it, whose inside starts with SELECT or WITH, and which holds no
+// statement separator (;) and no comment (-- or /*). Anything else, a table name
+// with a space, a quote or a parenthesis in it included, is treated as a table
+// name and goes through CheckIdentifier, so a name such as
+// "users) x; DELETE FROM accounts; --" is refused before any SQL is sent
+// (BUG-019). A parenthesis inside a string literal counts like any other, so a
+// subquery whose literals hold an unbalanced parenthesis is refused as well.
 func isSubquery(str string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(str))
-
-	// Check for parentheses which often enclose subqueries
-	if strings.HasPrefix(normalized, "(") && strings.HasSuffix(normalized, ")") {
-		return true
+	s := strings.TrimSpace(str)
+	if len(s) < 2 || s[0] != '(' || s[len(s)-1] != ')' {
+		return false
 	}
-
-	// Check for SQL keywords that indicate it's a query
-	selectKeywords := []string{
-		"select ", "with ", "union ", "from ",
-		"join ", "where ", "group by ", "order by ",
+	if strings.Contains(s, ";") || strings.Contains(s, "--") || strings.Contains(s, "/*") {
+		return false
 	}
-
-	for _, keyword := range selectKeywords {
-		if strings.Contains(normalized, keyword) {
-			return true
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 && i != len(s)-1 {
+				return false
+			}
+			if depth < 0 {
+				return false
+			}
 		}
 	}
-
-	// Check if it has multiple spaces or parentheses anywhere
-	return strings.Count(normalized, " ") > 2 || strings.Contains(normalized, "(")
+	if depth != 0 {
+		return false
+	}
+	inner := strings.ToLower(strings.TrimSpace(s[1 : len(s)-1]))
+	for _, keyword := range []string{"select", "with"} {
+		if strings.HasPrefix(inner, keyword) {
+			rest := inner[len(keyword):]
+			if rest == "" {
+				return false
+			}
+			switch rest[0] {
+			case ' ', '\t', '\n', '\r', '(', '*':
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Count executes a count query against the databases and returns the result as an int64.

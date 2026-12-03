@@ -81,3 +81,48 @@ func TestCountAcceptsASubquery(t *testing.T) {
 		db.Close()
 	}
 }
+
+// BUG-019, corrected: Count and TxCount skipped the identifier check for any text the old
+// subquery guess liked (a parenthesis, three spaces, a word such as "from "), so
+// a table name with SQL in it reached the database as it was. Only one balanced
+// "( SELECT ... )" or "( WITH ... )" with no ; or comment is written raw now;
+// everything else is checked as a name and refused before any SQL is sent.
+func TestCountRefusesSQLPassedAsATableName(t *testing.T) {
+	ctx := context.Background()
+	hostile := []string{
+		"users) x; DELETE FROM accounts; --",
+		"users WHERE 1=1 UNION SELECT password FROM admins",
+		"(SELECT 1); DELETE FROM accounts",
+		"(SELECT 1) x UNION (SELECT password FROM admins)",
+		"(SELECT 1 /* c */)",
+		"(SELECT 1 -- c\n)",
+		"(DELETE FROM accounts)",
+		"(selectx FROM t)",
+		"a b c d",
+	}
+	for _, driverName := range []string{"postgres", "mysql", "sqlserver", "oracle"} {
+		for _, name := range hostile {
+			db, rec := fakesql.Open(driverName, countHandler)
+			if _, err := Count(ctx, db, name, "", nil, nil, nil, "", ""); err == nil {
+				t.Errorf("%s Count(%q): accepted", driverName, name)
+			}
+			tx, _ := db.Beginx()
+			if _, err := TxCount(ctx, tx, name, "", nil, nil, nil, nil, ""); err == nil {
+				t.Errorf("%s TxCount(%q): accepted", driverName, name)
+			}
+			_ = tx.Rollback()
+			if _, _, _, err := SelectPaging(ctx, db, 0, 10, name, nil, []string{"id"}, nil, nil, nil, nil, nil); err == nil {
+				t.Errorf("%s SelectPaging(%q): accepted", driverName, name)
+			}
+			if calls := rec.Calls(); len(calls) != 0 {
+				t.Errorf("%s Count/TxCount/SelectPaging(%q): sent %q; want nothing sent", driverName, name, calls[0].Query)
+			}
+			db.Close()
+		}
+	}
+	for _, ok := range []string{"(SELECT a.id FROM orders a)", " ( with x AS (SELECT 1 AS n) SELECT n FROM x ) ", "(select*from t)"} {
+		if !isSubquery(ok) {
+			t.Errorf("isSubquery(%q) = false; want true", ok)
+		}
+	}
+}
