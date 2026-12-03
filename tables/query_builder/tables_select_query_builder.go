@@ -113,8 +113,8 @@ func (tqb *TableSelectQueryBuilder) Eq(fieldName string, value any) *TableSelect
 	if tqb.Error != nil {
 		return tqb
 	}
-	tqb.Conditions = append(tqb.Conditions, fmt.Sprintf("%s = :%s", tqb.QuoteIdentifier(fieldName), fieldName))
-	tqb.Args[fieldName] = value
+	p := bindParam(tqb.Args, fieldName, value)
+	tqb.Conditions = append(tqb.Conditions, fmt.Sprintf("%s = :%s", tqb.QuoteIdentifier(fieldName), p))
 	return tqb
 }
 
@@ -148,8 +148,8 @@ func (tqb *TableSelectQueryBuilder) EqOrIn(fieldName string, value any) *TableSe
 		}
 		return tqb.InInt64(fieldName, int64Vals)
 	default:
-		tqb.Conditions = append(tqb.Conditions, fmt.Sprintf("%s = :%s", tqb.QuoteIdentifier(fieldName), fieldName))
-		tqb.Args[fieldName] = value
+		p := bindParam(tqb.Args, fieldName, value)
+		tqb.Conditions = append(tqb.Conditions, fmt.Sprintf("%s = :%s", tqb.QuoteIdentifier(fieldName), p))
 		return tqb
 	}
 }
@@ -201,8 +201,8 @@ func (tqb *TableSelectQueryBuilder) Ne(fieldName string, value any) *TableSelect
 	if tqb.Error != nil {
 		return tqb
 	}
-	tqb.Conditions = append(tqb.Conditions, fmt.Sprintf("%s != :%s", tqb.QuoteIdentifier(fieldName), fieldName))
-	tqb.Args[fieldName] = value
+	p := bindParam(tqb.Args, fieldName, value)
+	tqb.Conditions = append(tqb.Conditions, fmt.Sprintf("%s != :%s", tqb.QuoteIdentifier(fieldName), p))
 	return tqb
 }
 
@@ -224,41 +224,39 @@ func (tqb *TableSelectQueryBuilder) OrEq(fieldValuePairs ...any) *TableSelectQue
 		if tqb.Error != nil {
 			return tqb
 		}
-		paramName := fmt.Sprintf("or_%s_%d", fieldName, i/2)
+		paramName := bindParam(tqb.Args, fmt.Sprintf("or_%s_%d", fieldName, i/2), fieldValuePairs[i+1])
 		orParts = append(orParts, fmt.Sprintf("%s = :%s", tqb.QuoteIdentifier(fieldName), paramName))
-		tqb.Args[paramName] = fieldValuePairs[i+1]
 	}
 	tqb.Conditions = append(tqb.Conditions, "("+strings.Join(orParts, " OR ")+")")
 	return tqb
 }
 
-// Like adds field LIKE value condition (case-sensitive) with field validation
-// Escapes LIKE special characters (\, %, _) to prevent wildcard injection
+// Like adds field LIKE value condition (case-sensitive) with field validation.
+// Escapes the LIKE wildcards (%, _) and the escape character ! with !, named
+// by ESCAPE '!' on every engine.
 func (tqb *TableSelectQueryBuilder) Like(fieldName string, value string) *TableSelectQueryBuilder {
 	tqb.CheckFieldExist(fieldName)
 	if tqb.Error != nil {
 		return tqb
 	}
-	tqb.Conditions = append(tqb.Conditions, fmt.Sprintf(`%s LIKE :%s ESCAPE '\'`, tqb.QuoteIdentifier(fieldName), fieldName))
-	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
-	tqb.Args[fieldName] = "%" + escaped + "%"
+	p := bindParam(tqb.Args, fieldName, LikeContainsPattern(value))
+	tqb.Conditions = append(tqb.Conditions, LikeCondition(tqb.QuoteIdentifier(fieldName), p))
 	return tqb
 }
 
-// ILike adds field ILIKE value condition (case-insensitive, PostgreSQL) with field validation
-// Escapes LIKE special characters (\, %, _) to prevent wildcard injection
+// ILike adds a case-insensitive match with field validation: ILIKE on
+// PostgreSQL, LOWER(field) LIKE LOWER(value) elsewhere, escaped as Like is.
 func (tqb *TableSelectQueryBuilder) ILike(fieldName string, value string) *TableSelectQueryBuilder {
 	tqb.CheckFieldExist(fieldName)
 	if tqb.Error != nil {
 		return tqb
 	}
-	tqb.Conditions = append(tqb.Conditions, fmt.Sprintf(`%s ILIKE :%s ESCAPE '\'`, tqb.QuoteIdentifier(fieldName), fieldName))
-	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
-	tqb.Args[fieldName] = "%" + escaped + "%"
+	p := bindParam(tqb.Args, fieldName, LikeContainsPattern(value))
+	tqb.Conditions = append(tqb.Conditions, ILikeCondition(tqb.DbType, tqb.QuoteIdentifier(fieldName), p))
 	return tqb
 }
 
-// SearchLike adds OR condition for multiple fields with ILIKE
+// SearchLike adds an OR of case-insensitive matches (as ILike) over fieldNames
 func (tqb *TableSelectQueryBuilder) SearchLike(value string, fieldNames ...string) *TableSelectQueryBuilder {
 	if value == "" || len(fieldNames) == 0 {
 		return tqb
@@ -269,10 +267,8 @@ func (tqb *TableSelectQueryBuilder) SearchLike(value string, fieldNames ...strin
 		if tqb.Error != nil {
 			return tqb
 		}
-		argName := fmt.Sprintf("search_%d", i)
-		parts = append(parts, fmt.Sprintf(`%s ILIKE :%s ESCAPE '\'`, tqb.QuoteIdentifier(fieldName), argName))
-		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
-		tqb.Args[argName] = "%" + escaped + "%"
+		argName := bindParam(tqb.Args, fmt.Sprintf("search_%d", i), LikeContainsPattern(value))
+		parts = append(parts, ILikeCondition(tqb.DbType, tqb.QuoteIdentifier(fieldName), argName))
 	}
 	tqb.Conditions = append(tqb.Conditions, "("+strings.Join(parts, " OR ")+")")
 	return tqb
@@ -314,11 +310,8 @@ func (tqb *TableSelectQueryBuilder) InStrings(fieldName string, values []string)
 	if tqb.Error != nil {
 		return tqb
 	}
-	var quotedVals []string
-	for _, v := range values {
-		quotedVals = append(quotedVals, fmt.Sprintf("'%s'", strings.ReplaceAll(v, "'", "''")))
-	}
-	tqb.Conditions = append(tqb.Conditions, fmt.Sprintf("%s IN (%s)", tqb.QuoteIdentifier(fieldName), strings.Join(quotedVals, ", ")))
+	// Each value is bound, never written into the statement.
+	tqb.Conditions = append(tqb.Conditions, tqb.BuildInClause(fieldName, values))
 	return tqb
 }
 
@@ -344,7 +337,10 @@ func (tqb *TableSelectQueryBuilder) OrAnyLocationCode(locationCode string, field
 		if tqb.Error != nil {
 			return tqb
 		}
-		parts = append(parts, fmt.Sprintf("%s = '%s'", tqb.QuoteIdentifier(fieldName), strings.ReplaceAll(locationCode, "'", "''")))
+	}
+	p := bindParam(tqb.Args, "location_code", locationCode)
+	for _, fieldName := range fieldNames {
+		parts = append(parts, fmt.Sprintf("%s = :%s", tqb.QuoteIdentifier(fieldName), p))
 	}
 	tqb.Conditions = append(tqb.Conditions, "("+strings.Join(parts, " OR ")+")")
 	return tqb
@@ -527,9 +523,11 @@ func (tqb *TableSelectQueryBuilder) AndWithParams(condition string, params map[s
 	return tqb
 }
 
-// GenerateParamName creates unique parameter names (wrapper for base method)
+// GenerateParamName returns a bind name derived from fieldName that no
+// argument of the builder holds yet. Anything but a letter, digit or underscore
+// in fieldName becomes an underscore.
 func (tqb *TableSelectQueryBuilder) GenerateParamName(fieldName string) string {
-	return tqb.SelectQueryBuilder.GenerateParamName(fieldName)
+	return uniqueParamName(tqb.Args, tqb.SelectQueryBuilder.GenerateParamName(paramBase(fieldName)))
 }
 
 // NotIn adds field NOT IN (values) condition with field validation

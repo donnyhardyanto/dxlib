@@ -2,6 +2,59 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-034: a filter_key_values key was written into the statement as a bind name
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. The `gt`, `gte`, `lt`, `lte`, `between`
+  and `like_any` operators of `filter_key_values` named their argument after the key the request sent
+  (`GenerateParamName(key)`) and wrote it after the colon unquoted. A table with no `FilterableFieldNames`
+  checks the key against nothing, so `{"x OR 1=1 -- ": {"op": "gt", "value": 1}}` wrote
+  `"x OR 1=1 -- " > :x OR 1=1 -- _0`: SQL from the request in the statement. A qualified key (`t.amount`)
+  gave a bind name the driver ends at the dot.
+- **Cause**: `tables/tables_raw_table.go` (`processFilterKeyValues`, `applyOperatorFilter`),
+  `tables/query_builder/tables_select_query_builder.go` (`GenerateParamName`).
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-034`: a key that is not an identifier is refused
+  with `INVALID_FILTER_FIELD_NAME`, and `GenerateParamName` turns every character but a letter, digit or
+  underscore into an underscore and returns a name no argument holds yet. `TestFilterKeyIsNotWrittenIntoTheStatement`
+  fails on the old code for all six operators.
+
+## BUG-035: a second condition on the same field replaced the first one's value in the table builders
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `Eq`, `Ne`, `EqOrIn` (one value),
+  `Like` and `ILike` on `TableSelectQueryBuilder` bound under the bare field name, `SearchLike` under
+  `search_<i>`, `OrEq` under `or_<field>_<i>`, and `Ne` on the table update and delete builders under
+  `w_<field>`, the name `Where` takes. A second condition on the same field overwrote the first one's value:
+  a list that scoped its rows with `Eq("owner_id", mine)` and then applied a request's
+  `filter_key_values {"owner_id": other}` read `owner_id = :owner_id AND owner_id = :owner_id` bound to the
+  other owner's id, so the caller's own scoping was replaced by the request's.
+- **Cause**: `tables/query_builder/tables_select_query_builder.go`, `tables_update_query_builder.go`,
+  `tables_delete_query_builder.go`. The same class as BUG-028, on the table builders.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-035`: every value is bound under a name of its
+  own; the first keeps the name it had (`owner_id`), a later one gets `_2`, `_3`...
+  `TestConditionsOnTheSameFieldKeepEachValue` and `TestUpdateAndDeleteNeKeepTheWhereValue` fail on the old
+  code.
+
+## BUG-036: InStrings and OrAnyLocationCode wrote string values into the statement, open to injection on MariaDB
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `TableSelectQueryBuilder.InStrings`
+  (also reached by `EqOrIn` with a string list, which `filter_key_values` sends) and `OrAnyLocationCode`
+  quoted each value and doubled only the quote, as `In` did before BUG-023: on MariaDB and MySQL, where a
+  backslash escapes inside a literal, `\' OR 1=1 -- ` closed the literal.
+- **Cause**: `tables/query_builder/tables_select_query_builder.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-036`: both bind their values (`InStrings`
+  through the builder's `BuildInClause`). `TestStringValuesAreBound` fails on the old code.
+
+## BUG-037: the table builders' LIKE named ESCAPE '\' and used ILIKE on every engine
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `tables/`. `Like`, `ILike`, `SearchLike` and the
+  `like_any` filter wrote `ESCAPE '\'`, which MariaDB and MySQL read as a literal that never closes, and
+  `ILike` and `SearchLike` wrote `ILIKE`, which only PostgreSQL has: on MariaDB, SQL Server and Oracle these
+  statements failed.
+- **Cause**: `tables/query_builder/tables_select_query_builder.go`, `tables/tables_raw_table.go`.
+- **Fixed**: 2026-12-03, in the commit that says `Fixes BUG-037`: the wildcards are escaped with `!` under
+  `ESCAPE '!'`, as BUG-022's fix does; the case-insensitive match is `ILIKE` on PostgreSQL and
+  `LOWER(field) LIKE LOWER(:value)` elsewhere. `Like` stays case-sensitive. `TestLikeIsWrittenForTheEngine`
+  fails on the old code.
+
 ## BUG-032: on Oracle the session key was written to one context and read from another
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. `TxSetSessionKey` writes

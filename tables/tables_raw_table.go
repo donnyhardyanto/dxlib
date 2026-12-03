@@ -13,6 +13,7 @@ import (
 	"github.com/donnyhardyanto/dxlib/databases"
 	"github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/databases/db/query"
+	queryUtils "github.com/donnyhardyanto/dxlib/databases/db/query/utils"
 	"github.com/donnyhardyanto/dxlib/databases/export"
 	"github.com/donnyhardyanto/dxlib/databases/models"
 	"github.com/donnyhardyanto/dxlib/errors"
@@ -826,7 +827,6 @@ func (t *DXRawTable) applyOperatorFilter(
 		if !ok || len(values) == 0 {
 			return errors.New("LIKE_ANY_REQUIRES_ARRAY_OF_STRINGS")
 		}
-		likeEscaper := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 		var conditions []string
 		params := map[string]any{}
 		for i, v := range values {
@@ -834,10 +834,9 @@ func (t *DXRawTable) applyOperatorFilter(
 			if !ok {
 				return errors.New("LIKE_ANY_VALUES_MUST_BE_STRINGS")
 			}
-			p := fmt.Sprintf("%s_%d", paramName, i)
-			escaped := likeEscaper.Replace(valueStr)
-			conditions = append(conditions, fmt.Sprintf("%s LIKE :%s ESCAPE '\\'", quotedField, p))
-			params[p] = "%" + escaped + "%"
+			p := qb.GenerateParamName(fmt.Sprintf("%s_any%d", fieldName, i))
+			conditions = append(conditions, tableQueryBuilder.LikeCondition(quotedField, p))
+			params[p] = tableQueryBuilder.LikeContainsPattern(valueStr)
 		}
 		qb.AndWithParams("("+strings.Join(conditions, " OR ")+")", params)
 
@@ -846,8 +845,8 @@ func (t *DXRawTable) applyOperatorFilter(
 		if !ok || len(values) != 2 {
 			return errors.New("BETWEEN_REQUIRES_ARRAY_OF_2_VALUES")
 		}
-		param1 := paramName + "_1"
-		param2 := paramName + "_2"
+		param1 := qb.GenerateParamName(fieldName + "_from")
+		param2 := qb.GenerateParamName(fieldName + "_to")
 		qb.AndWithParams(
 			fmt.Sprintf("%s BETWEEN :%s AND :%s", quotedField, param1, param2),
 			map[string]any{param1: values[0], param2: values[1]})
@@ -871,6 +870,11 @@ func (t *DXRawTable) processFilterKeyValues(
 	filterKeyValues map[string]any,
 ) error {
 	for fieldName, filterValue := range filterKeyValues {
+		// SECURITY: the key comes from the request and is written into the
+		// statement as a column; with no FilterableFieldNames it is the only check.
+		if !queryUtils.IsValidIdentifier(fieldName) {
+			return errors.Errorf("INVALID_FILTER_FIELD_NAME:%q", fieldName)
+		}
 		// SECURITY: Validate field name against whitelist
 		if !t.isFieldFilterable(fieldName) {
 			return errors.Errorf("FIELD_NOT_FILTERABLE:%s", fieldName)

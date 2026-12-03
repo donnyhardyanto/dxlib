@@ -61,9 +61,8 @@ func (tqb *TableDeleteQueryBuilder) Ne(fieldName string, value any) *TableDelete
 	if tqb.Error != nil {
 		return tqb
 	}
-	paramName := "w_" + fieldName
+	paramName := bindParam(tqb.Args, "w_"+fieldName, value)
 	tqb.Conditions = append(tqb.Conditions, tqb.QuoteIdentifier(fieldName)+" != :"+paramName)
-	tqb.Args[paramName] = value
 	return tqb
 }
 
