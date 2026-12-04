@@ -3,6 +3,50 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-131: ModelDB and schema DDL panicked on an unknown engine and did not escape names
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `ModelDB.CreateDDL` and
+  `ModelDBSchema.CreateDDL` return an error but panicked ("unhandled default case") on an engine they do not
+  handle. PostgreSQL extension names were written unquoted, so `uuid-ossp` failed. A `'` in a SQL Server
+  schema name ended the string literals of the `sys.schemas` check and the `EXEC('CREATE SCHEMA ...')`.
+- **Cause**: `databases/models/database_model_db.go`, `databases/models/database_model_schema.go`.
+
+## BUG-130: ModelDBTable.SelectOne used LIMIT on Oracle
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. Oracle has no `LIMIT`; the query failed
+  with ORA-00933.
+- **Cause**: `databases/models/database_model_table.go` (`SelectOne`).
+
+## BUG-129: a MariaDB trigger with several events kept the first one only
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. MariaDB allows one event per trigger; the
+  DDL wrote `Events[0]` and dropped the others without a word, so an audit trigger on INSERT and UPDATE
+  fired on INSERT only.
+- **Cause**: `databases/models/database_model_trigger.go` (`createMariaDBDDL`).
+
+## BUG-128: a PostgreSQL constraint trigger was written as a plain trigger
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. With `IsConstraint` the DDL was
+  `CREATE TRIGGER ... DEFERRABLE ...`, a syntax error: DEFERRABLE and INITIALLY are only valid on
+  `CREATE CONSTRAINT TRIGGER`.
+- **Cause**: `databases/models/database_model_trigger.go` (`createPostgreSQLDDL`).
+
+## BUG-127: a generated column's name was not quoted
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. Every column is written with `quoteIdent`
+  except a generated one, so a generated column named with a reserved word (`order`) or a character that
+  needs quoting failed on every engine.
+- **Cause**: `databases/models/database_model_table.go` (`generatedColumnDDL`).
+
+## BUG-126: MariaDB views, materialized views and triggers referred to a schema's table by the wrong name
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. On MariaDB a table of schema `sales` is
+  created as the single identifier `` `sales.orders` `` in the current database (`qualifiedTableName`), but
+  views, materialized views and triggers wrote `sales.orders`, which MariaDB reads as table `orders` of
+  database `sales`: the DDL failed or targeted another database.
+- **Cause**: `databases/models/database_model_view.go`, `database_model_materialized_view.go`,
+  `database_model_trigger.go` (`FullTableName` used in DDL).
+
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and
