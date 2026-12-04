@@ -5,11 +5,14 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	neturl "net/url"
+	"sort"
+	"strings"
 	"time"
 
 	dxlibConfiguration "github.com/donnyhardyanto/dxlib/configuration"
@@ -166,7 +169,7 @@ func LogHandshakeFailure(l *log.DXLog, url string, err error) {
 	if l == nil {
 		l = &log.Log
 	}
-	l.Warnf("TLS_CLIENT_HANDSHAKE_FAILED:%s:%s:%v:%s", class, url, err, advice)
+	l.Warnf("TLS_CLIENT_HANDSHAKE_FAILED:%s:%s:%s:%s", class, redactURLForLog(url), errorTextForLog(err, url), advice)
 }
 
 func httpClientOtelStart(ctx context.Context, method string, url string) (context.Context, func(err error, statusCode int, cs *tls.ConnectionState)) {
@@ -175,7 +178,7 @@ func httpClientOtelStart(ctx context.Context, method string, url string) (contex
 	}
 	spanAttrs := []attribute.KeyValue{
 		attribute.String("http.method", method),
-		attribute.String("http.url", url),
+		attribute.String("http.url", redactURLForLog(url)),
 	}
 	if parsed, parseErr := neturl.Parse(url); parseErr == nil && parsed.Hostname() != "" {
 		spanAttrs = append(spanAttrs, attribute.String("peer.service", parsed.Hostname()))
@@ -205,7 +208,7 @@ func httpClientOtelStart(ctx context.Context, method string, url string) (contex
 		dxlibOtel.HTTPClientDuration.Record(ctx, time.Since(start).Seconds(), attrs)
 		dxlibOtel.HTTPClientCount.Add(ctx, 1, attrs)
 		if err != nil {
-			span.SetStatus(codes.Error, err.Error())
+			span.SetStatus(codes.Error, errorTextForLog(err, url))
 		}
 		span.End()
 	}
@@ -295,4 +298,48 @@ func HTTPClientReadAll(ctx context.Context, method string, url string, headers m
 		Headers:    resp.Header,
 	}
 	return request, response, nil
+}
+
+// redactURLForLog is a URL as a log line or a trace may carry it: scheme,
+// host, path and the parameter names, with every query value replaced and a
+// password in the user part masked. A GET carries its parameters in the query,
+// an access token or an API key among them, and these lines go to the alarm
+// channels and the trace backend. The fragment never reaches the server and
+// is dropped.
+func redactURLForLog(raw string) string {
+	u, err := neturl.Parse(raw)
+	if err != nil {
+		return "(unparsable url)"
+	}
+	u.Fragment, u.RawFragment = "", ""
+	if u.RawQuery != "" {
+		q := u.Query()
+		keys := make([]string, 0, len(q))
+		for k := range q {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			for range q[k] {
+				parts = append(parts, neturl.QueryEscape(k)+"=REDACTED")
+			}
+		}
+		u.RawQuery = strings.Join(parts, "&")
+	}
+	return u.Redacted()
+}
+
+// errorTextForLog is err's text with the URL Go's *url.Error repeats in it
+// replaced by its redacted form.
+func errorTextForLog(err error, raw string) string {
+	text := err.Error()
+	var ue *neturl.Error
+	if stderrors.As(err, &ue) && ue.URL != "" {
+		text = strings.ReplaceAll(text, ue.URL, redactURLForLog(ue.URL))
+	}
+	if raw != "" {
+		text = strings.ReplaceAll(text, raw, redactURLForLog(raw))
+	}
+	return text
 }

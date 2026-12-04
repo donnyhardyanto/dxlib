@@ -3,6 +3,16 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
+
+- **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and
+  `Action` with no return value, and `ActionTo`; `*StateDiagram` returns `error` from `SetState` and `Action`
+  and has no `ActionTo`. The type does not satisfy its own interface, so a diagram cannot be held through
+  it.
+- **To do**: the owner's decision, since aligning them changes a public signature (a consumer type that
+  implements the interface would need the `error` returns): align the interface with the type and add
+  `ActionTo`, or leave both and document the gap. Asked on 2026-12-04.
+
 ## BUG-044: DXTable lets a request without a user set the audit identity
 
 - **Reported**: 2026-12-03, from the review of BUG-042's fix. `DXTable.SetInsertAuditFields` and

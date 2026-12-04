@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-097: utils/http/client logged and traced the full URL, query values and password included
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. A failed outbound TLS dial logged
+  `TLS_CLIENT_HANDSHAKE_FAILED` at warn level (forwarded to the alarm channels) with the whole URL, twice:
+  once as given and once inside Go's `*url.Error` text. The OpenTelemetry span carried the same URL as
+  `http.url` and in its error status. A GET carries its parameters in the query, so an access token or an
+  API key sent that way, or a password in the URL's user part, reached the log, the alarm channels and the
+  trace backend.
+- **Cause**: `utils/http/client/client.go` (`LogHandshakeFailure`, `httpClientOtelStart`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-097`: those lines carry the scheme, host, path
+  and parameter names, each query value replaced by `REDACTED` and a password masked; the error the caller
+  receives is unchanged. `TestLogHandshakeFailureKeepsQueryValuesOut` and `TestRedactURLForLog` cover it.
+
 ## BUG-095: utils.ConvertToInterfaceStringFromAny rounded float64 to six decimals
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. A float64 was formatted with `%f`: always six

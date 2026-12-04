@@ -195,6 +195,10 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   six decimals (`1.5` -> `"1.500000"`, `1e-7` -> `"0.000000"`). Now: the shortest exact text (`"1.5"`,
   `"0.0000001"`). Affected: code that compares, stores or keys on that text. Do: expect the new form;
   stored values written before keep their old text.
+- **BUG-097, `utils/http/client` handshake warning and trace.** Before: the full URL, query values and any
+  password in it, went into the warning and the span. Now: query values read `REDACTED` and a password is
+  masked; the returned error is unchanged. Affected: log searches or dashboards that read query values from
+  these lines. Do: search by host and path.
 
 ## Reporting bugs and contributing
 
