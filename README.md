@@ -230,6 +230,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-107, `object_storage` `ConnectAll`, `ConnectAllAtStart`.** Before: a configuration error came back as
   "Cannot configure to databases <name> to connect". Now: `OBJECT_STORAGE_CONFIGURATION_ERROR:<name>` with
   the cause. Affected: log searches on the old text. Do: search on the new code.
+- **BUG-108, `app` `SetupNewRelicApplication`.** Before: it used `app.App`'s `NameId` whatever the receiver.
+  Now: the receiver's. Affected: only code that calls it on a `DXApp` other than `app.App`. Do: nothing.
+- **BUG-109, `app` OpenAPI dump.** Before: an API `NameId` such as `../x` wrote outside the dump directory.
+  Now: the dump is refused with `OPENAPI_DUMP_API_NAME_NOT_A_FILE_NAME` before anything is written.
+  Affected: services with such a `NameId`. Do: rename the API.
 
 ## Reporting bugs and contributing
 

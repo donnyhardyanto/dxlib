@@ -119,6 +119,12 @@ func (a *DXApp) dumpOpenAPI(dir string) (err error) {
 	return writeDumpDocuments(dir, a.ModelDBs, os.Getenv(CatalogueDumpPathEnv), os.Getenv(CatalogueDumpCommitEnv))
 }
 
+// isDumpFileName reports whether name can be used as a file name inside the
+// dump directory: not empty, not "." or "..", and without a path separator.
+func isDumpFileName(name string) bool {
+	return name != "" && name == filepath.Base(name) && name != "." && name != ".."
+}
+
 type dumpDocument struct {
 	file  string
 	bytes []byte
@@ -132,6 +138,11 @@ type dumpDocument struct {
 func writeDumpDocuments(dir string, modelDBs []*models.ModelDB, cataloguePath, catalogueCommit string) error {
 	nameIds := make([]string, 0, len(api.Manager.APIs))
 	for nameId := range api.Manager.APIs {
+		// The NameId names the file, so it must be a file name in dir, as a
+		// model's Name must (BUG-109).
+		if !isDumpFileName(nameId) {
+			return errors.Errorf("OPENAPI_DUMP_API_NAME_NOT_A_FILE_NAME:%q", nameId)
+		}
 		nameIds = append(nameIds, nameId)
 	}
 	sort.Strings(nameIds)
@@ -150,7 +161,7 @@ func writeDumpDocuments(dir string, modelDBs []*models.ModelDB, cataloguePath, c
 		if m == nil {
 			continue
 		}
-		if m.Name == "" || m.Name != filepath.Base(m.Name) || m.Name == "." || m.Name == ".." {
+		if !isDumpFileName(m.Name) {
 			return errors.Errorf("CATALOGUE_DUMP_MODEL_NAME_NOT_A_FILE_NAME:%q", m.Name)
 		}
 		if byName[m.Name] {

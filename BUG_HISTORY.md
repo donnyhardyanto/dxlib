@@ -2,6 +2,25 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-109: app OpenAPI dump wrote an API's file outside the dump directory
+
+- **Reported**: 2026-12-04, in the audit of `app/`. The dump names each file after the API's `NameId`. A model's
+  `Name` was checked to be a file name; an API's `NameId` was not, so `../x` wrote `x.openapi.json` beside
+  the dump directory and `sub/x` failed half-way through the writes.
+- **Cause**: `app/openapi_dump.go` (`writeDumpDocuments`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-109`: the same check as for models, before anything
+  is written (`OPENAPI_DUMP_API_NAME_NOT_A_FILE_NAME`). `TestDumpRefusesAPINameIdsThatAreNotFileNames` covers
+  it.
+
+## BUG-108: app SetupNewRelicApplication named the application after the package's App
+
+- **Reported**: 2026-12-04, in the audit of `app/`. The method read `App.NameId` (the package variable) instead
+  of its receiver's `NameId`, unlike `SetupOpenTelemetry`. Through `app.Set` the two are the same; on any
+  other `DXApp` value New Relic got the wrong name, or none.
+- **Cause**: `app/app.go` (`SetupNewRelicApplication`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-108`: it reads `a.NameId`. No test: New Relic
+  takes the name only in an application that connects to its collector, which a test does not do.
+
 ## BUG-107: object_storage ConnectAll dropped the configuration error
 
 - **Reported**: 2026-12-04, in the audit of `object_storage/`. `ConnectAll` and `ConnectAllAtStart` replaced the

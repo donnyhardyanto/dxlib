@@ -430,7 +430,7 @@ func (a *DXApp) SetupNewRelicApplication() {
 	var err error
 	if core.IsNewRelicEnabled {
 		core.NewRelicApplication, err = newrelic.NewApplication(
-			newrelic.ConfigAppName(App.NameId),
+			newrelic.ConfigAppName(a.NameId),
 			newrelic.ConfigLicense(core.NewRelicLicense),
 			newrelic.ConfigDistributedTracerEnabled(true),
 		)

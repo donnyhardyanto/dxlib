@@ -225,3 +225,22 @@ func TestOpenAPIDumpFailureExitsNonZeroAndWritesNothing(t *testing.T) {
 		t.Errorf("a failed dump left %s behind (stat: %v)", dir, err)
 	}
 }
+
+// BUG-109: an API's NameId names its file, but unlike a model's Name it was
+// not checked, so "../x" wrote x.openapi.json outside the dump directory.
+func TestDumpRefusesAPINameIdsThatAreNotFileNames(t *testing.T) {
+	saved := api.Manager.APIs
+	t.Cleanup(func() { api.Manager.APIs = saved })
+	for _, nameId := range []string{"../escape", "..", "sub/api", ""} {
+		api.Manager.APIs = map[string]*api.DXAPI{nameId: {NameId: nameId}}
+		base := t.TempDir()
+		dir := filepath.Join(base, "out")
+		if err := writeDumpDocuments(dir, nil, "", ""); err == nil {
+			t.Errorf("%q: accepted", nameId)
+		}
+		entries, _ := os.ReadDir(base)
+		if len(entries) != 0 {
+			t.Errorf("%q: wrote %d entries beside or into the dump directory", nameId, len(entries))
+		}
+	}
+}
