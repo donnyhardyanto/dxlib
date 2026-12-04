@@ -14,10 +14,14 @@ import (
 
 // TxUpdateWithUpdateQueryBuilder2 executes an UPDATE within a transaction using UpdateQueryBuilder.
 // If RETURNING fields are specified, returns the affected rows.
-// Otherwise, returns sql.Result info.
+// Otherwise, returns sql.Result info. A builder with no WHERE condition is
+// refused before anything is sent.
 func TxUpdateWithUpdateQueryBuilder2(ctx context.Context, dtx *databases.DXDatabaseTx, qb *builder.UpdateQueryBuilder) (result sql.Result, returningRows []utils.JSON, err error) {
 	if qb.Error != nil {
 		return nil, nil, qb.Error
+	}
+	if err := requireUpdateWhere(qb); err != nil {
+		return nil, nil, err
 	}
 
 	driverName := base.NormalizeDriverName(dtx.Tx.DriverName())

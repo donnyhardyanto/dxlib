@@ -127,8 +127,11 @@ func updateClausesAndParams(setFieldValues utils.JSON, whereAndFieldNameValues u
 // Supports different returning clause implementations for:
 //   - PostgreSQL/MariaDB: RETURNING clause
 //   - SQL Server: OUTPUT INSERTED clause (the values after the update, as RETURNING gives them)
-//   - Oracle: RETURNING INTO clause
-//   - MySQL: Separate SELECT query after UPDATE (with limitations)
+//   - Oracle: not implemented, an error
+//
+// An empty or nil whereAndFieldNameValues is refused before anything is sent,
+// as Delete refuses it: an UPDATE without a WHERE clause would change every row
+// of the table (BUG-141).
 func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValues utils.JSON, whereAndFieldNameValues utils.JSON, returningFieldNames []string) (result sql.Result, returningFieldValues []utils.JSON, err error) {
 	defer func() {
 		if err != nil {
@@ -146,6 +149,10 @@ func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValu
 	}
 	if len(setFieldNameValues) == 0 {
 		return nil, nil, errors.New("no fields to update")
+	}
+	// Like Delete: an UPDATE without a WHERE clause would change every row.
+	if len(whereAndFieldNameValues) == 0 {
+		return nil, nil, errors.New("UPDATE without WHERE clause is not allowed")
 	}
 
 	// Get the databases driver name
@@ -310,6 +317,8 @@ func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValu
 	}
 }
 
+// TxUpdate is Update inside a transaction: the same statements, the same
+// OUTPUT INSERTED on SQL Server and the same refusal of an empty WHERE.
 func TxUpdate(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues utils.JSON, whereAndFieldNameValues utils.JSON, returningFieldNames []string) (result sql.Result, returningFieldValues []utils.JSON, err error) {
 	defer func() {
 		if err != nil {
@@ -328,6 +337,10 @@ func TxUpdate(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 	}
 	if len(setFieldValues) == 0 {
 		return nil, nil, errors.New("no fields to update")
+	}
+	// Like Delete: an UPDATE without a WHERE clause would change every row.
+	if len(whereAndFieldNameValues) == 0 {
+		return nil, nil, errors.New("UPDATE without WHERE clause is not allowed")
 	}
 
 	// Get the databases driver name

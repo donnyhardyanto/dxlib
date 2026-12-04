@@ -55,6 +55,9 @@ func buildUpdateSQL(driverName string, qb *builder.UpdateQueryBuilder) (string, 
 	if err != nil {
 		return "", nil, err
 	}
+	if whereClause == "" {
+		return "", nil, errUpdateWithoutWhere(qb)
+	}
 
 	// Build: UPDATE table SET col1=:col1, col2=:col2 WHERE cond
 	query := "UPDATE " + qb.SourceName + " SET " + strings.Join(setParts, ", ")
@@ -95,12 +98,36 @@ func buildUpdateSQL(driverName string, qb *builder.UpdateQueryBuilder) (string, 
 	return query, args, nil
 }
 
+// errUpdateWithoutWhere is the refusal of an UPDATE whose builder has no WHERE
+// condition, which would change every row of the table (BUG-141).
+func errUpdateWithoutWhere(qb *builder.UpdateQueryBuilder) error {
+	return errors.Errorf("UPDATE without WHERE clause is not allowed: table=%s", qb.SourceName)
+}
+
+// requireUpdateWhere refuses a builder with no WHERE condition before any
+// statement is sent, the Oracle pre-update SELECT included.
+func requireUpdateWhere(qb *builder.UpdateQueryBuilder) error {
+	whereClause, _, err := qb.BuildWhereClause()
+	if err != nil {
+		return err
+	}
+	if whereClause == "" {
+		return errUpdateWithoutWhere(qb)
+	}
+	return nil
+}
+
 // UpdateWithUpdateQueryBuilder2 executes an UPDATE using UpdateQueryBuilder.
-// If RETURNING fields are specified, returns the affected rows.
-// Otherwise, returns sql.Result info.
+// If RETURNING fields are specified, returns the affected rows; on SQL Server
+// they are the values after the update (OUTPUT INSERTED).
+// Otherwise, returns sql.Result info. A builder with no WHERE condition is
+// refused before anything is sent.
 func UpdateWithUpdateQueryBuilder2(ctx context.Context, db *sqlx.DB, qb *builder.UpdateQueryBuilder) (result sql.Result, returningRows []utils.JSON, err error) {
 	if qb.Error != nil {
 		return nil, nil, qb.Error
+	}
+	if err := requireUpdateWhere(qb); err != nil {
+		return nil, nil, err
 	}
 
 	driverName := base.NormalizeDriverName(db.DriverName())

@@ -524,8 +524,12 @@ func (t *ModelDBTable) Insert(db *sql.DB, dbType base.DXDatabaseType, data utils
 	return err
 }
 
-// Update updates existing rows in the table
+// Update updates existing rows in the table. An empty where is refused before
+// anything is sent: it would write "WHERE " with nothing after it (BUG-141).
 func (t *ModelDBTable) Update(db *sql.DB, dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) error {
+	if strings.TrimSpace(where) == "" {
+		return fmt.Errorf("UPDATE without WHERE clause is not allowed: table=%s", t.referenceName(dbType))
+	}
 	setClause, args, err := t.buildUpdateData(dbType, data)
 	if err != nil {
 		return err

@@ -14,6 +14,25 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   `databases/db` `TestCountBindsHaving` (PostgreSQL, MariaDB, SQL Server and Oracle dialects).
 - **Breaking, at compile time**: a caller of `db.Count` that passed `""` for `havingClause` passes `nil`.
 
+## BUG-141: an update with an empty WHERE changed every row of the table
+
+- **Reported**: 2026-12-03, from an audit of the `databases` package.
+- **What it did**: `db.Update` and `db.TxUpdate` with a nil or empty WHERE map wrote an UPDATE with no WHERE
+  clause and changed every row of the table; `db.Delete` refuses the same call. The query builder's
+  `UpdateWithUpdateQueryBuilder2` and `TxUpdateWithUpdateQueryBuilder2` did the same for a builder with no
+  condition, and `ModelDBTable.Update` with an empty `where` sent `UPDATE ... WHERE ` for the database to
+  refuse. Every `tables` update (`DXRawTable`, `DXTable`, `DXTableAuditOnly`, the `*Auto` and builder
+  variants) goes through these, so they did the same.
+- **Cause**: `databases/db/update.go`, `databases/db/query/update_query.go`, `update_tx_query.go` and
+  `databases/models/database_model_table.go`: no check of the WHERE before the statement was built.
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-141`. Each of them refuses an empty WHERE before
+  anything is sent, with `UPDATE without WHERE clause is not allowed` and the table's name; on Oracle with
+  returning fields the builder refuses before its SELECT too. The encrypted updates and the update half of
+  `Upsert` and `TxUpsert` already refused it (`ENCRYPTED_UPDATE_WITHOUT_WHERE...`, `whereKeys cannot be
+  empty`) and are unchanged. Tests: `databases/db` `TestUpdateRefusesAnEmptyWhere` and
+  `TestUpsertRefusesEmptyWhereKeys`, `databases/db/query` `TestBuilderUpdateRefusesAnEmptyWhere`,
+  `databases/models` `TestModelUpdateRefusesAnEmptyWhere`, `tables` `TestTableUpdateRefusesAnEmptyWhere`.
+- **Breaking**: code that updated every row on purpose through these calls now gets an error.
 
 ## BUG-140: db.Update returned the values before the update on SQL Server
 
@@ -28,7 +47,6 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Not changed**: `db.Update` and `db.TxUpdate` with returning fields on Oracle still return the error
   `Oracle RETURNING INTO for UPDATE not implemented in this version`.
 - **Breaking**: on SQL Server the returned values are now the new ones.
-
 
 ## BUG-044: a request could set the audit identity and the other library-written fields
 
