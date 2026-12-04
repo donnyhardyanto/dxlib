@@ -21,6 +21,123 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 
 ### Next release after v1.136.0
 
+- **BUG-044, built-in security fields (`base`, `api`, `tables`). Breaking, for a security reason.** The
+  columns the library writes itself (`is_deleted`, `created_at`, `last_modified_at`, `created_by_user_id`,
+  `created_by_user_nameid`, `last_modified_by_user_id`, `last_modified_by_user_nameid`, listed in
+  `base.BuiltInSecurityFields`) can no longer come from a request.
+  - Before: an endpoint could declare them as parameters. Now: registering one that does (`NewEndPoint`,
+    `NewParameter`, `BindOpenAPI`, `StartAndWait`) fails at startup with
+    `BUILT_IN_SECURITY_FIELD_DECLARED_AS_PARAMETER`, naming the endpoint and the parameter; only inside
+    `filter_key_values` or `order_by` may they be named. Affected: services that declared one. Do: remove the
+    parameter; the library writes the field.
+  - Before: a value for them in a write's data (a parameter, a request body copied into the row) could reach
+    the row: the identity on an open endpoint of a `DXTable`, every field through `DXRawTable`'s request
+    paths. Now: on every table write with a request the value is dropped, with a warning naming the table,
+    the field and the endpoint. Affected: handlers that set these fields from request data. Do: nothing; a
+    job, migration or seed that must record its own identity writes with no request.
+  - Before: rows written by an endpoint open to anyone recorded `0`/`SYSTEM`. Now: `-1`/`ANONYMOUS`, or `-1`
+    and `SERVICE:<certificate identity>` when the caller has a client certificate the server verified; only
+    internal code (no request) writes `0`/`SYSTEM`. Rows already stored are not changed. Affected: reports
+    or checks that read `SYSTEM` as "written by an open endpoint", and identity columns of an unsigned
+    integer type, which cannot hold `-1`. Do: read `ANONYMOUS` and `SERVICE:` too; make such a column signed
+    or text.
+  - New: `DXTable` and `DXTableAuditOnly` `UpsertWithAudit` and `TxUpsertWithAudit` record the request's
+    identity; `DXTableAuditOnly`'s `*WithValidation` create and edit now write the audit fields (before, they
+    wrote none).
+- **BUG-043, `tables` `DXPropertyTable` integer reads.** Before: an integer past 2^53 came back changed and
+  `1.5` was read as `1`. Now: every digit is kept; a fraction or a value out of range is an error. Affected:
+  callers of `GetAsInt`, `GetAsIntOrDefault`, `GetAsInt64`. Do: handle the new error.
+- **BUG-042, `tables` `DXTableAuditOnly` internal writes.** Before: `Insert`, `TxInsert`, `Upsert` and
+  `TxUpsert` wrote `SYSTEM` over an identity the caller had set. Now: the caller's identity is kept. Affected:
+  handlers that set the identity and then called those. Do: nothing.
+- **BUG-041, `tables` `DoUpdate` with no data.** Before: a panic. Now: the update writes the audit fields
+  only. Do: nothing.
+- **BUG-040, `tables` inserts that return the new id.** Before: an id that could not be read came back as 0
+  with no error. Now: the read error is returned, and inside a transaction the insert is rolled back.
+  Affected: callers that took id 0 as success. Do: handle the error.
+- **BUG-025 and BUG-039, encrypted insert, update and select (`databases`, `tables`).** Before: table, column
+  and key names went into the statement unchecked; an update with an empty WHERE was sent; a column with no
+  key definition panicked. Now: a name that is not an identifier, an ORDER BY other than
+  `<column> [ASC|DESC]`, an update without WHERE and a column without its key are refused with the name.
+  Affected: callers that passed such names or an empty WHERE. Do: pass plain column names and a WHERE.
+- **BUG-038, `tables` encrypted paging with `row_per_page` 0.** Before: a divide-by-zero panic. Now: every row,
+  total pages 0, as the plain paging does. Do: nothing.
+- **BUG-034, `tables` `filter_key_values` keys.** Before: a key went into the statement as a bind name. Now: a
+  key that is not an identifier is refused with `INVALID_FILTER_FIELD_NAME`. Affected: clients that sent
+  such keys. Do: send column names.
+- **BUG-028 and BUG-035, a second condition on the same field (`databases` builders, `tables` builders).**
+  Before: `Where("id", 1).Where("id", 2)`, or a list's own `Eq("owner_id", mine)` followed by a request's
+  filter on `owner_id`, bound the last value to both, so the first condition was lost. Now: each value is
+  bound under its own name (`owner_id`, then `owner_id_2`...). Affected: queries that set two conditions on
+  one field; their results change to what the conditions say. Do: check any query that relied on the
+  overwrite.
+- **BUG-023 and BUG-036, `In`, `NotIn`, `InStrings`, `OrAnyLocationCode`, `EqOrIn` string lists.** Before:
+  string values were written into the statement, open to injection on MariaDB. Now: they are bound as
+  arguments. Affected: code that read the statement text or its arguments. Do: nothing.
+- **BUG-022 and BUG-037, LIKE searches.** Before: `SearchLike` escaped with a backslash and named no
+  `ESCAPE`; the table builders named `ESCAPE '\'` (an unclosed literal on MariaDB) and used `ILIKE` on every
+  engine. Now: every LIKE names `ESCAPE '!'`, and the case-insensitive match is `ILIKE` on PostgreSQL and
+  `LOWER(field) LIKE LOWER(:value)` elsewhere. Affected: searches on SQL Server, Oracle and MariaDB, which
+  failed or matched wrongly. Do: nothing; a `!` in search text is now matched as itself.
+- **BUG-033, `databases` retried statements.** Before: after four failed tries with a successful last
+  reconnect, `SelectPaging`, `Update` and `Delete` returned a nil error. Now: the statement's last error.
+  Affected: callers that took that for success. Do: handle the error.
+- **BUG-032, Oracle session key context (`databases`, `databases/models`).** Before: the key was written to
+  `APP_CTX` and read from `CLIENTCONTEXT`, so salted hashes were computed without the salt. Now: written and
+  read in `APP_CTX`. Affected: Oracle consumers with salted hash columns. Do: recompute every salted hash
+  column from the decrypted value in a transaction where `TxSetSessionKey` set the salt, and re-apply the
+  DDL generated from `models`. Other engines: nothing.
+- **BUG-031, Oracle `CreateDatabase`.** Before: the user got a fixed password published in this repository.
+  Now: a random password that is never shown, and the account is locked. Affected: anyone who signed in with
+  the old password. Do: an administrator sets a password and unlocks the user, or call `CreateOracleUser`
+  instead when a known password is needed.
+- **BUG-030, `databases` `KillConnections` on MariaDB.** Before: success with sessions still connected. Now:
+  each `KILL` that failed is named in the error. Do: handle the error.
+- **BUG-029, insert, update and delete builders' `Returning`.** Before: any text. Now: a name that is not an
+  identifier sets the builder's `Error`. Do: pass column names.
+- **BUG-027, a builder's `WithCTE`.** Before: never written, so the query ran against a table of that name or
+  failed. Now: the WITH clause is written. Do: nothing.
+- **BUG-019, BUG-020 and BUG-026, `Count` and `TxCount`.** Before: a subquery source was refused; GROUP BY was
+  refused on PostgreSQL, SQL Server and Oracle; `CountWithSelectQueryBuilder2` with GROUP BY returned the
+  first group's size. Now: a subquery is accepted, and with GROUP BY the count is the number of groups.
+  Affected: callers that counted grouped queries. Do: check code that used the group size.
+- **BUG-018, `databases` HAVING.** Before: HAVING values were never bound (the statement failed, or ran with
+  WHERE's value) and keys were unchecked. Now: bound as `having__<col>` and checked. Do: nothing.
+- **BUG-017, `databases` `Upsert`.** Before: insert, update and where values were one map, so the update half
+  took the insert's value. Now: each is bound apart. Affected: direct callers that passed different insert
+  and update values. Do: nothing; the update now writes what was asked.
+- **BUG-016, Oracle `Delete` and `Insert` without RETURNING with a `SQLExpression`.** Before: refused by the
+  driver. Now: written as SQL. Do: nothing.
+- **BUG-014 and BUG-015, `databases` `Update`.** Before: a column in both SET and WHERE was set to the WHERE
+  value, and a SET key whose value was a `SQLExpression` went unchecked. Now: the SET value is kept apart,
+  and every SET key is checked. Affected: compare-and-set updates, which changed nothing before. Do: nothing.
+- **BUG-013, `databases` `CheckIdentifier`.** Before: a quoted name with one doubled quote let a lone quote
+  end it early, and SQL Server's `[col[name]` was refused. Now: every closing quote inside must be doubled,
+  NUL is refused, and `[col[name]` is accepted. Do: nothing.
+- **BUG-012, `databases` result sets.** Before: a result set that broke mid-stream was returned as a short,
+  complete result. Now: it is an error. Affected: callers on unstable connections. Do: handle the error.
+- **BUG-011, `databases` `SelectPaging`.** Before: a failed commit panicked. Now: it returns
+  `SELECT_PAGING_COMMIT_ERROR` with no rows. Do: handle the error.
+- **BUG-021, `databases` statement logs.** Before: arguments were logged in clear, and only top-level JSON
+  keys were masked. Now: a named argument is masked by its name, a positional one is logged as its type
+  only, and nested maps are masked at every level. Affected: log readers. Do: rotate any secret that was
+  logged.
+- **`vault` AppRole client settings.** Before: `NewAppRoleClient` also read the `VAULT_*` environment, so
+  `VAULT_SKIP_VERIFY`, `VAULT_AGENT_ADDR`, `VAULT_ADDR`, `VAULT_NAMESPACE`, `VAULT_HEADERS`, `VAULT_CACERT`,
+  `VAULT_CAPATH`, `VAULT_CLIENT_CERT`, `VAULT_WRAP_TTL`, `VAULT_MAX_RETRIES` and the rest changed where it
+  logged in and how. Now: it takes its settings from `AppRoleConfig` alone (the standard proxy variables
+  still apply) and ignores every `VAULT_*` variable. Affected: deployments that configured the client through
+  the environment. Do: put those settings in `AppRoleConfig`.
+- **`vault` AppRole client after `Stop`.** Before: `Start` after `Stop` returned nil with no renewal, and the
+  token ran out silently. Now: it returns an error naming the address. Do: make a new client.
+- **`databases` and `redis` credential providers.** New: `DXDatabase.CredentialProvider` (PostgreSQL) and
+  `DXRedis.CredentialProvider` (single node) take the credential from a provider on every new connection,
+  so a credential renewed with its lease is used without failing requests in flight: `DXDatabase.RotateCredentials`
+  retires the connections opened with the old one, and Redis replaces a connection the server drops when the
+  old user is removed and retries the command. Other engines and Redis Sentinel refuse a provider. Affected: nothing unless a provider is set.
+- **`messaging/fcm` cached client.** New: `StoreApplicationVersion` takes the credential's version and client
+  options; the cached client is replaced when the version changes. `StoreApplication` keeps its behaviour.
+  Do: call `StoreApplicationVersion` when the service account is rotated.
 - **BUG-045, `api` int64 and id parameters.** Before: a JSON number past 2^53 - 1 was rounded and reached the
   handler as another id. Now: it is refused with 422 `INT64_NOT_EXACT_AS_JSON_NUMBER`; a decimal string
   keeps every digit, also for `array-int64` items and multipart values. Affected: clients that send ids past

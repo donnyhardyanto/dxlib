@@ -2,6 +2,41 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-044: a request could set the audit identity and the other library-written fields
+
+- **Reported**: 2026-12-03, from the review of BUG-042's fix. `DXTable.SetInsertAuditFields` and
+  `SetUpdateAuditFields` (`tables/tables_table.go`) kept a caller-set `created_by_*` / `last_modified_by_*`
+  whenever there was no request user, which includes a request with no signed-in user (an endpoint open to
+  anyone). `RequestCreate` copies every request parameter into the row, so on such an endpoint a body that
+  carried `created_by_user_id` or `last_modified_by_user_nameid` was recorded as given. Nothing stopped a
+  developer from declaring these columns as endpoint parameters, and `DXRawTable`'s request paths wrote
+  whatever the data held for them.
+- **What the hole needed**: a value for one of the library's own columns in the data of a table write that
+  has a request: a declared parameter, or a handler that copies the raw input into the row.
+- **Cause**: `tables/tables_table.go`, `tables/tables_table_audit_only.go` (identity kept or set to
+  `0`/`SYSTEM` by whether a user was signed in, not by whether there was a request), the `DXRawTable` request
+  paths, and no check of parameter names in `api`.
+- **Fixed**: 2026-12-04, in `67b9a2a` and the commit that says `Fixes BUG-044`, on the owner's decision. The
+  library-written columns are one list, `base.BuiltInSecurityFields` (`is_deleted`, `created_at`,
+  `last_modified_at`, `created_by_user_id`, `created_by_user_nameid`, `last_modified_by_user_id`,
+  `last_modified_by_user_nameid`). `api` refuses an endpoint that declares one as a parameter, at any depth,
+  when it is registered (`NewEndPoint`, `NewParameter`, `BindOpenAPI`, `StartAndWait`). Every table write
+  that has a request drops any value for them, in any case, logs a warning naming the table, the field and
+  the endpoint (never the value) and writes its own: the signed-in user; with no user `-1` and
+  `SERVICE:<certificate identity>` for a verified client certificate, else `-1`/`ANONYMOUS`. Only a write
+  with no request (internal code) writes `0`/`SYSTEM` or keeps an identity it set. `DoSoftDelete` writes
+  `is_deleted` after the drop; `DXTableAuditOnly` gains its `*WithValidation` paths with audit fields, and
+  both audited types gain `UpsertWithAudit` and `TxUpsertWithAudit`. Tests: `api`
+  `TestRegistrationRefusesEachBuiltInSecurityField`, `TestOpenAPIBindRefusesABuiltInSecurityField` and
+  `TestStartAndWaitRefusesABuiltInSecurityField`, `tables` `TestOpenEndpointCannotSetBuiltInSecurityFields`
+  (17 write paths, raw-input bodies, encrypted insert and update, upsert), `TestRequestIdentityIsTheSignedInUserOrTheService`,
+  `TestInternalWriteKeepsTheIdentityTheCallerSet`, `TestRequestSoftDeleteWritesIsDeletedAndTheRequestIdentity`
+  and `TestAuditOnlyAnonymousRequestCannotSetTheIdentity`.
+- **Breaking, for a security reason**: a service that declared one of these names as a parameter now stops at
+  startup with `BUILT_IN_SECURITY_FIELD_DECLARED_AS_PARAMETER`, naming the endpoint and the parameter. Rows
+  written by open endpoints are recorded as `-1`/`ANONYMOUS` where they were `0`/`SYSTEM`; rows already
+  stored are not changed.
+
 ## BUG-024: utils.SQLBuildWhereInClauseStrings wrote string values inline, open to injection on MariaDB
 
 - **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. It quoted each value and doubled only

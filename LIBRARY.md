@@ -475,7 +475,40 @@ Loads JSON or YAML config files into `map[string]any` structures. Supports dot-p
 
 **Import:** `github.com/donnyhardyanto/dxlib/base`
 
-Database type enum shared by `databases` and `tables`.
+Database type enum shared by `databases` and `tables`, and the built-in security fields shared by `api` and
+`tables`.
+
+### Built-in security fields
+
+The columns the library writes itself on a table write: the soft-delete flag, the two timestamps and who
+created and last changed the row. No request may set them. `api` refuses an endpoint that declares one as a
+parameter when it is registered (see `api`), and every `tables` write that has a request drops whatever value
+the data carries for them and writes its own (see `tables`). Only internal code, a write with no request
+(jobs, migrations, seeding), may set the identity fields. The row id and uid are not on the list: the
+database assigns them, and edit, read and delete endpoints declare them to name a row.
+
+| Identifier | Description |
+|---|---|
+| `FieldNameIsDeleted` | `"is_deleted"` |
+| `FieldNameCreatedAt` | `"created_at"` |
+| `FieldNameLastModifiedAt` | `"last_modified_at"` |
+| `FieldNameCreatedByUserId` | `"created_by_user_id"` |
+| `FieldNameCreatedByUserNameId` | `"created_by_user_nameid"` |
+| `FieldNameLastModifiedByUserId` | `"last_modified_by_user_id"` |
+| `FieldNameLastModifiedByUserNameId` | `"last_modified_by_user_nameid"` |
+| `BuiltInSecurityFields []string` | The seven names above: the one list the registration check and the table writes read. Read-only. |
+| `IsBuiltInSecurityField(name string) bool` | Whether `name` is on the list, compared without case (MariaDB, SQL Server and Oracle fold an unquoted column name). |
+
+The identity a table write records, told apart by what the library knows of the caller:
+
+| Constant | Value | Written for |
+|---|---|---|
+| `SystemUserId`, `SystemUserNameId` | `"0"`, `"SYSTEM"` | Internal code (no request) that set no identity of its own. A request never writes them. |
+| `AnonymousUserId`, `AnonymousUserNameId` | `"-1"`, `"ANONYMOUS"` | A request with no signed-in user (an endpoint open to anyone). |
+| `ServiceUserNameIdPrefix` | `"SERVICE:"` | A request with no signed-in user whose caller presented a client certificate the TLS layer verified: `SERVICE:<the certificate's identity>` (`api` `DXAPIEndPointRequest.PeerIdentity`, cut to 255 bytes), with id `AnonymousUserId`. |
+
+The ids are written as text. The library's own DDL makes identity columns text (`varchar(255)` and the
+like), and a signed numeric column takes `-1` too; an unsigned integer column cannot hold it.
 
 ### Types
 
@@ -622,6 +655,42 @@ ORM-like table abstraction over `databases`. Provides CRUD operations, auto-gene
 
 **`DXRawTable.AnswerDeclaredListColumns`** (`bool`, default `false`) makes `DoRequestSearchPagingList` answer the columns the operation declares for its rows (`api` `DXAPIEndPoint.DeclaredListColumns`) instead of `OrderByFieldNames`. Each declared name must be a plain column name (otherwise 500 `LIST_COLUMNS_OF_THE_OPERATION`), and an encrypted column the view does not decrypt is selected through its decryption expression, as `OrderByFieldNames` is. An operation that declares none, or a caller that set `OutFields` or `ListColumns` itself, keeps what it had. `query_builder.TableSelectQueryBuilder.ListColumns []string` sets the list by hand: answered when `OutFields` is empty, decrypted the same way.
 
+### Built-in security fields on table writes
+
+`DXTable` and `DXTableAuditOnly` write the built-in security fields (`base.BuiltInSecurityFields`) on every
+insert and update through `SetInsertAuditFields(aepr, data)` and `SetUpdateAuditFields(aepr, data)`;
+`DXTable` also writes `is_deleted = false` on insert, and `DoSoftDelete` writes `is_deleted = true`.
+
+- **With a request** (`aepr != nil`): every value `data` carries for a built-in security field, in any case
+  and whatever its source (a parameter, a request body copied into the row, a handler), is dropped before
+  the statement and logged as a warning `BUILT_IN_SECURITY_FIELD_DROPPED:TABLE=<table>:FIELD=<field>:ENDPOINT=<method> <uri>`,
+  never with the value. A value equal to what the library writes (a handler that ran the setter itself
+  first) is dropped without a warning. The library then writes the timestamps and the identity: the signed-in
+  user (`CurrentUser.Id` / `LoginId`); with no user, `-1` and `SERVICE:<certificate identity>` for a caller
+  with a verified client certificate, else `-1` / `ANONYMOUS`. A request never writes `0` / `SYSTEM`. An
+  update from a request never changes `is_deleted` or the creation fields.
+- **With no request** (`aepr == nil`, internal code): the timestamps (and `is_deleted` on a `DXTable`
+  insert) are the library's; an identity the caller set is kept, and a missing one is `0` / `SYSTEM`.
+- **`DXRawTable`** writes no audit fields, but its request paths (`DoInsert`, `DoCreate`,
+  `DoCreateWithValidation`, `DoUpdate`, `DoUpdateWithValidation` and the `Request*` methods over them) drop
+  and log a built-in security field the same way.
+
+Request variants of the internal writes, so a handler's write records the request's identity:
+
+| Method | Description |
+|---|---|
+| `DXTable.UpsertWithAudit(aepr, data, where) (sql.Result, int64, bool, error)` | `Upsert` with the request's audit fields; `Upsert` itself is internal code's (no request). |
+| `DXTable.TxUpsertWithAudit(aepr, dtx, data, where) (sql.Result, int64, bool, error)` | `TxUpsert` with the request's audit fields, in the handler's transaction. |
+| `DXTableAuditOnly.UpsertWithAudit(aepr, data, where) (sql.Result, int64, error)` | As above for an audit-only table. |
+| `DXTableAuditOnly.TxUpsertWithAudit(aepr, dtx, data, where) (sql.Result, int64, error)` | As above, in the handler's transaction. |
+| `DXTableAuditOnly.DoCreateWithValidation(aepr, data) (int64, error)`, `RequestCreateWithValidation(aepr) error` | Create with the unique-field check and the audit fields (before, these reached `DXRawTable`'s and wrote no audit fields). |
+| `DXTableAuditOnly.DoUpdateWithValidation(aepr, id, data) error`, `RequestEditWithValidation(aepr) error`, `RequestEditByUidWithValidation(aepr) error` | Update with the unique-field check and the audit fields. |
+
+`InsertAutoWithAudit` and `TxInsertAutoWithAudit` take the request for the encrypted insert, and
+`DXTable.DoUpdate` (through `UpdateByIdAuto`) for the encrypted update. The other encrypted, auto and
+upsert helpers take no request: they are internal code's, and a handler that passes request data to one
+must drop the built-in security fields itself or use a request variant.
+
 ### Constants
 
 | Constant | Description |
@@ -727,7 +796,18 @@ Redis client wrapper using `go-redis/v8`. Supports a single node (ring), Sentine
 
 HTTP API server. Endpoints are registered with parameter definitions and handler functions. Supports plain JSON, file upload/download streams, WebSocket, and E2E encryption (V1/V2/V3). Integrates with `tables` for standard CRUD, and with `log` for audit trails.
 
-An endpoint is keyed by its method and URI together: `GET /members` and `POST /members` are two endpoints. Registering the same method and URI twice stops the process. `FindEndPoint(method, uri)` returns the endpoint for a method; `FindEndPointByURI(uri)` the first registered on the URI. `OPTIONS` is answered with 200 as before; any other method no endpoint on the URI serves is refused with 405 by the first HTTP endpoint registered there. `api/OPENAPI.md` section 2.2 has the operationId rule for a URI with several methods.
+An endpoint is keyed by its method and URI together: `GET /members` and `POST /members` are two endpoints. Registering the same method and URI twice stops the process.
+
+An endpoint may not declare a built-in security field (`base.BuiltInSecurityFields`: `is_deleted`,
+`created_at`, `last_modified_at`, `created_by_user_id`, `created_by_user_nameid`, `last_modified_by_user_id`,
+`last_modified_by_user_nameid`, compared without case) as a parameter, at any depth: top level, a child in
+`Children`, or a parameter linked by `Parent`. Only inside a parameter named `filter_key_values` or
+`order_by` (a search filter or a sort order, not a row's values) may one be named. The refusal is
+`BUILT_IN_SECURITY_FIELD_DECLARED_AS_PARAMETER:ENDPOINT=<method> <uri>:PARAMETER=<dotted path>`, with the
+rule and the list: `NewEndPoint` and `NewParameter` stop the process, as a duplicate endpoint does;
+`BindOpenAPI` returns it (path parameters included) before the endpoint is added; `StartAndWait` checks every
+registered endpoint again and returns it before the server listens. The table writes drop such a value
+anyway (see `tables`); the check makes the mistake show before the service runs. `FindEndPoint(method, uri)` returns the endpoint for a method; `FindEndPointByURI(uri)` the first registered on the URI. `OPTIONS` is answered with 200 as before; any other method no endpoint on the URI serves is refused with 405 by the first HTTP endpoint registered there. `api/OPENAPI.md` section 2.2 has the operationId rule for a URI with several methods.
 
 A POST or PUT to an operation that declares no request body (`RequestContentTypeNone`, an OpenAPI operation without `requestBody`) accepts no body, white space or `{}`; any other body is refused with 422 `REQUEST_BODY_NOT_DECLARED` (its size named, not its content), the body size cap still answers 413, and its parameters come only from `X-Var`, the mandatory ones checked.
 
