@@ -3,21 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-125: an export with an unknown Timezone ignored it without a word
-
-- **Reported**: 2026-12-04, in the audit of `databases/export/`. `resolveTimezone` returned nil when
-  `time.LoadLocation` failed, so a misspelt zone wrote every timestamp in its original zone and the export
-  reported success.
-- **Cause**: `databases/export/export.go` (`resolveTimezone` and its four callers).
-
-## BUG-124: the CSV export to a file reported success when the file could not be written
-
-- **Reported**: 2026-12-04, in the audit of `databases/export/`. `exportToCSV` flushed the `csv.Writer` and
-  closed the file in defers and dropped both errors. The writer buffers 4 KiB, so for a small export every
-  byte goes out in the deferred flush: a full disk or a failed close left an empty or cut file, and
-  `ExportQueryResults` returned nil. The Excel path already checked its close and removed the file.
-- **Cause**: `databases/export/export.go` (`exportToCSV`).
-
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and

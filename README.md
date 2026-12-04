@@ -280,6 +280,13 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   held the user name, password and database name unquoted, so a space, quote or `;` broke them. Now: each
   value is quoted for its driver. Affected: code that compares `ConnectionString` text. Do: compare the
   parsed values instead.
+- **BUG-124, `databases/export` CSV to a file.** Before: a write or close failure (a full disk) returned nil
+  and left an empty or cut file. Now: the error is returned, naming the file, and the file is removed.
+  Affected: callers of `ExportQueryResults` with `CSV`. Do: nothing.
+- **BUG-125, `databases/export` `Timezone`.** Before: an unknown zone was ignored and timestamps kept their
+  own zone. Now: `ExportQueryResults` and `ExportToStream` fail with "unknown export timezone". Affected:
+  callers passing a zone name the Go time database does not know. Do: pass an IANA name such as
+  `Asia/Jakarta`, or "" for the timestamps' own zone.
 
 ## Reporting bugs and contributing
 

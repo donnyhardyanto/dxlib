@@ -2,6 +2,25 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-125: an export with an unknown Timezone ignored it without a word
+
+- **Reported**: 2026-12-04, in the audit of `databases/export/`. `resolveTimezone` returned nil when
+  `time.LoadLocation` failed, so a misspelt zone wrote every timestamp in its original zone and the export
+  reported success.
+- **Cause**: `databases/export/export.go` (`resolveTimezone` and its four callers).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-125`: `ExportQueryResults` and `ExportToStream` return an error naming the zone before writing anything.
+  `TestExportUnknownTimezone` covers it.
+
+## BUG-124: the CSV export to a file reported success when the file could not be written
+
+- **Reported**: 2026-12-04, in the audit of `databases/export/`. `exportToCSV` flushed the `csv.Writer` and
+  closed the file in defers and dropped both errors. The writer buffers 4 KiB, so for a small export every
+  byte goes out in the deferred flush: a full disk or a failed close left an empty or cut file, and
+  `ExportQueryResults` returned nil. The Excel path already checked its close and removed the file.
+- **Cause**: `databases/export/export.go` (`exportToCSV`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-124`: the flush and the close are checked, the error names the file, and the cut file is removed.
+  `TestExportCSVReportsAWriteFailure` and `TestExportCSVRemovesAPartialFile` cover it.
+
 ## BUG-123: the PostgreSQL and SQL Server connection strings did not quote the user name and password
 
 - **Reported**: 2026-12-04, in the audit of `databases/`. `GetConnectionString` wrote `user=%s password=%s`

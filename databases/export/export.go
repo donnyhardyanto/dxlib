@@ -47,20 +47,26 @@ type ExportOptions struct {
 // make the write fail.
 var createExportFile = func(name string) (io.WriteCloser, error) { return os.Create(name) }
 
-func resolveTimezone(tz string) *time.Location {
+// resolveTimezone gives the zone timestamps are shown in: nil for "" (their
+// own zone), an error naming the zone when it is unknown (BUG-125).
+func resolveTimezone(tz string) (*time.Location, error) {
 	if tz == "" {
-		return nil
+		return nil, nil
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
-		return nil
+		return nil, errors.Errorf("unknown export timezone %q: %+v", tz, err)
 	}
-	return loc
+	return loc, nil
 }
 
 func ExportQueryResults(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opts ExportOptions) error {
 	if opts.DateFormat == "" {
 		opts.DateFormat = "2006-01-02 15:04:05"
+	}
+
+	if _, err := resolveTimezone(opts.Timezone); err != nil {
+		return err
 	}
 
 	dir := filepath.Dir(opts.FilePath)
@@ -83,6 +89,10 @@ func ExportToStream(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opt
 		opts.DateFormat = "2006-01-02 15:04:05"
 	}
 
+	if _, err := resolveTimezone(opts.Timezone); err != nil {
+		return nil, "", err
+	}
+
 	var contentType string
 	switch opts.Format {
 	case CSV:
@@ -98,17 +108,27 @@ func ExportToStream(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opt
 	}
 }
 
-func exportToCSV(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opts ExportOptions) error {
+func exportToCSV(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opts ExportOptions) (err error) {
+	loc, err := resolveTimezone(opts.Timezone)
+	if err != nil {
+		return err
+	}
 	file, err := createExportFile(opts.FilePath)
 	if err != nil {
 		return errors.Errorf("failed to create CSV file: %+v", err)
 	}
-	defer file.Close()
+	// The flush and the close are checked, and a cut file is removed rather
+	// than left for someone to open as complete (BUG-124).
+	defer func() {
+		if cerr := file.Close(); err == nil && cerr != nil {
+			err = errors.Errorf("failed to write CSV file %s: %+v", opts.FilePath, cerr)
+		}
+		if err != nil {
+			os.Remove(opts.FilePath)
+		}
+	}()
 
 	writer := csv.NewWriter(file)
-	defer writer.Flush()
-
-	loc := resolveTimezone(opts.Timezone)
 
 	// Translate headers
 	headers := make([]string, len(rowsInfo.Columns))
@@ -129,6 +149,10 @@ func exportToCSV(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opts E
 		}
 	}
 
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return errors.Errorf("failed to write CSV file %s: %+v", opts.FilePath, err)
+	}
 	return nil
 }
 
@@ -136,7 +160,10 @@ func exportToCSVStream(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, 
 	buf := new(bytes.Buffer)
 	writer := csv.NewWriter(buf)
 
-	loc := resolveTimezone(opts.Timezone)
+	loc, err := resolveTimezone(opts.Timezone)
+	if err != nil {
+		return nil, err
+	}
 
 	// Translate headers
 	headers := make([]string, len(rowsInfo.Columns))
@@ -204,7 +231,10 @@ func writeXLSContent(out io.Writer, rowsInfo *db.DXDatabaseTableRowsInfo, rows [
 		return errors.Errorf("failed to start Excel file: %+v", err)
 	}
 
-	loc := resolveTimezone(opts.Timezone)
+	loc, err := resolveTimezone(opts.Timezone)
+	if err != nil {
+		return err
+	}
 
 	headers := make([]string, len(rowsInfo.Columns))
 	for i, col := range rowsInfo.Columns {
