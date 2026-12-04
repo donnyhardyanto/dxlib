@@ -2,6 +2,17 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-099: redis pool settings from a configuration file were ignored
+
+- **Reported**: 2026-12-04, in the audit of `redis/`. `pool_size`, `min_idle_conns`, `max_conn_age_minutes` and
+  `idle_timeout_minutes` were read with a type assertion to `int`. A configuration file is decoded as JSON,
+  which gives `float64`, so every one of them was dropped without a word and go-redis used its defaults. The
+  warning for a missing `database_index` also said "address field".
+- **Cause**: `redis/redis.go` (`ApplyFromConfiguration`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-099`: read with `json.GetNumber[int]`, which takes
+  a whole `float64`; an absent key keeps 0 (the go-redis default); a fraction, a negative number or text is
+  logged as a warning naming the key and also keeps 0. `TestRedisPoolSettingsFromJSONConfiguration` covers it.
+
 ## BUG-111: examples/db_testing committed a failed transaction
 
 - **Reported**: 2026-12-04, in the audit of `examples/`. `testTableFunction` deferred

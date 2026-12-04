@@ -240,6 +240,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-111, `examples/db_testing`.** Before: the example deferred `dtx.Finish(&log.Log, err)`, which commits a
   failed transaction. Now: `defer func() { dtx.Finish(&log.Log, err) }()`. Affected: code copied from the
   example. Do: make the same change there.
+- **BUG-099, `redis` pool settings.** Before: `pool_size`, `min_idle_conns`, `max_conn_age_minutes` and
+  `idle_timeout_minutes` from a configuration file were ignored and go-redis's defaults applied. Now: they are
+  used; a value that is not a whole number from 0 up is logged as a warning and the default applies.
+  Affected: services whose configuration sets them; the pool now has the size the file asks for. Do: check
+  those values before upgrading.
 
 ## Reporting bugs and contributing
 

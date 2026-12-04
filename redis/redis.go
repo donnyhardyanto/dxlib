@@ -220,32 +220,19 @@ func (r *DXRedis) ApplyFromConfiguration() (err error) {
 				err := log.Log.PanicAndCreateErrorf("DXRedis/ApplyConfigurations", "Mandatory database_index field in Redis %s configuration not exist, check configuration and make sure it was integer not a string", r.NameId)
 				return err
 			} else {
-				err := log.Log.WarnAndCreateErrorf("configuration is unusable, mandatory address field in Redis %s configuration not exist", r.NameId)
+				err := log.Log.WarnAndCreateErrorf("configuration is unusable, mandatory database_index field in Redis %s configuration not exist or not an integer (%v)", r.NameId, err)
 				return err
 			}
 		}
 
-		// Pool configuration with defaults
-		if v, ok := redisConfiguration["pool_size"].(int); ok {
-			r.PoolSize = v
-		} else {
-			r.PoolSize = 0 // Default: 0 means go-redis default (10 * runtime.NumCPU)
-		}
-		if v, ok := redisConfiguration["min_idle_conns"].(int); ok {
-			r.MinIdleConns = v
-		} else {
-			r.MinIdleConns = 0 // Default: 0 means go-redis default
-		}
-		if v, ok := redisConfiguration["max_conn_age_minutes"].(int); ok {
-			r.MaxConnAgeMinutes = v
-		} else {
-			r.MaxConnAgeMinutes = 0 // Default: 0 means no max age
-		}
-		if v, ok := redisConfiguration["idle_timeout_minutes"].(int); ok {
-			r.IdleTimeoutMinutes = v
-		} else {
-			r.IdleTimeoutMinutes = 0 // Default: 0 means go-redis default (5 minutes)
-		}
+		// Pool configuration: an absent key keeps 0 (the go-redis default). A
+		// configuration file decodes numbers as float64, so the value is read
+		// with GetNumber; one that is not a whole, non-negative number is
+		// reported and left at 0, never ignored without a word (BUG-099).
+		r.PoolSize = r.poolSetting(redisConfiguration, "pool_size")
+		r.MinIdleConns = r.poolSetting(redisConfiguration, "min_idle_conns")
+		r.MaxConnAgeMinutes = r.poolSetting(redisConfiguration, "max_conn_age_minutes")
+		r.IdleTimeoutMinutes = r.poolSetting(redisConfiguration, "idle_timeout_minutes")
 
 		// Sentinel (HA) — optional. sentinel_addresses accepts a comma-separated string
 		// (env) OR a JSON array. Empty master name / addresses => single-node (Ring).
@@ -297,6 +284,25 @@ func (r *DXRedis) ApplyFromConfiguration() (err error) {
 		log.Log.Infof("Configuring to Redis %s... done", r.NameId)
 	}
 	return nil
+}
+
+// poolSetting reads one optional pool setting of the Redis configuration
+// block. An absent key gives 0, the go-redis default. A value that is not a
+// whole number from 0 up is logged as a warning naming the key and also gives
+// 0.
+func (r *DXRedis) poolSetting(redisConfiguration utils.JSON, key string) int {
+	if _, present := redisConfiguration[key]; !present {
+		return 0
+	}
+	v, err := json2.GetNumber[int](redisConfiguration, key)
+	if err == nil && v < 0 {
+		err = errors.Errorf("can not get %q: %d is negative", key, v)
+	}
+	if err != nil {
+		log.Log.Warnf("Redis %s configuration: %s is not used, the go-redis default applies (%v)", r.NameId, key, err)
+		return 0
+	}
+	return v
 }
 
 // conn returns the connection, or an error naming the Redis when it is not
