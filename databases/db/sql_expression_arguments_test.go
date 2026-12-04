@@ -71,6 +71,28 @@ func TestWhereMapBindsTheArgumentsOfAnExpression(t *testing.T) {
 					_, err := Count(ctx, db, "t", "", where(), nil, nil, "", "")
 					return err
 				},
+				"TxSelect": func(db *sqlx.DB) error {
+					tx, err := db.Beginx()
+					if err != nil {
+						return err
+					}
+					defer tx.Rollback()
+					_, _, err = TxSelect(ctx, tx, "t", nil, []string{"id"}, where(), nil, nil, nil, nil, nil, nil, nil)
+					return err
+				},
+				"TxCount": func(db *sqlx.DB) error {
+					tx, err := db.Beginx()
+					if err != nil {
+						return err
+					}
+					defer tx.Rollback()
+					_, err = TxCount(ctx, tx, "t", "", where(), nil, nil, nil, "")
+					return err
+				},
+				"SelectPaging": func(db *sqlx.DB) error {
+					_, _, _, err := SelectPaging(ctx, db, 0, 10, "t", nil, []string{"id"}, where(), nil, nil, nil, nil)
+					return err
+				},
 				"Update": func(db *sqlx.DB) error {
 					_, _, err := Update(ctx, db, "t", utils.JSON{"status": "s"}, where(), nil)
 					return err
@@ -117,19 +139,90 @@ func TestWhereMapBindsTheArgumentsOfAnExpression(t *testing.T) {
 				if err := run(db); err != nil {
 					t.Fatalf("%s: %v", name, err)
 				}
+				// SelectPaging sends the count and then the page: both carry
+				// the where map, so both are checked.
+				calls := []fakesql.Call{lastCall(t, rec)}
+				if name == "SelectPaging" {
+					calls = rec.Calls()
+					if len(calls) != 2 {
+						t.Fatalf("%s: %d statements sent; want the count and the page", name, len(calls))
+					}
+				}
+				for _, c := range calls {
+					if strings.Contains(c.Query, "OR 1=1") {
+						t.Errorf("%s: value written into the statement: %s", name, c.Query)
+					}
+					if e.driverName != "oracle" && (strings.Contains(c.Query, ":code_in") || strings.Contains(c.Query, ":v_0")) {
+						t.Errorf("%s: placeholder left unbound in %s", name, c.Query)
+					}
+					values := boundValues(c)
+					if !hasValue(values, hostile) || !hasValue(values, int64(7)) {
+						t.Errorf("%s: %s bound %v; want the hostile text and 7 bound", name, c.Query, values)
+					}
+					if !strings.HasPrefix(name, "Insert") && !strings.HasPrefix(name, "TxInsert") && !hasValue(values, "b") {
+						t.Errorf("%s: %s bound %v; want b bound", name, c.Query, values)
+					}
+				}
+				_ = db.Close()
+			}
+		})
+	}
+}
+
+// The Arguments of an expression in the HAVING map are bound like WHERE's, in
+// the plain and the transaction select and in TxCount, after a GROUP BY.
+func TestHavingMapBindsTheArgumentsOfAnExpression(t *testing.T) {
+	hostile := `\' OR 1=1 -- `
+	for _, e := range expressionArgumentEngines {
+		t.Run(e.driverName, func(t *testing.T) {
+			having := func() utils.JSON {
+				return utils.JSON{"max_code": SQLExpression{Expression: "MAX(code) <> :h_0", Arguments: utils.JSON{"h_0": hostile}}}
+			}
+			where := utils.JSON{"id": int64(7)}
+			groupBy := []string{"code"}
+			ctx := context.Background()
+			for name, run := range map[string]func(*sqlx.DB) error{
+				"Select": func(db *sqlx.DB) error {
+					_, _, err := Select(ctx, db, "t", nil, []string{"code"}, where, nil, groupBy, having(), nil, nil, nil, nil)
+					return err
+				},
+				"TxSelect": func(db *sqlx.DB) error {
+					tx, err := db.Beginx()
+					if err != nil {
+						return err
+					}
+					defer tx.Rollback()
+					_, _, err = TxSelect(ctx, tx, "t", nil, []string{"code"}, where, nil, groupBy, having(), nil, nil, nil, nil)
+					return err
+				},
+				"TxCount": func(db *sqlx.DB) error {
+					tx, err := db.Beginx()
+					if err != nil {
+						return err
+					}
+					defer tx.Rollback()
+					_, err = TxCount(ctx, tx, "t", "", where, nil, groupBy, having(), "")
+					return err
+				},
+			} {
+				db, rec := fakesql.Open(e.driverName, func(string, []driver.NamedValue) fakesql.Result {
+					return fakesql.Result{Columns: []string{"code"}, Rows: [][]driver.Value{{"a"}}, RowsAffected: 1}
+				})
+				if err := run(db); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
 				c := lastCall(t, rec)
+				if !strings.Contains(strings.ToLower(c.Query), "having") {
+					t.Errorf("%s: no HAVING in %s", name, c.Query)
+				}
 				if strings.Contains(c.Query, "OR 1=1") {
 					t.Errorf("%s: value written into the statement: %s", name, c.Query)
 				}
-				if e.driverName != "oracle" && (strings.Contains(c.Query, ":code_in") || strings.Contains(c.Query, ":v_0")) {
+				if e.driverName != "oracle" && strings.Contains(c.Query, ":h_0") {
 					t.Errorf("%s: placeholder left unbound in %s", name, c.Query)
 				}
-				values := boundValues(c)
-				if !hasValue(values, hostile) || !hasValue(values, int64(7)) {
-					t.Errorf("%s: %s bound %v; want the hostile text and 7 bound", name, c.Query, values)
-				}
-				if !strings.HasPrefix(name, "Insert") && !strings.HasPrefix(name, "TxInsert") && !hasValue(values, "b") {
-					t.Errorf("%s: %s bound %v; want b bound", name, c.Query, values)
+				if values := boundValues(c); !hasValue(values, hostile) || !hasValue(values, int64(7)) {
+					t.Errorf("%s: %s bound %v; want the HAVING argument and 7 bound", name, c.Query, values)
 				}
 				_ = db.Close()
 			}
