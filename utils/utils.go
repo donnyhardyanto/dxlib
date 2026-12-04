@@ -510,7 +510,9 @@ func ConvertToInterfaceStringFromAny(v any) (r any, err error) {
 		r = strconv.FormatInt(v.(int64), 10)
 		break
 	case float64:
-		r = fmt.Sprintf("%f", v.(float64))
+		// Shortest text that reads back as the same value; "%f" rounded to
+		// six decimals, so 1e-7 became "0.000000".
+		r = strconv.FormatFloat(v.(float64), 'f', -1, 64)
 		break
 	case string:
 		r = v.(string)

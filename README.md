@@ -191,6 +191,10 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-094, `utils/tls/tlstest` serials.** Before: issuing certificates from parallel tests raced and could
   repeat a serial. Now: it is safe from parallel tests. Affected: tests that use `tlstest` in parallel.
   Do: nothing.
+- **BUG-095, `utils` `ConvertToInterfaceStringFromAny` and its `Must` form.** Before: a float64 became text with
+  six decimals (`1.5` -> `"1.500000"`, `1e-7` -> `"0.000000"`). Now: the shortest exact text (`"1.5"`,
+  `"0.0000001"`). Affected: code that compares, stores or keys on that text. Do: expect the new form;
+  stored values written before keep their old text.
 
 ## Reporting bugs and contributing
 

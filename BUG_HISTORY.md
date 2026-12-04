@@ -2,6 +2,17 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-095: utils.ConvertToInterfaceStringFromAny rounded float64 to six decimals
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. A float64 was formatted with `%f`: always six
+  decimals, so `0.1234567` became `"0.123457"` and a small non-zero value such as `1e-7` became
+  `"0.000000"`, a value turned into zero on the way to text.
+- **Cause**: `utils/utils.go` (`ConvertToInterfaceStringFromAny`, and `MustConvertToInterfaceStringFromAny`
+  through it).
+- **Fixed**: 2026-12-04, on the owner's decision, in the commit that says `Fixes BUG-095`: the shortest
+  decimal text that reads back as the same value (`strconv.FormatFloat(v, 'f', -1, 64)`).
+  `TestConvertToInterfaceStringFromAnyFloatIsExact` covers it.
+
 ## BUG-094: utils/tls/tlstest raced when tests issued certificates in parallel
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. Every root, intermediate and leaf takes its serial from
