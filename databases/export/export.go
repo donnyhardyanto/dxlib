@@ -43,6 +43,10 @@ type ExportOptions struct {
 	TranslateFallback language.DXTranslateFallbackMode // Fallback mode for missing translations
 }
 
+// createExportFile opens the file an export writes to; a test replaces it to
+// make the write fail.
+var createExportFile = func(name string) (io.WriteCloser, error) { return os.Create(name) }
+
 func resolveTimezone(tz string) *time.Location {
 	if tz == "" {
 		return nil
@@ -95,7 +99,7 @@ func ExportToStream(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opt
 }
 
 func exportToCSV(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opts ExportOptions) error {
-	file, err := os.Create(opts.FilePath)
+	file, err := createExportFile(opts.FilePath)
 	if err != nil {
 		return errors.Errorf("failed to create CSV file: %+v", err)
 	}
@@ -158,7 +162,7 @@ func exportToCSVStream(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, 
 }
 
 func exportToXLS(rowsInfo *db.DXDatabaseTableRowsInfo, rows []utils.JSON, opts ExportOptions) error {
-	file, err := os.Create(opts.FilePath)
+	file, err := createExportFile(opts.FilePath)
 	if err != nil {
 		return errors.Errorf("failed to create Excel file: %+v", err)
 	}
