@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
@@ -414,6 +415,20 @@ func parseAndValidateJoinString(qb *builder.SelectQueryBuilder, joinStr string) 
 	return nil
 }
 
+// freeParamName returns name when no argument holds it yet, otherwise the
+// first name_<n> (n from 2) that none does.
+func freeParamName(args utils.JSON, name string) string {
+	if _, taken := args[name]; !taken {
+		return name
+	}
+	for i := 2; ; i++ {
+		candidate := fmt.Sprintf("%s_%d", name, i)
+		if _, taken := args[candidate]; !taken {
+			return candidate
+		}
+	}
+}
+
 // executeEncryptedSelect executes SELECT with encrypted column decryption.
 //
 // SECURITY: This function uses SelectQueryBuilder to prevent SQL injection.
@@ -483,21 +498,37 @@ func executeEncryptedSelect(
 		return nil, nil, err
 	}
 
-	// 4. Build WHERE clause with validation
-	for fieldName, value := range where {
+	// 4. Build WHERE clause with validation.
+	//
+	// The keys are walked in sorted order, and every expression's Arguments are
+	// bound before any plain entry is named: the names an expression brings are
+	// fixed by its caller, while a plain entry's name is ours to choose, so it
+	// takes one no other argument holds. Walking the map as it comes let a
+	// plain entry take an expression's name first and overwrite its value, or
+	// be refused as a clash, depending on Go's map order.
+	whereKeys := make([]string, 0, len(where))
+	for fieldName := range where {
 		if err := validateFieldName(fieldName); err != nil {
 			return nil, nil, err
 		}
-
-		if value == nil {
-			qb.And(qb.QuoteIdentifier(fieldName) + " IS NULL")
-		} else if sqlExpr, ok := value.(db.SQLExpression); ok {
+		whereKeys = append(whereKeys, fieldName)
+	}
+	sort.Strings(whereKeys)
+	for _, fieldName := range whereKeys {
+		if sqlExpr, ok := where[fieldName].(db.SQLExpression); ok {
 			if err := sqlExpr.MergeArgumentsInto(qb.Args); err != nil {
 				return nil, nil, errors.Wrapf(err, "WHERE %s", fieldName)
 			}
+		}
+	}
+	for _, fieldName := range whereKeys {
+		value := where[fieldName]
+		if value == nil {
+			qb.And(qb.QuoteIdentifier(fieldName) + " IS NULL")
+		} else if sqlExpr, ok := value.(db.SQLExpression); ok {
 			qb.And(db.SQLExpressionForDatabaseType(sqlExpr, qb.DbType))
 		} else {
-			paramName := qb.GenerateParamName(fieldName)
+			paramName := freeParamName(qb.Args, qb.GenerateParamName(fieldName))
 			qb.AndWithParam(
 				qb.QuoteIdentifier(fieldName)+" = :"+paramName,
 				paramName,
