@@ -147,6 +147,17 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   the call.
 - **BUG-080, `utils` `GetAllActualBindingAddress`, `TimeSubToString`.** Before: an address without a port, or a
   value that is not a `time.Time`, panicked. Now: nil and `""`. Affected: none that worked. Do: nothing.
+- **BUG-081, `utils/crypto/datablock` Ed25519 key length.** Before: a key of the wrong length panicked. Now:
+  `ED25519_PRIVATE_KEY_LENGTH_INVALID` or `ED25519_PUBLIC_KEY_LENGTH_INVALID`. Affected: none that worked. Do:
+  nothing.
+- **BUG-082, `utils/crypto/rand` `Float64` and `RandomString`.** Before: `Float64` could return 1.0, and
+  `RandomString` cut characters past ASCII into bytes. Now: `Float64` is in `[0, 1)` in steps of 2^-53, and
+  `RandomString` returns `n` whole characters (`len` in bytes is more than `n` for such a charset), `""` for
+  `n < 1`. Affected: callers with a non-ASCII charset. Do: count characters, not bytes.
+- **BUG-083, `language` `ParseDictionary`.** Before: entries after a line past 64 KiB were dropped. Now: all
+  lines are read. Affected: dictionaries with such a line. Do: nothing.
+- **BUG-084, `secure_memory` empty secrets.** Before: `Secure("")` could not be resolved. Now: it resolves to
+  `""`. Affected: configurations with a blank secret. Do: nothing.
 
 ## Reporting bugs and contributing
 

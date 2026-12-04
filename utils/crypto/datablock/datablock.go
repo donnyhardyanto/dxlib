@@ -191,6 +191,9 @@ func packLVPayload(preKeyIndex string, edSelfPrivateKey []byte, encrypt func(dat
 		return "", err
 	}
 
+	if len(edSelfPrivateKey) != ed25519.PrivateKeySize {
+		return "", errors.Errorf("ED25519_PRIVATE_KEY_LENGTH_INVALID:%d", len(edSelfPrivateKey))
+	}
 	signature := ed25519.Sign(edSelfPrivateKey[:], encyptedLVDataBlockAsBytes)
 	lvSignature, err := lv.NewLV(signature)
 	if err != nil {
@@ -241,6 +244,9 @@ func UnpackLVPayload(preKeyIndex string, peerPublicKey []byte, decryptKey []byte
 	lvEncryptedData := lvDataElements[0]
 	lvSignature := lvDataElements[1]
 
+	if len(peerPublicKey) != ed25519.PublicKeySize {
+		return nil, errors.Errorf("ED25519_PUBLIC_KEY_LENGTH_INVALID:%d", len(peerPublicKey))
+	}
 	valid := ed25519.Verify(peerPublicKey, lvEncryptedData.Value, lvSignature.Value)
 	if !valid {
 		return nil, errors.New("INVALID_SIGNATURE")

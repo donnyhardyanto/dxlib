@@ -1,7 +1,6 @@
 package language
 
 import (
-	"bufio"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/utils/string_template"
@@ -44,9 +43,10 @@ func LoadDictionary(lang DXLanguage, content string) {
 // ParseDictionary parses key=value format dictionary content
 func ParseDictionary(content string) map[string]string {
 	dict := make(map[string]string)
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	// strings.Split, not a bufio.Scanner: a Scanner stops at a line past its
+	// 64 KiB buffer and every entry after it would be lost.
+	for _, rawLine := range strings.Split(content, "\n") {
+		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}

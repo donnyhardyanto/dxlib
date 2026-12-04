@@ -34,6 +34,9 @@ type DXSecureMemory struct {
 	StorageType  DXSecureMemoryType
 	LockedBuffer *memguard.LockedBuffer
 	Enclave      *memguard.Enclave
+	// empty marks an Enclave entry stored from empty data: memguard keeps no
+	// Enclave for it.
+	empty bool
 }
 
 // Get returns a copy of the stored data
@@ -50,6 +53,9 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 		return result, nil
 
 	case DXSecureMemoryTypeEnclave:
+		if sm.empty {
+			return []byte{}, nil
+		}
 		if sm.Enclave == nil {
 			return nil, errors.Errorf("SECURE_MEMORY_ENCLAVE_IS_NIL:%s", sm.Key)
 		}
@@ -133,6 +139,7 @@ func (m *DXSecureMemoryManager) StoreEnclave(key string, data []byte) error {
 		StorageType:  DXSecureMemoryTypeEnclave,
 		LockedBuffer: nil,
 		Enclave:      enclave,
+		empty:        len(data) == 0,
 	}
 
 	m.Memories[key] = sm

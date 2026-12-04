@@ -33,8 +33,14 @@ func Float64() float64 {
 		// crypto/rand failure is a serious error - panic is appropriate for security-critical code
 		panic("crypto/rand failed: " + err.Error())
 	}
-	// Convert to float64 in range [0, 1)
-	return float64(n) / float64(1<<64)
+	return float64FromBits(n)
+}
+
+// float64FromBits keeps the top 53 bits, which a float64 holds exactly, so
+// the result is a multiple of 2^-53 in [0, 1). Dividing all 64 bits by 2^64
+// rounds every value from 2^64-1024 up to 1.0.
+func float64FromBits(n uint64) float64 {
+	return float64(n>>11) / (1 << 53)
 }
 
 // RandomString returns a cryptographically secure random string of length n from the given charset
@@ -47,9 +53,14 @@ func RandomString(n int, charset ...string) string {
 		letters = charset[0]
 	}
 
-	b := make([]byte, n)
+	if n <= 0 {
+		return ""
+	}
+	// Whole characters, so a charset past ASCII gives valid UTF-8.
+	runes := []rune(letters)
+	b := make([]rune, n)
 	for i := range b {
-		b[i] = letters[Int(len(letters))]
+		b[i] = runes[Int(len(runes))]
 	}
 	return string(b)
 }

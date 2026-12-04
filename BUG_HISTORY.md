@@ -2,6 +2,46 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-084: secure_memory could not read back an empty secret
+
+- **Reported**: 2026-12-04, in the audit of `secure_memory/`. `memguard.NewEnclave` keeps no Enclave for empty
+  data, so `Secure("")` and `StoreEnclave(key, nil)` stored an entry whose `Resolve` and `Get` failed with
+  `SECURE_MEMORY_ENCLAVE_IS_NIL`: a secret left blank on purpose in a configuration could not be read.
+- **Cause**: `secure_memory/secure_memory.go` (`StoreEnclave`, `DXSecureMemory.Get`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-084`: an entry stored from empty data is marked
+  and reads back as empty. `TestAnEmptySecretResolvesToEmpty` covers it.
+
+## BUG-083: language.ParseDictionary dropped every entry after a line past 64 KiB
+
+- **Reported**: 2026-12-04, in the audit of `language/`. It read lines with a `bufio.Scanner` and ignored its
+  error, so a line longer than the Scanner's 64 KiB buffer ended the scan and every later entry was lost
+  without a word.
+- **Cause**: `language/language.go` (`ParseDictionary`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-083`: the content is split on newlines, with no
+  line limit. `TestParseDictionaryKeepsTheLinesAfterALongOne` covers it.
+
+## BUG-082: crypto/rand.Float64 could return 1.0, RandomString broke characters past ASCII
+
+- **Reported**: 2026-12-04, in the audit of `utils/crypto/`. `Float64` divided a uint64 by 2^64 in float64,
+  and every value from 2^64 - 1024 up rounds to 1.0, outside the documented `[0, 1)`: an index built as
+  `int(Float64() * n)` then reads one past the end. `RandomString` picked bytes of the charset, so a charset
+  with characters past ASCII gave invalid UTF-8, and a negative length panicked.
+- **Cause**: `utils/crypto/rand/rand.go` (`Float64`, `RandomString`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-082`: `Float64` uses the top 53 bits over 2^53;
+  `RandomString` picks whole characters and gives `""` for a length below one.
+  `TestFloat64FromBitsStaysBelowOne` and `TestRandomStringPicksWholeCharacters` cover it.
+
+## BUG-081: datablock panicked on an Ed25519 key of the wrong length
+
+- **Reported**: 2026-12-04, in the audit of `utils/crypto/`. `PackLVPayload`, `PackLVPayloadAESGCM` and
+  `UnpackLVPayload` handed the key to `ed25519.Sign` or `ed25519.Verify` unchecked, and both panic on a key of
+  the wrong length, so a truncated key from a configuration or a peer's key store took the caller down
+  instead of failing the call.
+- **Cause**: `utils/crypto/datablock/datablock.go` (`packLVPayload`, `UnpackLVPayload`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-081`: the length is checked first and refused with
+  `ED25519_PRIVATE_KEY_LENGTH_INVALID` or `ED25519_PUBLIC_KEY_LENGTH_INVALID`.
+  `TestPackAndUnpackRefuseAnEd25519KeyOfTheWrongLength` covers it.
+
 ## BUG-080: GetAllActualBindingAddress and TimeSubToString panicked on input they could refuse
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. `GetAllActualBindingAddress` read the part after `:`
