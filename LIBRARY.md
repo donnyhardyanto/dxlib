@@ -664,8 +664,11 @@ insert and update through `SetInsertAuditFields(aepr, data)` and `SetUpdateAudit
 - **With a request** (`aepr != nil`): every value `data` carries for a built-in security field, in any case
   and whatever its source (a parameter, a request body copied into the row, a handler), is dropped before
   the statement and logged as a warning `BUILT_IN_SECURITY_FIELD_DROPPED:TABLE=<table>:FIELD=<field>:ENDPOINT=<method> <uri>`,
-  never with the value. A value equal to what the library writes (a handler that ran the setter itself
-  first) is dropped without a warning. The library then writes the timestamps and the identity: the signed-in
+  never with the value. Two kinds of value are dropped without a warning, because they are the library's
+  own and not a request's: a value equal to what the library writes for that field (the identity it
+  records, `is_deleted = false` on an insert), as when a handler ran the setter itself before a library
+  write that runs it again; and any `time.Time` in `created_at` or `last_modified_at` (the timestamp the
+  setter wrote earlier, replaced by a new one). A timestamp sent as text, or any other value, warns. The library then writes the timestamps and the identity: the signed-in
   user (`CurrentUser.Id` / `LoginId`); with no user, `-1` and `SERVICE:<certificate identity>` for a caller
   with a verified client certificate, else `-1` / `ANONYMOUS`. A request never writes `0` / `SYSTEM`. An
   update from a request never changes `is_deleted` or the creation fields.
@@ -796,7 +799,7 @@ Redis client wrapper using `go-redis/v8`. Supports a single node (ring), Sentine
 
 HTTP API server. Endpoints are registered with parameter definitions and handler functions. Supports plain JSON, file upload/download streams, WebSocket, and E2E encryption (V1/V2/V3). Integrates with `tables` for standard CRUD, and with `log` for audit trails.
 
-An endpoint is keyed by its method and URI together: `GET /members` and `POST /members` are two endpoints. Registering the same method and URI twice stops the process.
+An endpoint is keyed by its method and URI together: `GET /members` and `POST /members` are two endpoints. Registering the same method and URI twice stops the process. `FindEndPoint(method, uri)` returns the endpoint for a method; `FindEndPointByURI(uri)` the first registered on the URI. `OPTIONS` is answered with 200 as before; any other method no endpoint on the URI serves is refused with 405 by the first HTTP endpoint registered there. `api/OPENAPI.md` section 2.2 has the operationId rule for a URI with several methods.
 
 An endpoint may not declare a built-in security field (`base.BuiltInSecurityFields`: `is_deleted`,
 `created_at`, `last_modified_at`, `created_by_user_id`, `created_by_user_nameid`, `last_modified_by_user_id`,
@@ -806,8 +809,11 @@ An endpoint may not declare a built-in security field (`base.BuiltInSecurityFiel
 `BUILT_IN_SECURITY_FIELD_DECLARED_AS_PARAMETER:ENDPOINT=<method> <uri>:PARAMETER=<dotted path>`, with the
 rule and the list: `NewEndPoint` and `NewParameter` stop the process, as a duplicate endpoint does;
 `BindOpenAPI` returns it (path parameters included) before the endpoint is added; `StartAndWait` checks every
-registered endpoint again and returns it before the server listens. The table writes drop such a value
-anyway (see `tables`); the check makes the mistake show before the service runs. `FindEndPoint(method, uri)` returns the endpoint for a method; `FindEndPointByURI(uri)` the first registered on the URI. `OPTIONS` is answered with 200 as before; any other method no endpoint on the URI serves is refused with 405 by the first HTTP endpoint registered there. `api/OPENAPI.md` section 2.2 has the operationId rule for a URI with several methods.
+registered endpoint again and returns it before the server listens. A `readOnly: true` property is no
+exemption: `readOnly` is an annotation and `BindOpenAPI` still makes it a request parameter, so an OpenAPI
+document that reuses a row schema carrying the audit columns as a `requestBody` is refused; give the request
+body its own schema. The table writes drop such a value anyway (see `tables`); the check makes the mistake
+show before the service runs.
 
 A POST or PUT to an operation that declares no request body (`RequestContentTypeNone`, an OpenAPI operation without `requestBody`) accepts no body, white space or `{}`; any other body is refused with 422 `REQUEST_BODY_NOT_DECLARED` (its size named, not its content), the body size cap still answers 413, and its parameters come only from `X-Var`, the mandatory ones checked.
 

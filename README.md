@@ -28,13 +28,38 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   - Before: an endpoint could declare them as parameters. Now: registering one that does (`NewEndPoint`,
     `NewParameter`, `BindOpenAPI`, `StartAndWait`) fails at startup with
     `BUILT_IN_SECURITY_FIELD_DECLARED_AS_PARAMETER`, naming the endpoint and the parameter; only inside
-    `filter_key_values` or `order_by` may they be named. Affected: services that declared one. Do: remove the
-    parameter; the library writes the field.
-  - Before: a value for them in a write's data (a parameter, a request body copied into the row) could reach
-    the row: the identity on an open endpoint of a `DXTable`, every field through `DXRawTable`'s request
-    paths. Now: on every table write with a request the value is dropped, with a warning naming the table,
-    the field and the endpoint. Affected: handlers that set these fields from request data. Do: nothing; a
-    job, migration or seed that must record its own identity writes with no request.
+    `filter_key_values` or `order_by` may they be named. Affected, and what to do:
+    - a write endpoint that declared one: remove the parameter; the library writes the field;
+    - a list or read endpoint with a top-level filter parameter named like one (`is_deleted` to show
+      deleted rows, `created_by_user_id` for the rows of one creator): move the filter under
+      `filter_key_values` (or the sort under `order_by`), or give the parameter another name and map it in
+      the handler;
+    - an OpenAPI document whose shared row schema marks the audit columns `readOnly: true` and is reused in a
+      `requestBody`: `BindOpenAPI` still turns a `readOnly` property into a request parameter (`readOnly` is
+      an annotation only), so the document is refused; give the request body its own schema without those
+      properties.
+  - Before: a value for them in a write's data (a parameter, a request body copied into the row, a value the
+    handler set itself) could reach the row: the identity on an open endpoint of a `DXTable`, `is_deleted` on
+    an update, every field through `DXRawTable`'s request paths. Now: on every table write with a request the
+    value is dropped, with a warning naming the table, the field and the endpoint, and the request still
+    succeeds. Affected, and what to do:
+    - handlers that copy request data into the row: nothing to do; the library writes the fields;
+    - a soft delete written as an edit: `{"is_deleted": true}` through a `DXTable`'s `DoUpdate`, `DoEdit` or
+      `RequestEdit`, or `SetUpdateAuditFields(aepr, data)` with `is_deleted` already in `data` followed by
+      `UpdateById`, answered 200 and deleted the row; it now answers 200 and leaves the row as it was. Call
+      `DoSoftDelete` (or `RequestSoftDelete`) instead, or set `is_deleted` in `data` after
+      `SetUpdateAuditFields(aepr, data)` and then write through `UpdateById`, as `DoSoftDelete` does;
+    - a restore written as an edit: `{"is_deleted": false}` is dropped the same way. A `DXTable`'s own
+      request edits never restored a row (they refuse a deleted row with 404), so this concerns a
+      `DXRawTable` request edit, or the setter followed by `UpdateById` as above; set `is_deleted` after
+      the setter in the same way;
+    - a `DXRawTable` handler that set the audit columns itself and called `DoInsert`, `DoCreate`, `DoUpdate`
+      or a `Request*` method: those values are now dropped, so the row keeps the column defaults, and an
+      insert into a table whose audit columns are `NOT NULL` without a default fails. Use `DXTable` or
+      `DXTableAuditOnly`, which write the audit columns themselves, or write through the raw table's
+      `Insert` and `UpdateById` (no request) with values taken from the signed-in user, never from the
+      request body;
+    - a job, migration or seed that must record its own identity: write with no request, as before.
   - Before: rows written by an endpoint open to anyone recorded `0`/`SYSTEM`. Now: `-1`/`ANONYMOUS`, or `-1`
     and `SERVICE:<certificate identity>` when the caller has a client certificate the server verified; only
     internal code (no request) writes `0`/`SYSTEM`. Rows already stored are not changed. Affected: reports
