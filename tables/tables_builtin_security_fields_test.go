@@ -535,10 +535,10 @@ func TestServiceIdentityFitsTheColumn(t *testing.T) {
 // refuses an invalid byte sequence in a text column.
 func TestServiceIdentityStaysValidUTF8(t *testing.T) {
 	for name, peer := range map[string]string{
-		// "SERVICE:" and "CN=x" are 12 bytes, so 255 falls inside a 2-byte rune.
+		// "SERVICE:CN=x" is 12 bytes, so 255 falls inside a 2- or 4-byte rune; "SERVICE:CN=" (11) inside a 3-byte one.
 		"two-byte runes":   "CN=x" + strings.Repeat("é", 200),
 		"three-byte runes": "CN=" + strings.Repeat("日", 120),
-		"four-byte runes":  "CN=" + strings.Repeat("🔐", 90),
+		"four-byte runes":  "CN=x" + strings.Repeat("🔐", 90),
 		"invalid bytes":    "CN=bad\xff\xfename",
 	} {
 		t.Run(name, func(t *testing.T) {
