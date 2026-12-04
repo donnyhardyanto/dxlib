@@ -21,6 +21,23 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 
 ### Next release after v1.136.0
 
+- **BUG-142, `db.Count` HAVING (`databases/db`). Breaking at compile time.** Before: `db.Count` took
+  `havingClause string` and ignored it, so a grouped count counted every group. Now: it takes
+  `havingClause utils.JSON` and binds it as `db.TxCount` does; with a GROUP BY the count is the number of
+  groups that pass. Affected: direct callers of `db.Count` (`DXDatabase.Count` is unchanged). Do: pass `nil`
+  where you passed `""`, or the HAVING condition as a map.
+- **BUG-141, update with an empty WHERE (`databases`, `tables`). Breaking.** Before: `db.Update`,
+  `db.TxUpdate`, the query builder's `UpdateWithUpdateQueryBuilder2` and its Tx twin, and every `tables`
+  update built on them changed every row of the table when the WHERE was nil or empty;
+  `ModelDBTable.Update` sent `UPDATE ... WHERE ` for the database to refuse. Now: each refuses it before
+  anything is sent, with `UPDATE without WHERE clause is not allowed` and the table's name, as `db.Delete`
+  does. Affected: code that updated a whole table through these calls on purpose. Do: pass an explicit
+  condition, or run that statement yourself.
+- **BUG-140, `db.Update` returning fields on SQL Server (`databases/db`). Breaking.** Before: `db.Update` and
+  `db.TxUpdate` wrote `OUTPUT DELETED.<column>` and returned each row as it was before the update. Now:
+  `OUTPUT INSERTED.<column>`, the values after the update, as PostgreSQL's `RETURNING` and the query
+  builder's SQL Server path return. Affected: SQL Server callers that read the old values from the result.
+  Do: read the old values before the update if you need them.
 - **BUG-044, built-in security fields (`base`, `api`, `tables`). Breaking, for a security reason.** The
   columns the library writes itself (`is_deleted`, `created_at`, `last_modified_at`, `created_by_user_id`,
   `created_by_user_nameid`, `last_modified_by_user_id`, `last_modified_by_user_nameid`, listed in
