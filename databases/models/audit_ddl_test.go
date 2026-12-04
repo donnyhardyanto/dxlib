@@ -222,3 +222,40 @@ func TestMariaDBQueryHelpersUseTheTableAsCreated(t *testing.T) {
 		}
 	}
 }
+
+// BUG-137: MariaDB takes USING before ON or after the column list, never
+// between the table and the columns; "ON t USING HASH (c)" is a syntax error.
+func TestMariaDBIndexMethodPlacement(t *testing.T) {
+	orders := ordersTable(t)
+	idx := NewModelDBIndexForTable(orders, "orders_total_idx", 1,
+		[]ModelDBIndexColumn{{Name: "total"}}, false).SetMethod(ModelDBIndexMethodHash)
+	ddl, err := idx.CreateDDL(base.DXDatabaseTypeMariaDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "CREATE INDEX `orders_total_idx` USING HASH ON `sales.orders` (`total`);\n"
+	if ddl != want {
+		t.Errorf("MariaDB index DDL:\n got %q\nwant %q", ddl, want)
+	}
+}
+
+// BUG-138: INCLUDE columns were written bare while the indexed columns are
+// quoted, so a mixed-case PostgreSQL column or a reserved word on SQL Server
+// (the columns CREATE TABLE made quoted) did not resolve.
+func TestIndexIncludeColumnsQuoted(t *testing.T) {
+	orders := ordersTable(t)
+	idx := NewModelDBIndexForTable(orders, "orders_id_idx", 1,
+		[]ModelDBIndexColumn{{Name: "id"}}, false).SetInclude([]string{"Total", "order"})
+	for dbType, want := range map[base.DXDatabaseType]string{
+		base.DXDatabaseTypePostgreSQL: ` INCLUDE ("Total", "order")`,
+		base.DXDatabaseTypeSQLServer:  ` INCLUDE ([Total], [order])`,
+	} {
+		ddl, err := idx.CreateDDL(dbType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(ddl, want) {
+			t.Errorf("%v index DDL does not hold %q:\n%s", dbType, want, ddl)
+		}
+	}
+}
