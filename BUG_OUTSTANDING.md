@@ -3,39 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-123: the PostgreSQL and SQL Server connection strings did not quote the user name and password
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. `GetConnectionString` wrote `user=%s password=%s`
-  into the PostgreSQL key=value string and `user id=%s;password=%s` into the SQL Server ADO string as they
-  were. A space, a quote or a backslash in a PostgreSQL password made the string unparseable, and a password
-  such as `x dbname=other` set another key; a `;` in a SQL Server password cut the password there and the
-  rest was read as further keys. The MariaDB DSN parses back correctly for the same values.
-- **Cause**: `databases/database.go` (`GetConnectionString`).
-
-## BUG-122: CheckIsErrorBecauseDbNotExist was always false on PostgreSQL
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. It looked for the word `databases` in the error
-  text; PostgreSQL says `database "x" does not exist` (SQLSTATE 3D000), so a missing database was never
-  recognised. A nil error panicked.
-- **Cause**: `databases/database.go` (`CheckIsErrorBecauseDbNotExist`).
-
-## BUG-121: Connect kept the connection pool open when the first ping failed
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. On a failed ping `Connect` returned the error but
-  left `Connection` (and, on PostgreSQL, `PgxPool` with its background goroutines) open. Each retry by
-  `EnsureConnection` or `CheckConnectionAndReconnect` opened a new pool over the old one, which was never
-  closed.
-- **Cause**: `databases/database.go` (`Connect`).
-
-## BUG-120: database pool settings and create_script_files from a configuration file were ignored
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. `pool_max_open_conns`, `pool_max_idle_conns`,
-  `pool_conn_max_lifetime_minutes` and `pool_conn_max_idle_time_minutes` were read with a type assertion to
-  `int`, and `create_script_files` to `[]string`. A configuration file is decoded as JSON (`float64`, `[]any`),
-  so every one was dropped without a word and the defaults (5, 3, 60, 30, none) applied. The same shape as
-  BUG-099 in `redis/`.
-- **Cause**: `databases/database.go` (`ApplyFromConfiguration`).
-
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and

@@ -264,6 +264,22 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   "Cannot configure to databases X to connect" and no reason; `LoadFromConfiguration` panicked on a name
   that is not loaded. Now: "cannot configure database X to connect: <reason>", and an error for the missing
   configuration. Affected: log searches on the old text. Do: search on the new text.
+- **BUG-120, `databases` configuration.** Before: `pool_max_open_conns`, `pool_max_idle_conns`,
+  `pool_conn_max_lifetime_minutes`, `pool_conn_max_idle_time_minutes` and `create_script_files` from a
+  configuration file were ignored and the defaults (5, 3, 60, 30, none) used. Now: the configured values
+  apply; one that cannot be used is logged as a warning and the default kept. Affected: services with these
+  keys in their configuration, whose pools now take the configured sizes. Do: check the values are the ones
+  wanted.
+- **BUG-121, `databases` `Connect`.** Before: after a failed first ping `Connection` (and `PgxPool`) stayed
+  set to an open pool. Now: both are closed and nil after the error. Affected: code that read `Connection`
+  after a failed `Connect`. Do: check `Connected` or the error instead.
+- **BUG-122, `databases` `CheckIsErrorBecauseDbNotExist`.** Before: always false on PostgreSQL, and a nil
+  error panicked. Now: true for SQLSTATE 3D000, false for nil. Affected: callers that create the database
+  when it is missing, which now runs. Do: nothing.
+- **BUG-123, `databases` connection strings.** Before: the PostgreSQL and SQL Server connection strings
+  held the user name, password and database name unquoted, so a space, quote or `;` broke them. Now: each
+  value is quoted for its driver. Affected: code that compares `ConnectionString` text. Do: compare the
+  parsed values instead.
 
 ## Reporting bugs and contributing
 

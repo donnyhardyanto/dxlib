@@ -19,6 +19,7 @@ import (
 	"github.com/donnyhardyanto/dxlib/databases/sqlfile"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
@@ -28,6 +29,7 @@ import (
 	"github.com/donnyhardyanto/dxlib/configuration"
 	"github.com/donnyhardyanto/dxlib/log"
 	"github.com/donnyhardyanto/dxlib/utils"
+	json2 "github.com/donnyhardyanto/dxlib/utils/json"
 )
 
 func init() {
@@ -262,9 +264,10 @@ func (d *DXDatabase) GetConnectionString() (s string, err error) {
 		}
 		if d.CredentialProvider != nil {
 			// The user and password come from the provider per connection.
-			s = fmt.Sprintf("host=%s port=%s dbname=%s %s", host, portAsString, d.DatabaseName, d.ConnectionOptions)
+			s = fmt.Sprintf("host=%s port=%s dbname=%s %s", quotePostgresValue(host), quotePostgresValue(portAsString), quotePostgresValue(d.DatabaseName), d.ConnectionOptions)
 		} else {
-			s = fmt.Sprintf("user=%s password=%s host=%s port=%s dbname=%s %s", d.UserName, d.UserPassword, host, portAsString, d.DatabaseName, d.ConnectionOptions)
+			s = fmt.Sprintf("user=%s password=%s host=%s port=%s dbname=%s %s", quotePostgresValue(d.UserName), quotePostgresValue(d.UserPassword),
+				quotePostgresValue(host), quotePostgresValue(portAsString), quotePostgresValue(d.DatabaseName), d.ConnectionOptions)
 		}
 	case base.DXDatabaseTypeSQLServer:
 		host, portAsString, err := net.SplitHostPort(d.Address)
@@ -274,7 +277,8 @@ func (d *DXDatabase) GetConnectionString() (s string, err error) {
 		// go-mssqldb ADO connection-string keyword is "database" (singular); the
 		// prior "databases=" was unrecognized, so the driver silently fell back to
 		// the login's default DB (master) instead of the requested one.
-		s = fmt.Sprintf("server=%s;port=%s;user id=%s;password=%s;database=%s;%s", host, portAsString, d.UserName, d.UserPassword, d.DatabaseName, d.ConnectionOptions)
+		s = fmt.Sprintf("server=%s;port=%s;user id=%s;password=%s;database=%s;%s", quoteADOValue(host), quoteADOValue(portAsString),
+			quoteADOValue(d.UserName), quoteADOValue(d.UserPassword), quoteADOValue(d.DatabaseName), d.ConnectionOptions)
 	case base.DXDatabaseTypeOracle:
 		host, portAsString, err := net.SplitHostPort(d.Address)
 		if err != nil {
@@ -306,6 +310,20 @@ func (d *DXDatabase) GetConnectionString() (s string, err error) {
 		err = errors.Errorf("configuration is unusable, value of database_type field of databases %s configuration is not supported (%s)", d.NameId, s)
 	}
 	return s, err
+}
+
+// quotePostgresValue quotes one value of a PostgreSQL key=value connection
+// string: single quotes, with a backslash before each quote and backslash, so
+// a space, quote or "key=" in a password cannot end the value (BUG-123).
+func quotePostgresValue(v string) string {
+	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(v) + "'"
+}
+
+// quoteADOValue quotes one value of an ADO connection string (SQL Server):
+// double quotes, with each double quote doubled, so a ';' in a password
+// cannot end the value (BUG-123).
+func quoteADOValue(v string) string {
+	return `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
 }
 
 func (d *DXDatabase) ApplyFromConfiguration() (err error) {
@@ -390,30 +408,17 @@ func (d *DXDatabase) ApplyFromConfiguration() (err error) {
 				return errors.Errorf("configuration is unusable, mandatory database_name field in Database %s configuration not exist", d.NameId)
 			}
 		}
-		d.CreateScriptFiles, _ = databaseConfiguration["create_script_files"].([]string)
+		d.CreateScriptFiles = d.scriptFilesSetting(databaseConfiguration, "create_script_files")
 		d.ConnectionOptions, _ = databaseConfiguration["connection_options"].(string)
 
-		// Pool configuration with defaults
-		if v, ok := databaseConfiguration["pool_max_open_conns"].(int); ok {
-			d.PoolMaxOpenConns = v
-		} else {
-			d.PoolMaxOpenConns = 5 // Default: 5 max connections
-		}
-		if v, ok := databaseConfiguration["pool_max_idle_conns"].(int); ok {
-			d.PoolMaxIdleConns = v
-		} else {
-			d.PoolMaxIdleConns = 3 // Default: 3 idle connections
-		}
-		if v, ok := databaseConfiguration["pool_conn_max_lifetime_minutes"].(int); ok {
-			d.PoolConnMaxLifetimeMinutes = v
-		} else {
-			d.PoolConnMaxLifetimeMinutes = 60 // Default: 60 minutes (1 hour)
-		}
-		if v, ok := databaseConfiguration["pool_conn_max_idle_time_minutes"].(int); ok {
-			d.PoolConnMaxIdleTimeMinutes = v
-		} else {
-			d.PoolConnMaxIdleTimeMinutes = 30 // Default: 30 minutes
-		}
+		// Pool configuration with defaults. A configuration file decodes
+		// numbers as float64 and lists as []any, so both are read with
+		// helpers; a value that cannot be used is reported and the default
+		// kept, never dropped without a word (BUG-120).
+		d.PoolMaxOpenConns = d.poolSetting(databaseConfiguration, "pool_max_open_conns", 5)
+		d.PoolMaxIdleConns = d.poolSetting(databaseConfiguration, "pool_max_idle_conns", 3)
+		d.PoolConnMaxLifetimeMinutes = d.poolSetting(databaseConfiguration, "pool_conn_max_lifetime_minutes", 60)
+		d.PoolConnMaxIdleTimeMinutes = d.poolSetting(databaseConfiguration, "pool_conn_max_idle_time_minutes", 30)
 
 		d.NonSensitiveConnectionString = d.GetNonSensitiveConnectionString()
 		d.ConnectionString, err = d.GetConnectionString()
@@ -440,20 +445,84 @@ func (d *DXDatabase) ApplyFromConfiguration() (err error) {
 	return nil
 }
 
-func (d *DXDatabase) CheckIsErrorBecauseDbNotExist(err error) bool {
-	s := err.Error()
-	switch d.DatabaseType {
-	case base.DXDatabaseTypePostgreSQL:
-		t1 := strings.Contains(s, "databases")
-		t2 := strings.Contains(s, "not exist")
-		t3 := strings.Contains(s, d.DatabaseName)
-		if t1 && t2 && t3 {
-			return true
+// poolSetting reads one optional pool setting of the database configuration
+// block. An absent key gives defaultValue. A value that is not a whole number
+// from 0 up is logged as a warning naming the key and also gives defaultValue.
+func (d *DXDatabase) poolSetting(databaseConfiguration utils.JSON, key string, defaultValue int) int {
+	if _, present := databaseConfiguration[key]; !present {
+		return defaultValue
+	}
+	v, err := json2.GetNumber[int](databaseConfiguration, key)
+	if err == nil && v < 0 {
+		err = errors.Errorf("can not get %q: %d is negative", key, v)
+	}
+	if err != nil {
+		log.Log.Warnf("Database %s configuration: %s is not used, the default %d applies (%v)", d.NameId, key, defaultValue, err)
+		return defaultValue
+	}
+	return v
+}
+
+// scriptFilesSetting reads an optional list of file names. A configuration
+// file gives []any; a value that is not a list of strings is logged as a
+// warning naming the key and gives none.
+func (d *DXDatabase) scriptFilesSetting(databaseConfiguration utils.JSON, key string) []string {
+	raw, present := databaseConfiguration[key]
+	if !present || raw == nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case []string:
+		return v
+	case []any:
+		r := make([]string, 0, len(v))
+		for i, item := range v {
+			name, ok := item.(string)
+			if !ok {
+				log.Log.Warnf("Database %s configuration: %s is not used, item %d is %T, not a file name", d.NameId, key, i, item)
+				return nil
+			}
+			r = append(r, name)
 		}
+		return r
+	default:
+		log.Log.Warnf("Database %s configuration: %s is not used, it is %T, not a list of file names", d.NameId, key, raw)
+		return nil
+	}
+}
+
+// CheckIsErrorBecauseDbNotExist tells whether err says the configured
+// database does not exist. PostgreSQL only: SQLSTATE 3D000, or its message
+// `database "<name>" does not exist` when the error carries no code.
+func (d *DXDatabase) CheckIsErrorBecauseDbNotExist(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch d.DatabaseType {
+	case base.DXDatabaseTypePostgreSQL, base.DXDatabaseTypePostgresSQLV2:
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			return pgErr.Code == "3D000"
+		}
+		return strings.Contains(err.Error(), `database "`+d.DatabaseName+`" does not exist`)
 	default:
 		return false
 	}
-	return false
+}
+
+// releaseConnection closes and forgets the pool a failed Connect opened, so a
+// retry starts from nothing instead of leaving the old pool running (BUG-121).
+func (d *DXDatabase) releaseConnection() {
+	if d.Connection != nil {
+		if err := d.Connection.Close(); err != nil {
+			log.Log.Warnf("Database %s/%s: closing the connection after a failed connect: %v", d.NameId, d.NonSensitiveConnectionString, err)
+		}
+		d.Connection = nil
+	}
+	if d.PgxPool != nil {
+		d.PgxPool.Close()
+		d.PgxPool = nil
+	}
 }
 
 func (d *DXDatabase) Connect() (err error) {
@@ -558,6 +627,7 @@ func (d *DXDatabase) Connect() (err error) {
 
 		err = connection.Ping()
 		if err != nil {
+			d.releaseConnection()
 			if d.OnCannotConnect != nil {
 				d.OnCannotConnect(d, err)
 			}
