@@ -199,6 +199,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   password in it, went into the warning and the span. Now: query values read `REDACTED` and a password is
   masked; the returned error is unchanged. Affected: log searches or dashboards that read query values from
   these lines. Do: search by host and path.
+- **BUG-098, `redis` `Set`, `Get`, `GetEx`, `MustGet` errors.** Before: the error and the trace span held the
+  value (or its bytes). Now: they name the Redis and the key only. Affected: log searches on the value. Do:
+  search by key.
+- **BUG-100, `redis` operations before `Connect`.** Before: a nil pointer panic. Now: an error
+  `REDIS_NOT_CONNECTED:<NameId>`. Affected: none that worked before. Do: nothing.
 
 ## Reporting bugs and contributing
 

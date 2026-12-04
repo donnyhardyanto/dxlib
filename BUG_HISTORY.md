@@ -2,6 +2,29 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-100: redis operations on a DXRedis that was not connected panicked
+
+- **Reported**: 2026-12-04, in the audit of `redis/`. `Ping`, `Set`, `Get`, `GetEx`, `MustGet` and `Delete`
+  called `r.Connection` without a check. Before `Connect`, after a failed `Connect` (not `MustConnected`) or
+  after `Disconnect`, it is nil, and the call ended in a nil pointer panic that named neither the Redis nor
+  the operation.
+- **Cause**: `redis/redis.go` (the six operations).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-100`: each returns `REDIS_NOT_CONNECTED:<NameId>`
+  instead. `TestRedisOperationsWhenNotConnected` covers it. Still open (suspected, not confirmed): `Connect`,
+  `Disconnect` and the operations share `Connection` and `Connected` without a lock, so a `Disconnect` that
+  runs while another goroutine operates is a data race.
+
+## BUG-098: redis errors and trace spans carried the stored value
+
+- **Reported**: 2026-12-04, in the audit of `redis/`. `Set` wrote the whole value into its error (`%v`) when
+  it could not be marshalled or saved; `Get`, `GetEx` and `MustGet` wrote the stored bytes when they could
+  not be decoded. The same text became the span's error status. A value held in Redis is often a session or
+  a token, so it reached logs and the trace backend.
+- **Cause**: `redis/redis.go` (`Set`, `Get`, `GetEx`, `MustGet`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-098`: the errors name the Redis and the key, and
+  for a decode failure the length; the cause's own text is kept (encoding/json's quotes at most one
+  character). `TestRedisErrorsCarryNoValue` covers it.
+
 ## BUG-097: utils/http/client logged and traced the full URL, query values and password included
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. A failed outbound TLS dial logged

@@ -299,6 +299,16 @@ func (r *DXRedis) ApplyFromConfiguration() (err error) {
 	return nil
 }
 
+// conn returns the connection, or an error naming the Redis when it is not
+// connected (never connected, a failed Connect, or after Disconnect).
+func (r *DXRedis) conn() (redis.UniversalClient, error) {
+	c := r.Connection
+	if c == nil {
+		return nil, errors.Errorf("REDIS_NOT_CONNECTED:%s", r.NameId)
+	}
+	return c, nil
+}
+
 func (r *DXRedis) Connect() (err error) {
 	if !r.Connected {
 		err := r.ApplyFromConfiguration()
@@ -557,7 +567,11 @@ func (r *DXRedis) Ping(ctx context.Context) (err error) {
 	ctx, endOtel := r.redisOtelStart(ctx, "PING")
 	defer func() { endOtel(err) }()
 
-	err = r.Connection.Ping(ctx).Err()
+	c, err := r.conn()
+	if err != nil {
+		return err
+	}
+	err = c.Ping(ctx).Err()
 	if err != nil {
 		return errors.Wrap(err, "ERROR_IN_REDIS_PING")
 	}
@@ -565,18 +579,26 @@ func (r *DXRedis) Ping(ctx context.Context) (err error) {
 	return nil
 }
 
+// The errors below name the Redis and the key, never the value: a stored value
+// is often a session or a token, and the error text goes into logs and trace
+// spans (BUG-098).
+
 func (r *DXRedis) Set(ctx context.Context, key string, value utils.JSON, expirationDuration time.Duration) (err error) {
 	ctx, endOtel := r.redisOtelStart(ctx, "SET")
 	defer func() { endOtel(err) }()
 
+	c, err := r.conn()
+	if err != nil {
+		return err
+	}
 	valueAsBytes, err := json.Marshal(value)
 	if err != nil {
-		return errors.Wrapf(err, "Cannot save to Redis %s k/v (%v) %s/%v", r.NameId, err, key, value)
+		return errors.Wrapf(err, "Cannot save to Redis %s key %s: the value is not valid JSON", r.NameId, key)
 	}
 
-	err = r.Connection.Set(ctx, key, valueAsBytes, expirationDuration).Err()
+	err = c.Set(ctx, key, valueAsBytes, expirationDuration).Err()
 	if err != nil {
-		return errors.Wrapf(err, "Cannot save to Redis %s k/v (%v) %s/%v", r.NameId, err, key, value)
+		return errors.Wrapf(err, "Cannot save to Redis %s key %s", r.NameId, key)
 	}
 	return nil
 }
@@ -585,53 +607,62 @@ func (r *DXRedis) Get(ctx context.Context, key string) (value utils.JSON, err er
 	ctx, endOtel := r.redisOtelStart(ctx, "GET")
 	defer func() { endOtel(err) }()
 
-	valueAsBytes, err := r.Connection.Get(ctx, key).Bytes()
+	c, err := r.conn()
+	if err != nil {
+		return nil, err
+	}
+	valueAsBytes, err := c.Get(ctx, key).Bytes()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
 			return nil, nil
 		}
-		return nil, errors.Wrapf(err, "Cannot get to Redis %s k/v (%s) %s", r.NameId, err.Error(), key)
+		return nil, errors.Wrapf(err, "Cannot get from Redis %s key %s", r.NameId, key)
 	}
-	err = json.Unmarshal(valueAsBytes, &value)
-	if err != nil {
-		return nil, errors.Wrapf(err, "Cannot unmarshall from bytes in Redis %s k/v (%s) %s/%v", r.NameId, err.Error(), key, valueAsBytes)
-	}
-	return value, nil
+	return r.unmarshalValue(key, valueAsBytes)
 }
 
 func (r *DXRedis) GetEx(ctx context.Context, key string, duration time.Duration) (value utils.JSON, err error) {
 	ctx, endOtel := r.redisOtelStart(ctx, "GETEX")
 	defer func() { endOtel(err) }()
 
-	valueAsBytes, err := r.Connection.GetEx(ctx, key, duration).Bytes()
+	c, err := r.conn()
+	if err != nil {
+		return nil, err
+	}
+	valueAsBytes, err := c.GetEx(ctx, key, duration).Bytes()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
 			return nil, nil
 		}
-		return nil, errors.Wrapf(err, "Cannot get to Redis %s k/v (%s) %s", r.NameId, err.Error(), key)
+		return nil, errors.Wrapf(err, "Cannot get from Redis %s key %s", r.NameId, key)
 	}
-	err = json.Unmarshal(valueAsBytes, &value)
-	if err != nil {
-		return nil, errors.Wrapf(err, "Cannot unmarshall from bytes in Redis %s k/v (%s) %s/%v", r.NameId, err.Error(), key, valueAsBytes)
-	}
-	return value, nil
+	return r.unmarshalValue(key, valueAsBytes)
 }
 
 func (r *DXRedis) MustGet(ctx context.Context, key string) (value utils.JSON, err error) {
 	ctx, endOtel := r.redisOtelStart(ctx, "GET")
 	defer func() { endOtel(err) }()
 
-	valueAsBytes, err := r.Connection.Get(ctx, key).Bytes()
+	c, err := r.conn()
+	if err != nil {
+		return nil, err
+	}
+	valueAsBytes, err := c.Get(ctx, key).Bytes()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
-			return nil, errors.Wrapf(err, "Cannot find keyin Redis %s (%s) %s", r.NameId, err.Error(), key)
-		} else {
-			return nil, errors.Wrapf(err, "Cannot get k/v to Redis %s k/v (%s) %s", r.NameId, err.Error(), key)
+			return nil, errors.Wrapf(err, "Cannot find key in Redis %s key %s", r.NameId, key)
 		}
+		return nil, errors.Wrapf(err, "Cannot get from Redis %s key %s", r.NameId, key)
 	}
+	return r.unmarshalValue(key, valueAsBytes)
+}
+
+// unmarshalValue decodes a stored value. Its error names the length, not the
+// bytes: encoding/json's own error text quotes no input beyond one character.
+func (r *DXRedis) unmarshalValue(key string, valueAsBytes []byte) (value utils.JSON, err error) {
 	err = json.Unmarshal(valueAsBytes, &value)
 	if err != nil {
-		return nil, errors.Wrapf(err, "Cannot unmarshall from bytes in Redis %s k/v (%s) %s/%v", r.NameId, err.Error(), key, valueAsBytes)
+		return nil, errors.Wrapf(err, "Cannot decode the value of Redis %s key %s (%d bytes) as a JSON object", r.NameId, key, len(valueAsBytes))
 	}
 	return value, nil
 }
@@ -640,9 +671,13 @@ func (r *DXRedis) Delete(ctx context.Context, key string) (err error) {
 	ctx, endOtel := r.redisOtelStart(ctx, "DEL")
 	defer func() { endOtel(err) }()
 
-	_, err = r.Connection.Del(ctx, key).Result()
+	c, err := r.conn()
 	if err != nil {
-		return errors.Wrapf(err, "Error in deleting key Redis %s k/v (%v) %s", r.NameId, err, key)
+		return err
+	}
+	_, err = c.Del(ctx, key).Result()
+	if err != nil {
+		return errors.Wrapf(err, "Error in deleting key Redis %s key %s", r.NameId, key)
 	}
 	return nil
 }
