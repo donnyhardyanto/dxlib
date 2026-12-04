@@ -891,7 +891,7 @@ Background task scheduler. Tasks run in goroutines managed by `errgroup`. Integr
 | `AfterDelaySec` | `int64` | Seconds to sleep between `"always"` iterations |
 | `OnExecute` | `DXTaskOnExecute` | The task function |
 | `Log` | `log.DXLog` | Per-task logger |
-| `RuntimeIsActive` | `bool` | True while running |
+| `RuntimeIsActive` | `bool` | True from `StartAndWait` until the task's goroutine has ended; guarded by the task's lock, so read it through `IsActive()` |
 | `Context` | `context.Context` | Derived from manager context — cancelled on shutdown |
 | `Cancel` | `context.CancelFunc` | Cancels this task's context |
 
@@ -900,13 +900,14 @@ Background task scheduler. Tasks run in goroutines managed by `errgroup`. Integr
 | `ApplyConfigurations() error` | Reads `start_at` and `after_delay_sec` from `configuration.Manager["tasks"]`. |
 | `StartAndWait(errorGroup *errgroup.Group) error` | Launches task goroutine and registers in errgroup. |
 | `StartShutdown() error` | Calls `Cancel()` to stop a running task. |
+| `IsActive() bool` | Whether the task's goroutine is running; safe to call from any goroutine. |
 
 **`DXTaskManager`** — Manages multiple tasks.
 | Method | Description |
 |---|---|
 | `NewTask(nameId string, startAt string, afterDelaySec int64, onExecute DXTaskOnExecute) (*DXTask, error)` | Creates and registers a task. |
 | `StartAll(errorGroup *errgroup.Group, errorGroupContext context.Context) error` | Starts all tasks and registers a shutdown listener goroutine. |
-| `StopAll() error` | Signals all tasks to stop and waits. |
+| `StopAll() error` | Cancels every task `StartAll` started, waits only for those tasks (not the rest of the error group) and returns the first error a task ended with. |
 
 ### Constants
 
