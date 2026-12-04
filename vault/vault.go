@@ -3,6 +3,7 @@ package vault
 import (
 	"context"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -371,19 +372,12 @@ func (hv *DXHashicorpVault) VaultMapping(ctx context.Context, log *log.DXLog, te
 		}
 	}
 	if check {
-		_, endOtel := hv.vaultOtelStart(ctx, "READ")
-		secret, err := hv.Client.Logical().Read(hv.Path)
-		endOtel(err)
+		data, err := hv.readData(ctx)
 		if err != nil {
-			log.Errorf(err, "Unable to read credentials from Vault")
+			log.Errorf(err, "Unable to read credentials from Vault path %s", hv.SafePath())
 			return nil, err
 		}
 		var results []string
-		data, ok := secret.Data["data"].(map[string]any)
-		if !ok {
-			err = log.ErrorAndCreateErrorf("unable to read path from Vault")
-			return nil, err
-		}
 		for _, text := range texts {
 			if strings.Contains(text, hv.Prefix) {
 				key := strings.TrimPrefix(text, hv.Prefix)
@@ -402,31 +396,64 @@ func (hv *DXHashicorpVault) VaultMapping(ctx context.Context, log *log.DXLog, te
 	return texts, nil
 }
 
+// VaultMapString replaces every Prefix+key in text with that key's value.
+// Where one placeholder starts another (VAULT:DB and VAULT:DB_PASS), the
+// longest one is replaced, and a replaced value is never scanned again, so a
+// secret holding a placeholder stays as it is (BUG-102).
 func (hv *DXHashicorpVault) VaultMapString(ctx context.Context, log *log.DXLog, text string) (string, error) {
 	if strings.Contains(text, hv.Prefix) {
-		mapString := text
-		_, endOtel := hv.vaultOtelStart(ctx, "READ")
-		secret, err := hv.Client.Logical().Read(hv.Path)
-		endOtel(err)
+		data, err := hv.readData(ctx)
 		if err != nil {
 			return "", errors.Wrapf(err, "unable to read credentials from Vault")
 		}
-		data, ok := secret.Data["data"].(map[string]any)
-		if !ok {
-			return "", errors.Errorf("unable to read path from Vault")
-		}
+		keys := make([]string, 0, len(data))
 		for key, value := range data {
-			placeholder := hv.Prefix + key
 			// Safe type assertion
-			valueStr, ok := value.(string)
-			if !ok {
+			if _, ok := value.(string); !ok {
 				return "", errors.Errorf("vault value for key %s at path %s is not a string (%T)", key, hv.SafePath(), value)
 			}
-			mapString = strings.Replace(mapString, placeholder, valueStr, -1)
+			keys = append(keys, key)
 		}
-		return mapString, nil
+		sort.Slice(keys, func(a, b int) bool {
+			if len(keys[a]) != len(keys[b]) {
+				return len(keys[a]) > len(keys[b])
+			}
+			return keys[a] < keys[b]
+		})
+		pairs := make([]string, 0, 2*len(keys))
+		for _, key := range keys {
+			pairs = append(pairs, hv.Prefix+key, data[key].(string))
+		}
+		return strings.NewReplacer(pairs...).Replace(text), nil
 	}
 	return text, nil
+}
+
+// readData reads the configured path with ctx and returns its `data` map. It
+// fails, never panics: on a client that was not started, on a path that does
+// not exist (the Vault API returns no secret and no error for it) and on a
+// secret without a `data` map. Its errors name the path, never a value.
+func (hv *DXHashicorpVault) readData(ctx context.Context) (map[string]any, error) {
+	if hv == nil || hv.Client == nil {
+		return nil, errors.Errorf("vault client not initialized (Start not called or failed) for path:%s", hv.SafePath())
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, endOtel := hv.vaultOtelStart(ctx, "READ")
+	secret, err := hv.Client.Logical().ReadWithContext(ctx, hv.Path)
+	endOtel(err)
+	if err != nil {
+		return nil, errors.Wrapf(err, "unable to read from Vault path %s", hv.SafePath())
+	}
+	if secret == nil {
+		return nil, errors.Errorf("vault path not found or empty:%s", hv.SafePath())
+	}
+	data, ok := secret.Data["data"].(map[string]any)
+	if !ok {
+		return nil, errors.Errorf("unable to read path from Vault:%s", hv.SafePath())
+	}
+	return data, nil
 }
 
 // VaultGetData reads the configured path and returns its `data` map.
@@ -446,27 +473,11 @@ func (hv *DXHashicorpVault) VaultMapString(ctx context.Context, log *log.DXLog, 
 //     cluster: SIGSEGV at this line, with the whole process gone, because one
 //     Vault path had not been populated yet.
 func (hv *DXHashicorpVault) VaultGetData(ctx context.Context, log *log.DXLog) (r utils.JSON, err error) {
-	if hv == nil || hv.Client == nil {
-		// Start() not called, or it failed. Returning lets the caller fall back.
-		return nil, log.ErrorAndCreateErrorf("vault client not initialized (Start not called or failed) for path:%s", hv.SafePath())
-	}
-	_, endOtel := hv.vaultOtelStart(ctx, "READ")
-	secret, err := hv.Client.Logical().Read(hv.Path)
-	endOtel(err)
+	// NOT Fatalf on a failure: this returns, so the caller falls back to
+	// env/default.
+	data, err := hv.readData(ctx)
 	if err != nil {
-		// NOT Fatalf: this returns, so logging it as fatal was misleading - the
-		// caller is expected to fall back to env/default.
-		log.Errorf(err, "unable to read from Vault path %s: %v", hv.SafePath(), err.Error())
-		return nil, err
-	}
-	if secret == nil {
-		// Path absent, or present with no data. Distinct message from the
-		// type-assertion failure below so the two are diagnosable apart.
-		return nil, log.ErrorAndCreateErrorf("vault path not found or empty:%s", hv.SafePath())
-	}
-	data, ok := secret.Data["data"].(map[string]any)
-	if !ok {
-		err = log.ErrorAndCreateErrorf("unable to read path from Vault:%s", hv.SafePath())
+		log.Errorf(err, "unable to read from Vault path %s", hv.SafePath())
 		return nil, err
 	}
 	return data, nil

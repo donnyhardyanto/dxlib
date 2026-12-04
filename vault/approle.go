@@ -63,6 +63,10 @@ type DXAppRoleClient struct {
 	stopOnce sync.Once
 	stop     chan struct{}
 	done     chan struct{}
+	// stopCtx is cancelled by Stop, so a renewal or login the loop has in
+	// flight ends at once instead of after cfg.Timeout (BUG-112).
+	stopCtx    context.Context
+	stopCancel context.CancelFunc
 
 	// after is time.After; tests replace it to drive the renewal loop.
 	after func(time.Duration) <-chan time.Time
@@ -134,12 +138,15 @@ func NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error) {
 	c.ClearNamespace()
 	c.SetHeaders(http.Header{vault.RequestHeaderName: []string{"true"}})
 	c.SetWrappingLookupFunc(noWrapping)
+	stopCtx, stopCancel := context.WithCancel(context.Background())
 	return &DXAppRoleClient{
-		cfg:    cfg,
-		client: c,
-		stop:   make(chan struct{}),
-		done:   make(chan struct{}),
-		after:  time.After,
+		cfg:        cfg,
+		client:     c,
+		stop:       make(chan struct{}),
+		done:       make(chan struct{}),
+		stopCtx:    stopCtx,
+		stopCancel: stopCancel,
+		after:      time.After,
 	}, nil
 }
 
@@ -303,9 +310,34 @@ func (c *DXAppRoleClient) Stop() {
 	c.stopped = true
 	started := c.started
 	c.mu.Unlock()
-	c.stopOnce.Do(func() { close(c.stop) })
+	c.stopOnce.Do(func() {
+		close(c.stop)
+		if c.stopCancel != nil {
+			c.stopCancel()
+		}
+	})
 	if started {
 		<-c.done
+	}
+}
+
+// requestContext is the context of one request of the renewal loop: it ends
+// after cfg.Timeout or when Stop is called.
+func (c *DXAppRoleClient) requestContext() (context.Context, context.CancelFunc) {
+	parent := c.stopCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	return context.WithTimeout(parent, c.cfg.Timeout)
+}
+
+// stopping reports whether Stop has been called.
+func (c *DXAppRoleClient) stopping() bool {
+	select {
+	case <-c.stop:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -340,11 +372,15 @@ func (c *DXAppRoleClient) renewLoop() {
 			return
 		case <-c.after(wait):
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), c.cfg.Timeout)
+		ctx, cancel := c.requestContext()
 		var err error
 		if !relogin {
 			err = c.Renew(ctx)
 			if err != nil {
+				if c.stopping() {
+					cancel()
+					return
+				}
 				c.report(err)
 			}
 		}
@@ -362,9 +398,12 @@ func (c *DXAppRoleClient) loginWithBackoff() bool {
 	backoff := time.Second
 	failed := false
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), c.cfg.Timeout)
+		ctx, cancel := c.requestContext()
 		err := c.Login(ctx)
 		cancel()
+		if err != nil && c.stopping() {
+			return false
+		}
 		if err == nil {
 			if failed && c.cfg.OnLogin != nil {
 				c.cfg.OnLogin()

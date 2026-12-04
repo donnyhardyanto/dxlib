@@ -204,6 +204,18 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   search by key.
 - **BUG-100, `redis` operations before `Connect`.** Before: a nil pointer panic. Now: an error
   `REDIS_NOT_CONNECTED:<NameId>`. Affected: none that worked before. Do: nothing.
+- **BUG-101, `vault` `VaultMapString`, `VaultMapping`.** Before: a nil pointer panic when `Start` had not run
+  or the path did not exist. Now: an error naming the path. Affected: none that worked before. Do: nothing.
+- **BUG-102, `vault` `VaultMapString`.** Before: keys were replaced one by one in random order, so where one key
+  starts another (`DB`, `DB_PASS`) the result changed from run to run, and a value holding a placeholder was
+  replaced again. Now: the longest placeholder wins and each value is put in as it is. Affected: texts with
+  such keys, or secrets that hold `<prefix>KEY`. Do: nothing, unless a secret relied on the second pass.
+- **BUG-103, `vault` reads.** Before: the context was ignored; a cancelled caller waited up to the client's
+  timeout. Now: the read ends with the context. Affected: callers that pass a short-lived context. Do:
+  nothing.
+- **BUG-112, `vault` `DXAppRoleClient.Stop`.** Before: with a renewal or login in flight it waited up to
+  `Timeout`, then reported the request to `OnAuthError`. Now: the request ends at once and nothing is
+  reported. Affected: services that stop the client at shutdown. Do: nothing.
 
 ## Reporting bugs and contributing
 

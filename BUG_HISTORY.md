@@ -2,6 +2,48 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-112: vault AppRole Stop waited out a renewal or login in flight
+
+- **Reported**: 2026-12-04, in the audit of `vault/`. The renewal loop ran each renewal and login on a
+  context of its own with `AppRoleConfig.Timeout` (30 s by default), which `Stop` did not end. A `Stop` that
+  came while a request hung waited the whole timeout, and the cancelled request was then reported to
+  `OnAuthError` as an auth failure.
+- **Cause**: `vault/approle.go` (`renewLoop`, `loginWithBackoff`, `Stop`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-112`: those requests take a context `Stop`
+  cancels, and a failure after `Stop` ends the loop without a report. `TestAppRoleStopEndsARenewalInFlight`
+  covers it.
+
+## BUG-103: vault reads ignored the caller's context
+
+- **Reported**: 2026-12-04, in the audit of `vault/`. `VaultGetData`, `VaultMapString` and `VaultMapping` (and
+  through them `GetString` and every `Get*OrDefault` and `Get*OrEnvOrDefault` helper) took a context but
+  read with `Logical().Read`, which uses none. A caller whose context was cancelled or timed out waited
+  for the Vault client's own timeout (60 s by default), and the read was not part of the caller's trace.
+- **Cause**: `vault/vault.go`.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-103`: one internal read, `ReadWithContext` with the
+  span's context. `TestVaultReadsHonourContext` covers it.
+
+## BUG-102: VaultMapString replaced placeholders in map order
+
+- **Reported**: 2026-12-04, in the audit of `vault/`. Each key of the secret was replaced in turn with
+  `strings.Replace`, in Go's random map order. With keys `DB` and `DB_PASS`, `VAULT:DB_PASS` became the
+  value of `DB` followed by `_PASS` on some runs; and a value that itself held a placeholder was replaced
+  again by a later key.
+- **Cause**: `vault/vault.go` (`VaultMapString`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-102`: one `strings.NewReplacer` pass, longest
+  placeholder first, so the longest key wins and a replaced value is not scanned again.
+  `TestVaultMapStringLongestKeyAndNoSecondPass` covers it.
+
+## BUG-101: VaultMapString and VaultMapping panicked on a missing client or path
+
+- **Reported**: 2026-12-04, in the audit of `vault/`. Both read `hv.Client.Logical()` and `secret.Data` with no
+  check, the two nil dereferences `VaultGetData` was fixed for on 2026-08-03: a client whose `Start` was not
+  called and a path that does not exist (the Vault API returns no secret and no error for it) ended in a
+  nil pointer panic.
+- **Cause**: `vault/vault.go` (`VaultMapString`, `VaultMapping`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-101`: all three use one read that returns an error
+  naming the path in both cases. `TestVaultMappingFailsNeverPanics` covers it.
+
 ## BUG-100: redis operations on a DXRedis that was not connected panicked
 
 - **Reported**: 2026-12-04, in the audit of `redis/`. `Ping`, `Set`, `Get`, `GetEx`, `MustGet` and `Delete`
