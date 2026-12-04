@@ -2,7 +2,9 @@ package tables
 
 import (
 	"reflect"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/donnyhardyanto/dxlib/api"
 	"github.com/donnyhardyanto/dxlib/base"
@@ -26,13 +28,26 @@ func requestIdentity(aepr *api.DXAPIEndPointRequest) (id, nameId string) {
 		return aepr.CurrentUser.Id, aepr.CurrentUser.LoginId
 	}
 	if aepr.PeerIdentity != "" {
-		nameId = base.ServiceUserNameIdPrefix + aepr.PeerIdentity
-		if len(nameId) > identityNameIdMaxLength {
-			nameId = nameId[:identityNameIdMaxLength]
-		}
-		return base.AnonymousUserId, nameId
+		return base.AnonymousUserId, serviceNameId(aepr.PeerIdentity)
 	}
 	return base.AnonymousUserId, base.AnonymousUserNameId
+}
+
+// serviceNameId is SERVICE:<peerIdentity>, valid UTF-8 and at most
+// identityNameIdMaxLength bytes. The identity may be a certificate's common
+// name, which can hold any UTF-8 (or bytes that are not UTF-8 at all): an
+// invalid sequence is replaced, and the cut backs off to a rune boundary, so
+// the database never refuses the row for an invalid byte sequence.
+func serviceNameId(peerIdentity string) string {
+	nameId := strings.ToValidUTF8(base.ServiceUserNameIdPrefix+peerIdentity, "�")
+	if len(nameId) <= identityNameIdMaxLength {
+		return nameId
+	}
+	cut := identityNameIdMaxLength
+	for cut > 0 && !utf8.RuneStart(nameId[cut]) {
+		cut--
+	}
+	return nameId[:cut]
 }
 
 // dropBuiltInSecurityFields removes from data every key that names a built-in

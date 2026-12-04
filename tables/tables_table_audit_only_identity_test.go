@@ -47,13 +47,17 @@ func TestAuditOnlyAnonymousRequestCannotSetTheIdentity(t *testing.T) {
 	tbl.SetInsertAuditFields(aepr, insert)
 	update := utils.JSON{"last_modified_by_user_id": "7", "last_modified_by_user_nameid": "alice"}
 	tbl.SetUpdateAuditFields(aepr, update)
+	want := map[string]any{
+		"created_by_user_id": "-1", "created_by_user_nameid": "ANONYMOUS",
+		"last_modified_by_user_id": "-1", "last_modified_by_user_nameid": "ANONYMOUS",
+	}
 	for name, data := range map[string]utils.JSON{"insert": insert, "update": update} {
 		for k, v := range data {
 			if k == "created_at" || k == "last_modified_at" {
 				continue
 			}
-			if v != "-1" && v != "ANONYMOUS" {
-				t.Errorf("%s: %s = %v; want -1/ANONYMOUS for a request without a user", name, k, v)
+			if w, ok := want[k]; !ok || v != w {
+				t.Errorf("%s: %s = %v; want %v for a request without a user", name, k, v, w)
 			}
 		}
 	}
