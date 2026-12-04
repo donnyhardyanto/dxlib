@@ -3,21 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-138: index INCLUDE columns were not quoted
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. PostgreSQL and SQL Server index DDL quote
-  the indexed columns but wrote the INCLUDE columns bare: `INCLUDE (Total, order)`. CREATE TABLE quotes
-  every column, so a PostgreSQL column with capitals folded to another name and a reserved word such as
-  `order` was a syntax error on SQL Server.
-- **Cause**: `databases/models/database_model_index.go` (`createPostgreSQLDDL`, `createSQLServerDDL`).
-
-## BUG-137: a MariaDB index with a method put USING between the table and the columns
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. The MariaDB DDL was
-  `CREATE INDEX i ON t USING HASH (c)`; MariaDB and MySQL take the index type before `ON` or after the
-  column list, so the statement was refused with a syntax error.
-- **Cause**: `databases/models/database_model_index.go` (`createMariaDBDDL`).
-
 ## BUG-136: MariaDB views and materialized views of a schema are created in a database named after it
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `FullViewName` and

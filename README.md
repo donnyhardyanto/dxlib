@@ -310,6 +310,12 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   `` `schema.table` ``, the table CREATE TABLE made; `Delete` takes the engine:
   `Delete(db, dbType, where, args...)`. Affected: every caller of `ModelDBTable.Delete` (compile error), and
   MariaDB models with a schema. Do: pass the engine to `Delete`, as the other four helpers take it.
+- **BUG-137, `databases/models` MariaDB index method.** Before: `CREATE INDEX i ON t USING HASH (c)`
+  (refused by MariaDB). Now: `CREATE INDEX i USING HASH ON t (c)`. Affected: MariaDB models with an index
+  method other than BTREE. Do: nothing.
+- **BUG-138, `databases/models` index INCLUDE columns.** Before: written bare. Now: quoted like the indexed
+  columns. Affected: PostgreSQL and SQL Server indexes with INCLUDE; a column with capitals now names the
+  column CREATE TABLE made. Do: nothing.
 
 ## Reporting bugs and contributing
 

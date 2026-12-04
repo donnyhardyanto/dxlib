@@ -145,6 +145,16 @@ func (i *ModelDBIndex) quotedColumns(dbType base.DXDatabaseType, withNulls bool)
 	return strings.Join(cols, ", ")
 }
 
+// quotedInclude returns the INCLUDE column list quoted as the indexed columns
+// and CREATE TABLE quote them (BUG-138).
+func (i *ModelDBIndex) quotedInclude(dbType base.DXDatabaseType) string {
+	cols := make([]string, 0, len(i.Include))
+	for _, col := range i.Include {
+		cols = append(cols, quoteIdent(dbType, col))
+	}
+	return strings.Join(cols, ", ")
+}
+
 // CreateDDL generates DDL script for the index based on databases type
 func (i *ModelDBIndex) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 	switch dbType {
@@ -193,7 +203,7 @@ func (i *ModelDBIndex) createPostgreSQLDDL() string {
 	// Include columns
 	if len(i.Include) > 0 {
 		sb.WriteString(" INCLUDE (")
-		sb.WriteString(strings.Join(i.Include, ", "))
+		sb.WriteString(i.quotedInclude(base.DXDatabaseTypePostgreSQL))
 		sb.WriteString(")")
 	}
 
@@ -235,7 +245,7 @@ func (i *ModelDBIndex) createSQLServerDDL() string {
 	// Include columns
 	if len(i.Include) > 0 {
 		sb.WriteString(" INCLUDE (")
-		sb.WriteString(strings.Join(i.Include, ", "))
+		sb.WriteString(i.quotedInclude(base.DXDatabaseTypeSQLServer))
 		sb.WriteString(")")
 	}
 
@@ -259,14 +269,17 @@ func (i *ModelDBIndex) createMariaDBDDL() string {
 	}
 	sb.WriteString("INDEX ")
 	sb.WriteString(quoteIdent(base.DXDatabaseTypeMariaDB, i.Name))
-	sb.WriteString(" ON ")
-	sb.WriteString(i.qualifiedOwnerName(base.DXDatabaseTypeMariaDB))
 
-	// Method (MySQL/MariaDB supports BTREE and HASH for some storage engines)
+	// Method (MySQL/MariaDB supports BTREE and HASH for some storage engines).
+	// The index type goes before ON: between the table and the columns it is a
+	// syntax error (BUG-137).
 	if i.Method != "" && i.Method != ModelDBIndexMethodBTree {
 		sb.WriteString(" USING ")
 		sb.WriteString(string(i.Method))
 	}
+
+	sb.WriteString(" ON ")
+	sb.WriteString(i.qualifiedOwnerName(base.DXDatabaseTypeMariaDB))
 
 	// Columns
 	sb.WriteString(" (")
