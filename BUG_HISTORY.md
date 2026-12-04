@@ -2,6 +2,28 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-114: sqlfile split a dollar-quoted body whose text starts right after the tag
+
+- **Reported**: 2026-12-04, in the audit of `databases/`. The dollar-quote tag was read as `$` followed by any
+  run of letters, digits and `$`, and taken for a tag only when that run ended in `$`. In `$$BEGIN ... END$$`
+  or `$body$BEGIN` the run goes on into the body, so the quote was not seen and the first `;` inside the
+  function ended the statement: the script failed with a syntax error, or ran half a function.
+- **Cause**: `databases/sqlfile/sqlfile.go` (`splitSQLStatements`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-114`: the tag is read as PostgreSQL defines it,
+  `$$` or `$name$` with a name that starts with a letter or underscore, so the body may start right after
+  it; a `$` that continues an identifier or starts a positional parameter (`$1`) opens no quote.
+  `TestSplitDollarQuotedBodies` covers it.
+
+## BUG-113: sqlfile mangled every non-ASCII character of a script
+
+- **Reported**: 2026-12-04, in the audit of `databases/`. `splitSQLStatements` read the script byte by byte
+  and wrote each byte with `WriteRune(rune(b))`, so every byte of a multi-byte UTF-8 character became a
+  character of its own: `'café'` was executed as `'cafÃ©'`. Seed data, comments kept in literals and
+  non-ASCII identifiers loaded through `SqlFile` or `DXDatabase.ExecuteFile` were stored wrong.
+- **Cause**: `databases/sqlfile/sqlfile.go` (`splitSQLStatements`, `addChar`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-113`: the splitter copies bytes, so a character
+  comes out as it went in. `TestSplitKeepsNonASCIIText` covers it.
+
 ## BUG-099: redis pool settings from a configuration file were ignored
 
 - **Reported**: 2026-12-04, in the audit of `redis/`. `pool_size`, `min_idle_conns`, `max_conn_age_minutes` and

@@ -31,8 +31,11 @@ func newSQLTokenizer() *sqlTokenizer {
 	}
 }
 
-func (st *sqlTokenizer) addChar(ch rune) {
-	st.currentStmt.WriteRune(ch)
+// addChar copies one byte of the script. The script is walked byte by byte,
+// and every byte that is part of a multi-byte UTF-8 character is copied as it
+// is, so the character comes out whole.
+func (st *sqlTokenizer) addChar(ch byte) {
+	st.currentStmt.WriteByte(ch)
 }
 
 func (st *sqlTokenizer) endStatement() {
@@ -134,26 +137,24 @@ func splitSQLStatements(content string) []string {
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 
 	for i := 0; i < len(content); i++ {
-		ch := rune(content[i])
+		ch := content[i]
 
 		// Handle dollar quotes (PostgreSQL)
 		if ch == '$' && !tokenizer.inSingleQuote && !tokenizer.inDoubleQuote {
 			if !tokenizer.inDollarQuote {
-				// Look ahead for dollar quote tag
-				j := i + 1
-				for j < len(content) && (isIdentChar(rune(content[j])) || content[j] == '$') {
-					j++
-				}
-				if j < len(content) && content[j-1] == '$' {
-					tokenizer.dollarQuoteTag = content[i:j]
+				if tag := dollarQuoteTagAt(content, i); tag != "" {
+					tokenizer.dollarQuoteTag = tag
 					tokenizer.inDollarQuote = true
-					tokenizer.addChar(ch)
+					for k := 0; k < len(tag); k++ {
+						tokenizer.addChar(content[i+k])
+					}
+					i += len(tag) - 1
 					continue
 				}
 			} else if strings.HasPrefix(content[i:], tokenizer.dollarQuoteTag) {
 				tokenizer.inDollarQuote = false
 				for k := 0; k < len(tokenizer.dollarQuoteTag); k++ {
-					tokenizer.addChar(rune(content[i+k]))
+					tokenizer.addChar(content[i+k])
 				}
 				i += len(tokenizer.dollarQuoteTag) - 1
 				tokenizer.dollarQuoteTag = ""
@@ -217,7 +218,7 @@ func splitSQLStatements(content string) []string {
 		// Handle whitespace
 		if isWhitespace(ch) {
 			if !tokenizer.inSingleQuote && !tokenizer.inDoubleQuote && !tokenizer.inDollarQuote {
-				if tokenizer.currentStmt.Len() > 0 && !isWhitespace(rune(tokenizer.currentStmt.String()[tokenizer.currentStmt.Len()-1])) {
+				if tokenizer.currentStmt.Len() > 0 && !isWhitespace(tokenizer.currentStmt.String()[tokenizer.currentStmt.Len()-1]) {
 					tokenizer.addChar(' ')
 				}
 			} else {
@@ -358,15 +359,39 @@ func (s *SqlFile) Exec(db *sql.DB) (res []sql.Result, err error) {
 }
 
 // Helper functions
-func isWhitespace(ch rune) bool {
+func isWhitespace(ch byte) bool {
 	return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
 }
 
-func isIdentChar(ch rune) bool {
+// isIdentChar reports a byte that may continue an identifier. A byte of 0x80
+// or above is part of a non-ASCII character, which PostgreSQL also allows.
+func isIdentChar(ch byte) bool {
 	return (ch >= 'a' && ch <= 'z') ||
 		(ch >= 'A' && ch <= 'Z') ||
 		(ch >= '0' && ch <= '9') ||
-		ch == '_'
+		ch == '_' || ch >= 0x80
+}
+
+// dollarQuoteTagAt returns the dollar-quote tag that opens at content[i], or
+// "" when the '$' there opens none. PostgreSQL's tag is $$ or $name$, where
+// name starts with a letter or underscore and goes on with letters, digits and
+// underscores; the body may start right after the closing '$'. A '$' that
+// continues an identifier (a$b) or starts a positional parameter ($1) opens
+// no quote.
+func dollarQuoteTagAt(content string, i int) string {
+	if i > 0 && (isIdentChar(content[i-1]) || content[i-1] == '$') {
+		return ""
+	}
+	j := i + 1
+	if j < len(content) && (isIdentChar(content[j]) && !(content[j] >= '0' && content[j] <= '9')) {
+		for j < len(content) && isIdentChar(content[j]) {
+			j++
+		}
+	}
+	if j < len(content) && content[j] == '$' {
+		return content[i : j+1]
+	}
+	return ""
 }
 
 // saveTx handles transaction commit/rollback

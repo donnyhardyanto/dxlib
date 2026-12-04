@@ -245,6 +245,12 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   used; a value that is not a whole number from 0 up is logged as a warning and the default applies.
   Affected: services whose configuration sets them; the pool now has the size the file asks for. Do: check
   those values before upgrading.
+- **BUG-113 and BUG-114, `databases/sqlfile` (`SqlFile`, `DXDatabase.ExecuteFile`).** Before: every non-ASCII
+  character of a script was executed as two to four wrong characters (`'café'` became `'cafÃ©'`), and a
+  PostgreSQL function body that starts right after its dollar-quote tag (`$$BEGIN`) was split at its first
+  `;`. Now: the text is executed as written, and such a body stays one statement. Affected: scripts with
+  non-ASCII text, which stored it wrong, and scripts with such bodies, which failed. Do: check data loaded
+  from such scripts before the upgrade.
 
 ## Reporting bugs and contributing
 
