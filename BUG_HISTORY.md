@@ -2,6 +2,55 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-119: the database manager hid configuration errors and panicked on a missing configuration
+
+- **Reported**: 2026-12-04, in the audit of `databases/`. `ConnectAll` and `ConnectAllAtStart` replaced the
+  error of `ApplyFromConfiguration` with "Cannot configure to databases X to connect", so the reason (the
+  missing section, the unsupported `database_type`) was lost. `LoadFromConfiguration` dereferenced the
+  configuration without checking it was loaded, and panicked on an unknown name.
+- **Cause**: `databases/database_manager.go`.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-119`: both connect functions return
+  "cannot configure database X to connect: <reason>", and `LoadFromConfiguration` returns an error naming a
+  configuration that is not loaded. `TestManagerErrorsKeepTheirReason` covers it.
+
+## BUG-118: DXDatabaseManager.NewDatabaseScript wrote its map without the lock
+
+- **Reported**: 2026-12-04, in the audit of `databases/`. `Databases` is guarded by the manager's mutex,
+  `Scripts` was not: two goroutines registering scripts are a concurrent map write, a fatal error in Go.
+- **Cause**: `databases/database_manager.go` (`NewDatabaseScript`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-118`: the write takes the manager's lock.
+  `TestNewDatabaseScriptConcurrent` covers it.
+
+## BUG-117: IsErrorType matched every error against a target with an empty message
+
+- **Reported**: 2026-12-04, in the audit of `databases/`. The text fallback is
+  `strings.Contains(err.Error(), target.Error())`, which is true for any error when the target's text is
+  empty.
+- **Cause**: `databases/database_error_checker.go` (`IsErrorType`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-117`: a target without text matches by identity
+  (`errors.Is`) only. `TestIsErrorTypeWithAnEmptyTarget` covers it.
+
+## BUG-116: IsConnectionError took Oracle errors that name a "timeout" table for connection errors
+
+- **Reported**: 2026-12-04, in the audit of `databases/`. PostgreSQL, MariaDB and SQL Server errors are judged
+  by their code; an Oracle error fell through to the text match, where any message holding "timeout",
+  "socket", "no connection" and the like counts. `ORA-00942: table or view "APP"."SESSION_TIMEOUT" does not
+  exist` was taken for a lost connection: retried, and reported as `ERROR_DB_NOT_CONNECTED`.
+- **Cause**: `databases/database_error_checker.go` (`IsConnectionError`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-116`: a `*network.OracleError` is judged by its
+  code (ORA-03113, 03114, 03135, 03136, 12170, 12224, 12514, 12537, 12541, 12547, 12560), like the other
+  drivers. `TestIsConnectionErrorReadsOracleErrorsByCode` covers it.
+
+## BUG-115: CheckDatabaseError dropped the driver error it relabelled
+
+- **Reported**: 2026-12-04, in the audit of `databases/`. `ReplaceErrorMessage` keeps the cause only when the
+  error carries a stack trace; a driver error (`*pgconn.PgError`, `*mysql.MySQLError`, `io.EOF`) carries
+  none, so the relabelled `ERROR_DB_DUPLICATE_KEY` or `ERROR_DB_NOT_CONNECTED` error was a new error with
+  the text alone, and `errors.Is` / `errors.As` on it no longer found the driver error.
+- **Cause**: `databases/database_error_checker.go` (`ReplaceErrorMessage`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-115`: an error without a stack is kept as the cause
+  of the relabelled error, with the stack of the call. `TestCheckDatabaseErrorKeepsTheDriverError` covers it.
+
 ## BUG-114: sqlfile split a dollar-quoted body whose text starts right after the tag
 
 - **Reported**: 2026-12-04, in the audit of `databases/`. The dollar-quote tag was read as `$` followed by any

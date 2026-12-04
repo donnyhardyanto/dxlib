@@ -251,6 +251,19 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   `;`. Now: the text is executed as written, and such a body stays one statement. Affected: scripts with
   non-ASCII text, which stored it wrong, and scripts with such bodies, which failed. Do: check data loaded
   from such scripts before the upgrade.
+- **BUG-115, `databases` `CheckDatabaseError` / `ReplaceErrorMessage`.** Before: a relabelled driver error
+  (`ERROR_DB_DUPLICATE_KEY`, `ERROR_DB_NOT_CONNECTED`) no longer held the driver error, so `errors.Is` and
+  `errors.As` on it failed. Now: the driver error is its cause. Affected: code that tests those errors with
+  `errors.Is` / `errors.As`, which now matches. Do: nothing.
+- **BUG-116, `databases` `IsConnectionError` on Oracle.** Before: an Oracle error whose text held "timeout",
+  "socket" and the like (a table named `SESSION_TIMEOUT`) counted as a lost connection and was retried. Now:
+  Oracle errors are judged by their ORA code. Affected: Oracle services. Do: nothing.
+- **BUG-117, `databases` `IsErrorType`.** Before: a target error with an empty message matched every error.
+  Now: it matches only itself. Affected: callers passing such a target. Do: nothing.
+- **BUG-119, `databases` `DXDatabaseManager`.** Before: `ConnectAll` and `ConnectAllAtStart` failed with
+  "Cannot configure to databases X to connect" and no reason; `LoadFromConfiguration` panicked on a name
+  that is not loaded. Now: "cannot configure database X to connect: <reason>", and an error for the missing
+  configuration. Affected: log searches on the old text. Do: search on the new text.
 
 ## Reporting bugs and contributing
 

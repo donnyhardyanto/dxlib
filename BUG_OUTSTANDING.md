@@ -3,43 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-115: CheckDatabaseError dropped the driver error it relabelled
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. `ReplaceErrorMessage` keeps the cause only when the
-  error carries a stack trace; a driver error (`*pgconn.PgError`, `*mysql.MySQLError`, `io.EOF`) carries
-  none, so the relabelled `ERROR_DB_DUPLICATE_KEY` or `ERROR_DB_NOT_CONNECTED` error was a new error with
-  the text alone, and `errors.Is` / `errors.As` on it no longer found the driver error.
-- **Cause**: `databases/database_error_checker.go` (`ReplaceErrorMessage`).
-
-## BUG-116: IsConnectionError took Oracle errors that name a "timeout" table for connection errors
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. PostgreSQL, MariaDB and SQL Server errors are judged
-  by their code; an Oracle error fell through to the text match, where any message holding "timeout",
-  "socket", "no connection" and the like counts. `ORA-00942: table or view "APP"."SESSION_TIMEOUT" does not
-  exist` was taken for a lost connection: retried, and reported as `ERROR_DB_NOT_CONNECTED`.
-- **Cause**: `databases/database_error_checker.go` (`IsConnectionError`).
-
-## BUG-117: IsErrorType matched every error against a target with an empty message
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. The text fallback is
-  `strings.Contains(err.Error(), target.Error())`, which is true for any error when the target's text is
-  empty.
-- **Cause**: `databases/database_error_checker.go` (`IsErrorType`).
-
-## BUG-118: DXDatabaseManager.NewDatabaseScript wrote its map without the lock
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. `Databases` is guarded by the manager's mutex,
-  `Scripts` was not: two goroutines registering scripts are a concurrent map write, a fatal error in Go.
-- **Cause**: `databases/database_manager.go` (`NewDatabaseScript`).
-
-## BUG-119: the database manager hid configuration errors and panicked on a missing configuration
-
-- **Reported**: 2026-12-04, in the audit of `databases/`. `ConnectAll` and `ConnectAllAtStart` replaced the
-  error of `ApplyFromConfiguration` with "Cannot configure to databases X to connect", so the reason (the
-  missing section, the unsupported `database_type`) was lost. `LoadFromConfiguration` dereferenced the
-  configuration without checking it was loaded, and panicked on an unknown name.
-- **Cause**: `databases/database_manager.go`.
-
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and

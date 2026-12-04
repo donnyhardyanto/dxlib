@@ -113,14 +113,19 @@ func ReplaceErrorMessage(originalErr error, newMessage string) error {
 
 	st, ok := originalErr.(stackTracer)
 	if !ok {
-		// If the original error doesn't have a stack trace, just return a new error
-		return errors.New(newMessage)
+		// A driver error (or io.EOF) carries no stack: take this call's, and
+		// keep the error itself as the cause, so errors.Is and errors.As still
+		// find it under the new message.
+		st, _ = errors.New(newMessage).(stackTracer)
+	}
+	var stack errors.StackTrace
+	if st != nil {
+		stack = st.StackTrace()
 	}
 
-	// Create a new error with the new message and the original stack trace
 	return &StackTraceError{
 		message:    newMessage,
-		stackTrace: st.StackTrace(),
+		stackTrace: stack,
 		cause:      errors.Cause(originalErr), // Preserve the original cause if it exists
 	}
 }
@@ -372,6 +377,27 @@ func IsConnectionError(err error) bool {
 		return connectionErrors[mssqlErr.Number]
 	}
 
+	// Oracle (go-ora) errors are judged by their code like the others: the
+	// text match below would take a table or column whose name holds
+	// "timeout" or "socket" for a lost connection.
+	if oraErr, ok := errors.Cause(err).(*network.OracleError); ok {
+		switch oraErr.ErrCode {
+		case 3113, // end-of-file on communication channel
+			3114,  // not connected to ORACLE
+			3135,  // connection lost contact
+			3136,  // inbound connection timed out
+			12170, // connect timeout occurred
+			12224, // no listener
+			12514, // listener does not know of service
+			12537, // connection closed
+			12541, // no listener
+			12547, // lost contact
+			12560: // protocol adapter error
+			return true
+		}
+		return false
+	}
+
 	// Error string pattern matching
 	errMsg := strings.ToLower(err.Error())
 
@@ -410,5 +436,10 @@ func IsErrorType(err, target error) bool {
 		return false
 	}
 
-	return errors.Is(err, target) || strings.Contains(err.Error(), target.Error())
+	if errors.Is(err, target) {
+		return true
+	}
+	// Every text contains the empty string: a target without text matches by
+	// identity only.
+	return target.Error() != "" && strings.Contains(err.Error(), target.Error())
 }

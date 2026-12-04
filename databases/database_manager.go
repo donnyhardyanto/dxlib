@@ -14,7 +14,7 @@ type DXDatabaseManager struct {
 	// the first request for a tenant after a restart takes the create branch
 	// while other requests are reading -- and a concurrent map read and write
 	// is a fatal error in Go that no recover can catch.
-	mu        sync.RWMutex
+	mu        sync.RWMutex // also guards Scripts
 	Databases map[string]*DXDatabase
 	Scripts   map[string]*DXDatabaseScript
 }
@@ -46,7 +46,10 @@ func (dm *DXDatabaseManager) NewDatabase(nameId string, isConnectAtStart, mustBe
 }
 
 func (dm *DXDatabaseManager) LoadFromConfiguration(configurationNameId string) (err error) {
-	configuration := dxlibv3Configuration.Manager.Configurations[configurationNameId]
+	configuration, ok := dxlibv3Configuration.Manager.Configurations[configurationNameId]
+	if !ok || configuration == nil || configuration.Data == nil {
+		return log.Log.ErrorAndCreateErrorf("database configuration %q is not loaded", configurationNameId)
+	}
 	isConnectAtStart := false
 	mustConnected := false
 	for k, v := range *configuration.Data {
@@ -79,8 +82,7 @@ func (dm *DXDatabaseManager) ConnectAllAtStart() (err error) {
 		for _, v := range databases {
 			err := v.ApplyFromConfiguration()
 			if err != nil {
-				err = log.Log.ErrorAndCreateErrorf("Cannot configure to databases %s to connect", v.NameId)
-				return err
+				return log.Log.ErrorAndCreateErrorf("cannot configure database %s to connect: %v", v.NameId, err)
 			}
 			if v.IsConnectAtStart {
 				err = v.Connect()
@@ -98,8 +100,7 @@ func (dm *DXDatabaseManager) ConnectAll(configurationNameId string) (err error) 
 	for _, v := range dm.Snapshot() {
 		err := v.ApplyFromConfiguration()
 		if err != nil {
-			err = log.Log.ErrorAndCreateErrorf("Cannot configure to databases %s to connect", v.NameId)
-			return err
+			return log.Log.ErrorAndCreateErrorf("cannot configure database %s to connect: %v", v.NameId, err)
 		}
 		err = v.Connect()
 		if err != nil {
@@ -178,6 +179,8 @@ func (dm *DXDatabaseManager) NewDatabaseScript(nameId string, files []string) *D
 		NameId: nameId,
 		Files:  files,
 	}
+	dm.mu.Lock()
+	defer dm.mu.Unlock()
 	dm.Scripts[nameId] = &ds
 	return &ds
 }
