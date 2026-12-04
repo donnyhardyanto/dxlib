@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-076: MaskForLog logged typed maps and slices whole, credentials inside included
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `MaskForLog` and `MaskForAnswer` walked only
+  `map[string]any`, `[]any` and `[]map[string]any`. A `map[string]string` (the Go form of a map-string-string
+  parameter, or a header map), a `map[string][]string` or a `[]string` under a key with no rule was handed to
+  the leaf masker as one value and, under default-allow, logged as it was: a `password` inside it went out in
+  clear. A PII rule on such a slice masked the `%v` of the whole slice instead of each element.
+- **Cause**: `utils/utils.go` (`maskForLogValue`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-076`: any map with string keys and any slice or
+  array except `[]byte` is copied into `map[string]any` or `[]any` and walked like one.
+  `TestMaskForLog_WalksTypedMapsAndSlices` covers it.
+
 ## BUG-075: utils/json.DeepMerge panicked on a nil target map
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. `DeepMerge(nil, x)` with a nil `utils.JSON` took the map

@@ -128,6 +128,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   the error, or read the value as a float.
 - **BUG-075, `utils/json` `DeepMerge`.** Before: a nil target panicked. Now: a new map is returned. Affected:
   none that worked. Do: nothing.
+- **BUG-076, `utils` `MaskForLog` and `MaskForAnswer`.** Before: a `map[string]string`, `map[string][]string`
+  or `[]string` was logged as one value, so a credential inside it went out in clear. Now: typed maps with
+  string keys and typed slices are walked like `map[string]any` and `[]any`, each field and element masked
+  under its own key; in the output they are `map[string]any` and `[]any`. Affected: log readers, and code
+  that type-asserts the masked copy. Do: rotate any secret a log may hold; assert the generic types.
 
 ## Reporting bugs and contributing
 

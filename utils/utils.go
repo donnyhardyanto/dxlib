@@ -10,6 +10,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"reflect"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -1713,7 +1714,45 @@ func maskForLogValue(key string, v any, inherited *MaskRule, showRaw bool) any {
 		}
 		return out
 	default:
+		if walked, ok := asWalkableContainer(v); ok {
+			return maskForLogValue(key, walked, inherited, showRaw)
+		}
 		return maskLeaf(key, v, inherited, showRaw)
+	}
+}
+
+// asWalkableContainer copies a typed container the walk would otherwise pass to
+// maskLeaf whole (map[string]string, map[string][]string, []string, []int...)
+// into a map[string]any or []any, so its contents are masked field by field.
+// A map with keys that are not strings, a nil map or slice, and []byte stay
+// leaves.
+func asWalkableContainer(v any) (any, bool) {
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Map:
+		if rv.IsNil() || rv.Type().Key().Kind() != reflect.String {
+			return nil, false
+		}
+		out := make(map[string]any, rv.Len())
+		iter := rv.MapRange()
+		for iter.Next() {
+			out[iter.Key().String()] = iter.Value().Interface()
+		}
+		return out, true
+	case reflect.Slice, reflect.Array:
+		if rv.Kind() == reflect.Slice && rv.IsNil() {
+			return nil, false
+		}
+		if rv.Type().Elem().Kind() == reflect.Uint8 {
+			return nil, false
+		}
+		out := make([]any, rv.Len())
+		for i := range out {
+			out[i] = rv.Index(i).Interface()
+		}
+		return out, true
+	default:
+		return nil, false
 	}
 }
 
