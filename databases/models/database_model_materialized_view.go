@@ -443,7 +443,7 @@ func (mv *ModelDBMaterializedView) buildColumnExpr(col ModelDBViewColumn, dbType
 
 		if col.SourceTable != nil {
 			// ModelDBField from a joined table: table.field_name
-			expr = col.SourceTable.FullName() + "." + fieldName
+			expr = col.SourceTable.referenceName(dbType) + "." + fieldName
 		} else {
 			// ModelDBField from the main table: main_table.field_name
 			expr = mv.FromTable.referenceName(dbType) + "." + fieldName
@@ -467,7 +467,7 @@ func (mv *ModelDBMaterializedView) buildJoinClause(join ModelDBJoin, dbType base
 	if join.TargetTableName != "" {
 		targetTableName = join.TargetTableName
 	} else if join.TargetTable != nil {
-		targetTableName = join.TargetTable.FullName()
+		targetTableName = join.TargetTable.referenceName(dbType)
 	} else {
 		return "", fmt.Errorf("join must have either TargetTable or TargetTableName")
 	}

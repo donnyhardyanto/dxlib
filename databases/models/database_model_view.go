@@ -489,7 +489,7 @@ func (v *ModelDBView) buildColumnExpr(col ModelDBViewColumn, dbType base.DXDatab
 
 		if col.SourceTable != nil {
 			// ModelDBField from a joined table: table.field_name
-			expr = col.SourceTable.FullName() + "." + fieldName
+			expr = col.SourceTable.referenceName(dbType) + "." + fieldName
 		} else {
 			// ModelDBField from the main table: main_table.field_name
 			expr = v.FromTable.referenceName(dbType) + "." + fieldName
@@ -543,7 +543,7 @@ func (v *ModelDBView) buildJoinClause(join ModelDBJoin, dbType base.DXDatabaseTy
 	if join.TargetTableName != "" {
 		targetTableName = join.TargetTableName
 	} else if join.TargetTable != nil {
-		targetTableName = join.TargetTable.FullName()
+		targetTableName = join.TargetTable.referenceName(dbType)
 	} else {
 		return "", fmt.Errorf("join must have either TargetTable or TargetTableName")
 	}

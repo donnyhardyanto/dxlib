@@ -99,6 +99,12 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   `database_model_trigger.go` (`FullTableName` used in DDL).
 - **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-126`: a private `referenceName` gives the table as CREATE TABLE names it; on MariaDB that is
   `qualifiedTableName`, elsewhere the name stays as before. `TestMariaDBReferencesTheTableAsCreated` covers it.
+- **Fixed for joins**: 2026-12-04, in the second commit that says `Fixes BUG-126`: the first fix left a
+  joined table and its columns written with the entity's `schema.name` (`ModelDBEntity.FullName`), wrong on
+  MariaDB and, on every engine, without the table suffix or physical name. A private
+  `ModelDBEntity.referenceName` resolves a table entity to its `ModelDBTable` and names it as CREATE TABLE
+  made it; a view entity keeps `FullName` (BUG-136). `TestJoinedTableIsNamedAsCreated` covers views and
+  materialized views on MariaDB and PostgreSQL.
 
 ## BUG-125: an export with an unknown Timezone ignored it without a word
 

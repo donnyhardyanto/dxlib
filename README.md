@@ -287,11 +287,14 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   own zone. Now: `ExportQueryResults` and `ExportToStream` fail with "unknown export timezone". Affected:
   callers passing a zone name the Go time database does not know. Do: pass an IANA name such as
   `Asia/Jakarta`, or "" for the timestamps' own zone.
-- **BUG-126, `databases/models` MariaDB views and triggers.** Before: a table of a schema was named
-  `schema.table` (database `schema`) in view, materialized view and trigger DDL. Now: `` `schema.table` ``,
-  the table CREATE TABLE made. Affected: MariaDB models with a schema. Do: re-create those triggers, and
-  those views and materialized views for the table they read; their own names are still wrong (BUG-136,
-  open).
+- **BUG-126, `databases/models` views, materialized views and triggers.** Before: a table of a schema was
+  named `schema.table` (database `schema`) in view, materialized view and trigger DDL on MariaDB, and a
+  joined table (the JOIN target and its columns) was named by its model name on every engine, without
+  `UseTableSuffix` or `PhysicalTableName`. Now: every table a view, materialized view or trigger reads is
+  named as CREATE TABLE made it (`` `schema.table` `` on MariaDB, the suffix or physical name everywhere); a
+  joined view keeps its own name. Affected: MariaDB models with a schema; on any engine, views joining a
+  table that has a suffix or a physical name. Do: re-create those triggers, views and materialized views;
+  on MariaDB the views' own names are still wrong (BUG-136, open).
 - **BUG-127, `databases/models` generated columns.** Before: the column name was unquoted. Now: quoted like
   every other column, except a PostgreSQL name with capitals (unchanged). Affected: none for plain lower-case
   names. Do: nothing.
