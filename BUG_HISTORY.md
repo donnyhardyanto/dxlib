@@ -2,6 +2,56 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-080: GetAllActualBindingAddress and TimeSubToString panicked on input they could refuse
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `GetAllActualBindingAddress` read the part after `:`
+  without checking there was one, so an address without a port panicked with an index out of range, and a
+  bracketed IPv6 address split at the wrong colon. `TimeSubToString` asserted `time.Time` on both values
+  and panicked on anything else.
+- **Cause**: `utils/utils.go` (`GetAllActualBindingAddress`, `TimeSubToString`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-080`: the address is split with
+  `net.SplitHostPort` and one without a port gives nil; a value that is not a `time.Time` gives `""`, as nil
+  already did. `TestBindingAddressAndTimeSubDoNotPanic` covers it.
+
+## BUG-079: the utils integer conversions truncated fractions and let out-of-range floats through
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `ConvertToInt64` and `ConvertToInt` (which
+  `databases/db` uses for counts) turned `1.5` into `1` with no error, and they, `ConvertToInterfaceIntFromAny`
+  and `ConvertToInterfaceInt64FromAny` passed a whole float outside the type's range, such as `1e300`,
+  through a bare conversion, whose result Go leaves to the platform. `ConvertToInt` and
+  `ConvertToInterfaceIntFromAny` narrowed an `int64` to `int` unchecked.
+- **Cause**: `utils/utils.go` (`ConvertToInt64`, `ConvertToInt`, `ConvertToInterfaceIntFromAny`,
+  `ConvertToInterfaceInt64FromAny`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-079`: a fraction, NaN, an infinity or a value
+  outside the type's range is refused with `FLOAT_NUMBER_IS_NOT_INTEGER`, `FLOAT_NUMBER_OUT_OF_RANGE` or
+  `INTEGER_OUT_OF_RANGE_FOR_INT`. `TestIntegerConversionsRefuseWhatTheTypeCannotHold` covers it.
+
+## BUG-078: ConvertToInterface*FromAny refused nil, and the array one refused every array
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. The functions switched on `go/types.Nil` and
+  `go/types.Array`, struct types of the Go type checker that no value passed here ever has. So
+  `ConvertToInterfaceBoolFromAny`, `...IntFromAny`, `...Int64FromAny`, `...Float64FromAny` and
+  `ConvertToMapStringInterfaceFromAny` refused a nil instead of giving nil as written, and
+  `ConvertToInterfaceArrayInterfaceFromAny` refused every `[]any`.
+- **Cause**: `utils/utils.go`.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-078`: the cases are `nil` and `[]any`; the
+  string and array forms still refuse nil with `VALUE_CANT_BE_NIL`, as written.
+  `TestConvertToInterfaceFromAnyHandlesNilAndArrays` covers it.
+
+## BUG-077: IsValuesMatch took two different row ids past 2^53 for the same one
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `IsValuesMatch` compared every pair of numbers as
+  float64, so `2^53` and `2^53 + 1` (and any two neighbouring ids up there, the range time-based id
+  generators use) matched. `tables`' unique-field check on insert and update calls it to tell the caller's
+  own row from another one holding the same unique value, so a duplicate went through as the caller's own
+  row. Two `[]byte` values panicked on `==`, and `int32`, `uint64` and other widths never matched an equal
+  `int64`.
+- **Cause**: `utils/utils.go` (`IsValuesMatch`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-077`: integers of any width are compared as
+  integers; an integer matches a float only when the float is that whole number and within 2^53; `[]byte`
+  is compared by content; maps, slices and other values that cannot be compared never match.
+  `TestIsValuesMatchComparesIdsExactly` covers it.
+
 ## BUG-076: MaskForLog logged typed maps and slices whole, credentials inside included
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. `MaskForLog` and `MaskForAnswer` walked only

@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"go/types"
 	"math"
 	"net"
 	"os"
@@ -144,10 +143,12 @@ func GetAllMachineIP4s() []string {
 // If the configured IP is not found on the machine, it returns all available IPs with the configured port.
 func GetAllActualBindingAddress(configuredBindingAddress string) []string {
 
-	// Split the config value to get the IP and port
-	splitConfig := strings.Split(configuredBindingAddress, ":")
-	configIP := splitConfig[0]
-	port := splitConfig[1]
+	// Split the config value to get the IP and port; without a port there is
+	// nothing to bind to.
+	configIP, port, err := net.SplitHostPort(configuredBindingAddress)
+	if err != nil {
+		return nil
+	}
 
 	// Get all binding IPs
 	ips := GetAllMachineIP4s()
@@ -312,8 +313,11 @@ func TimeSubToString(t1 any, t2 any) (r string) {
 	if t2 == nil {
 		return ""
 	}
-	dt1 := t1.(time.Time)
-	dt2 := t2.(time.Time)
+	dt1, ok1 := t1.(time.Time)
+	dt2, ok2 := t2.(time.Time)
+	if !ok1 || !ok2 {
+		return ""
+	}
 	d := dt2.Sub(dt1)
 	return d.String()
 }
@@ -321,7 +325,7 @@ func TimeSubToString(t1 any, t2 any) (r string) {
 // ConvertToInterfaceBoolFromAny converts a value of any type to a boolean interface.
 func ConvertToInterfaceBoolFromAny(v any) (r any, err error) {
 	switch v.(type) {
-	case types.Nil:
+	case nil:
 		r = nil
 		break
 	case bool:
@@ -361,7 +365,7 @@ func ConvertToInterfaceBoolFromAny(v any) (r any, err error) {
 // ConvertToInterfaceIntFromAny converts a value of any type to an integer interface.
 func ConvertToInterfaceIntFromAny(v any) (r any, err error) {
 	switch v.(type) {
-	case types.Nil:
+	case nil:
 		r = nil
 		break
 	case string:
@@ -380,23 +384,25 @@ func ConvertToInterfaceIntFromAny(v any) (r any, err error) {
 		r = v.(int)
 		break
 	case int64:
-		r = int(v.(int64))
+		i := v.(int64)
+		if strconv.IntSize < 64 && (i < math.MinInt || i > math.MaxInt) {
+			return nil, errors.Errorf("INTEGER_OUT_OF_RANGE_FOR_INT:%d", i)
+		}
+		r = int(i)
 		break
 	case float32:
-		f := float64(v.(float32))
-		if (math.Ceil(f) - f) != 0 {
-			err := errors.New(fmt.Sprintf("FLOAT_NUMBER_IS_NOT_INTEGER:%v", v))
+		i, err := floatToInt64Exact(float64(v.(float32)), strconv.IntSize)
+		if err != nil {
 			return nil, err
 		}
-		r = int(f)
+		r = int(i)
 		break
 	case float64:
-		f := v.(float64)
-		if (math.Ceil(f) - f) != 0 {
-			err := errors.New(fmt.Sprintf("FLOAT_NUMBER_IS_NOT_INTEGER:%v", v))
+		i, err := floatToInt64Exact(v.(float64), strconv.IntSize)
+		if err != nil {
 			return nil, err
 		}
-		r = int(f)
+		r = int(i)
 		break
 	default:
 		err := errors.New(fmt.Sprintf("TYPE_IS_NOT_CONVERTABLE_TO_INT:%T", v))
@@ -408,7 +414,7 @@ func ConvertToInterfaceIntFromAny(v any) (r any, err error) {
 // ConvertToInterfaceInt64FromAny converts a value of any type to an int64 interface.
 func ConvertToInterfaceInt64FromAny(v any) (r any, err error) {
 	switch v.(type) {
-	case types.Nil:
+	case nil:
 		r = nil
 		break
 	case string:
@@ -430,20 +436,18 @@ func ConvertToInterfaceInt64FromAny(v any) (r any, err error) {
 		r = v.(int64)
 		break
 	case float32:
-		f := float64(v.(float32))
-		if (math.Ceil(f) - f) != 0 {
-			err := errors.New(fmt.Sprintf("FLOAT_NUMBER_IS_NOT_INTEGER:%v", v))
+		i, err := floatToInt64Exact(float64(v.(float32)), 64)
+		if err != nil {
 			return nil, err
 		}
-		r = int64(f)
+		r = i
 		break
 	case float64:
-		f := v.(float64)
-		if (math.Ceil(f) - f) != 0 {
-			err := errors.New(fmt.Sprintf("FLOAT_NUMBER_IS_NOT_INTEGER:%v", v))
+		i, err := floatToInt64Exact(v.(float64), 64)
+		if err != nil {
 			return nil, err
 		}
-		r = int64(f)
+		r = i
 		break
 	default:
 		err := errors.New(fmt.Sprintf("TYPE_IS_NOT_CONVERTABLE_TO_INT64:%T", v))
@@ -455,7 +459,7 @@ func ConvertToInterfaceInt64FromAny(v any) (r any, err error) {
 // ConvertToInterfaceFloat64FromAny converts a value of any type to a float64 interface.
 func ConvertToInterfaceFloat64FromAny(v any) (r any, err error) {
 	switch v.(type) {
-	case types.Nil:
+	case nil:
 		r = nil
 		break
 	case int64:
@@ -481,12 +485,12 @@ func ConvertToInterfaceFloat64FromAny(v any) (r any, err error) {
 // ConvertToInterfaceArrayInterfaceFromAny converts a value of any type to a slice of interfaces.
 func ConvertToInterfaceArrayInterfaceFromAny(v any) (r any, err error) {
 	switch v.(type) {
-	case types.Nil:
+	case nil:
 		r = nil
 		err = errors.New("VALUE_CANT_BE_NIL")
 		return nil, err
-	case types.Array:
-		r = v.([]any)
+	case []any:
+		r = v
 		break
 	default:
 		err = errors.New(fmt.Sprintf("TYPE_IS_NOT_CONVERTABLE_TO_ARRAY:%T", v))
@@ -498,7 +502,7 @@ func ConvertToInterfaceArrayInterfaceFromAny(v any) (r any, err error) {
 // ConvertToInterfaceStringFromAny converts a value of any type to a string interface.
 func ConvertToInterfaceStringFromAny(v any) (r any, err error) {
 	switch v.(type) {
-	case types.Nil:
+	case nil:
 		r = nil
 		err = errors.New("VALUE_CANT_BE_NIL")
 		return nil, err
@@ -552,7 +556,7 @@ func MustConvertToInterfaceStringFromAny(v any) (r any) {
 // ConvertToMapStringInterfaceFromAny converts a value of any type to a map[string]any interface.
 func ConvertToMapStringInterfaceFromAny(v any) (r any, err error) {
 	switch v.(type) {
-	case types.Nil:
+	case nil:
 		r = nil
 		break
 	case map[string]any:
@@ -1211,6 +1215,21 @@ func GetBuildTime() string {
 	return ""
 }
 
+// floatToInt64Exact returns f as an integer of the given width, refusing a
+// fraction, NaN, an infinity and a value outside the width's range: a bare
+// conversion truncates the fraction and leaves an out-of-range result to the
+// platform.
+func floatToInt64Exact(f float64, bits int) (int64, error) {
+	if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) {
+		return 0, errors.Errorf("FLOAT_NUMBER_IS_NOT_INTEGER:%v", f)
+	}
+	limit := math.Ldexp(1, bits-1)
+	if f < -limit || f >= limit {
+		return 0, errors.Errorf("FLOAT_NUMBER_OUT_OF_RANGE:%v", f)
+	}
+	return int64(f), nil
+}
+
 // ConvertToInt64 converts various types to int64
 func ConvertToInt64(value interface{}) (int64, error) {
 	switch v := value.(type) {
@@ -1221,7 +1240,9 @@ func ConvertToInt64(value interface{}) (int64, error) {
 	case int32:
 		return int64(v), nil
 	case float64:
-		return int64(v), nil
+		return floatToInt64Exact(v, 64)
+	case float32:
+		return floatToInt64Exact(float64(v), 64)
 	case string:
 		if v == "" {
 			return int64(0), nil
@@ -1248,13 +1269,18 @@ func ConvertToInt(value interface{}) (int, error) {
 	case int:
 		return v, nil
 	case int64:
+		if strconv.IntSize < 64 && (v < math.MinInt || v > math.MaxInt) {
+			return 0, errors.Errorf("INTEGER_OUT_OF_RANGE_FOR_INT:%d", v)
+		}
 		return int(v), nil
 	case int32:
 		return int(v), nil
 	case float64:
-		return int(v), nil
+		i, err := floatToInt64Exact(v, strconv.IntSize)
+		return int(i), err
 	case float32:
-		return int(v), nil
+		i, err := floatToInt64Exact(float64(v), strconv.IntSize)
+		return int(i), err
 	case string:
 		if v == "" {
 			return int(0), nil
@@ -1849,22 +1875,86 @@ func ConvertToBoolFromKV(kv map[string]any, key string) (bool, error) {
 }
 
 func IsValuesMatch(a, b any) bool {
-	// 1. If types are identical, direct comparison is safest
-	if a == b {
-		return true
+	// 1. Two integers are compared as integers: as float64, two ids past 2^53
+	// would compare equal.
+	ia, okA := exactInteger(a)
+	ib, okB := exactInteger(b)
+	if okA && okB {
+		return ia == ib
 	}
 
-	// 2. Handle Numeric Cross-Comparison (int vs float)
-	// We convert both to float64 to see if the numeric value is the same
+	// 2. []byte, the form some drivers return a key column in.
+	ba, okA := a.([]byte)
+	bb, okB := b.([]byte)
+	if okA && okB {
+		return bytes.Equal(ba, bb)
+	}
+
+	// 3. An integer against a float matches only when the float is that very
+	// whole number.
+	if okA := isInteger(a); okA {
+		if f, ok := ConvertToFloat(b); ok {
+			i, err := floatToInt64Exact(f, 64)
+			return err == nil && i == ia && math.Abs(f) <= 1<<53
+		}
+	}
+	if okB := isInteger(b); okB {
+		if f, ok := ConvertToFloat(a); ok {
+			i, err := floatToInt64Exact(f, 64)
+			return err == nil && i == ib && math.Abs(f) <= 1<<53
+		}
+	}
+
+	// 4. Two floats.
 	fa, okA := ConvertToFloat(a)
 	fb, okB := ConvertToFloat(b)
 	if okA && okB {
 		return fa == fb
 	}
 
-	// 3. If they aren't both numbers and aren't identical, they don't match
-	// This ensures "1" (string) != 1 (int)
-	return false
+	// 5. Anything else matches only when it is the same comparable value.
+	// This ensures "1" (string) != 1 (int); maps and slices never match.
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	if !reflect.TypeOf(a).Comparable() || !reflect.TypeOf(b).Comparable() {
+		return false
+	}
+	return a == b
+}
+
+// exactInteger returns an integer value as int64; an unsigned value past
+// MaxInt64 is not one.
+func exactInteger(v any) (int64, bool) {
+	switch t := v.(type) {
+	case int:
+		return int64(t), true
+	case int8:
+		return int64(t), true
+	case int16:
+		return int64(t), true
+	case int32:
+		return int64(t), true
+	case int64:
+		return t, true
+	case uint:
+		return int64(t), uint64(t) <= math.MaxInt64
+	case uint8:
+		return int64(t), true
+	case uint16:
+		return int64(t), true
+	case uint32:
+		return int64(t), true
+	case uint64:
+		return int64(t), t <= math.MaxInt64
+	default:
+		return 0, false
+	}
+}
+
+func isInteger(v any) bool {
+	_, ok := exactInteger(v)
+	return ok
 }
 
 func ConvertToFloat(v any) (float64, bool) {

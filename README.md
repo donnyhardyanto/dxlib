@@ -133,6 +133,20 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   string keys and typed slices are walked like `map[string]any` and `[]any`, each field and element masked
   under its own key; in the output they are `map[string]any` and `[]any`. Affected: log readers, and code
   that type-asserts the masked copy. Do: rotate any secret a log may hold; assert the generic types.
+- **BUG-077, `utils` `IsValuesMatch`** (and `tables`' unique-field check on insert and update). Before: two
+  different ids past 2^53 matched, so a duplicate unique value was taken for the caller's own row;
+  `[]byte` pairs panicked. Now: integers are compared exactly, `[]byte` by content. Affected: tables with
+  large ids. Do: nothing.
+- **BUG-078, `utils` `ConvertToInterface*FromAny`.** Before: nil was refused by the bool, int, int64, float64
+  and map forms, and the array form refused every `[]any`. Now: nil gives nil there, and `[]any` is
+  accepted. Affected: callers that relied on the refusal. Do: check for a nil result.
+- **BUG-079, `utils` `ConvertToInt64`, `ConvertToInt`, `ConvertToInterfaceIntFromAny`,
+  `ConvertToInterfaceInt64FromAny`.** Before: `1.5` became `1`, and out-of-range floats came back as
+  whatever the platform gave. Now: refused with `FLOAT_NUMBER_IS_NOT_INTEGER`, `FLOAT_NUMBER_OUT_OF_RANGE` or
+  `INTEGER_OUT_OF_RANGE_FOR_INT`. Affected: callers passing fractional floats. Do: round on purpose before
+  the call.
+- **BUG-080, `utils` `GetAllActualBindingAddress`, `TimeSubToString`.** Before: an address without a port, or a
+  value that is not a `time.Time`, panicked. Now: nil and `""`. Affected: none that worked. Do: nothing.
 
 ## Reporting bugs and contributing
 
