@@ -126,7 +126,7 @@ func updateClausesAndParams(setFieldValues utils.JSON, whereAndFieldNameValues u
 //
 // Supports different returning clause implementations for:
 //   - PostgreSQL/MariaDB: RETURNING clause
-//   - SQL Server: OUTPUT clause
+//   - SQL Server: OUTPUT INSERTED clause (the values after the update, as RETURNING gives them)
 //   - Oracle: RETURNING INTO clause
 //   - MySQL: Separate SELECT query after UPDATE (with limitations)
 func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValues utils.JSON, whereAndFieldNameValues utils.JSON, returningFieldNames []string) (result sql.Result, returningFieldValues []utils.JSON, err error) {
@@ -254,10 +254,12 @@ func Update(ctx context.Context, db *sqlx.DB, tableName string, setFieldNameValu
 			return result, returningFieldValues, nil
 		}
 
-		// Build OUTPUT clause
+		// Build OUTPUT clause. INSERTED holds the row after the update, which is
+		// what RETURNING gives on PostgreSQL and MariaDB; DELETED would give the
+		// values before it (BUG-140).
 		var outputFields []string
 		for _, key := range returningFieldNames {
-			outputFields = append(outputFields, "DELETED."+key)
+			outputFields = append(outputFields, "INSERTED."+key)
 		}
 
 		outputClause := strings.Join(outputFields, ", ")
@@ -434,10 +436,12 @@ func TxUpdate(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 			return result, returningFieldValues, nil
 		}
 
-		// Build OUTPUT clause
+		// Build OUTPUT clause. INSERTED holds the row after the update, which is
+		// what RETURNING gives on PostgreSQL and MariaDB; DELETED would give the
+		// values before it (BUG-140).
 		var outputFields []string
 		for _, key := range returningFieldNames {
-			outputFields = append(outputFields, "DELETED."+key)
+			outputFields = append(outputFields, "INSERTED."+key)
 		}
 
 		outputClause := strings.Join(outputFields, ", ")

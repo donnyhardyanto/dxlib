@@ -15,6 +15,21 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Breaking, at compile time**: a caller of `db.Count` that passed `""` for `havingClause` passes `nil`.
 
 
+## BUG-140: db.Update returned the values before the update on SQL Server
+
+- **Reported**: 2026-12-03, from an audit of the `databases` package.
+- **What it did**: `db.Update` and `db.TxUpdate` with returning fields wrote `OUTPUT DELETED.<column>` on
+  SQL Server, so they returned each row as it was before the update. `RETURNING` on PostgreSQL and MariaDB
+  returns it after, as does the query builder's SQL Server path (`OUTPUT INSERTED`).
+- **Cause**: `databases/db/update.go`, the SQL Server branch of both functions.
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-140`: `OUTPUT INSERTED.<column>`, the values
+  after the update. Tests: `databases/db` `TestUpdateReturnsTheValuesAfterTheUpdate` and
+  `databases/db/query` `TestBuilderUpdateOutputsInsertedOnSQLServer`.
+- **Not changed**: `db.Update` and `db.TxUpdate` with returning fields on Oracle still return the error
+  `Oracle RETURNING INTO for UPDATE not implemented in this version`.
+- **Breaking**: on SQL Server the returned values are now the new ones.
+
+
 ## BUG-044: a request could set the audit identity and the other library-written fields
 
 - **Reported**: 2026-12-03, from the review of BUG-042's fix. `DXTable.SetInsertAuditFields` and
