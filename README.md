@@ -316,6 +316,10 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-138, `databases/models` index INCLUDE columns.** Before: written bare. Now: quoted like the indexed
   columns. Affected: PostgreSQL and SQL Server indexes with INCLUDE; a column with capitals now names the
   column CREATE TABLE made. Do: nothing.
+- **BUG-139, `databases/models` foreign keys.** Before: `References: "sales.customers.id"` was written as
+  `REFERENCES sales.customers` even when that model table is created as `customers_t` (`UseTableSuffix`)
+  or under a `PhysicalTableName`. Now: the physical name. Affected: models whose foreign keys point at such
+  tables (their CREATE TABLE was refused before). Do: nothing.
 
 ## Reporting bugs and contributing
 

@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-139: a foreign key to a table with a suffix or physical name pointed at the model name
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `ModelDB.Init` resolves
+  `References: "schema.table.field"` by the model's table name, but `CreateDDL` wrote that name as the
+  table: a referenced table with `UseTableSuffix` or `PhysicalTableName` got `REFERENCES sales.customers`
+  while CREATE TABLE made `customers_t`, so the CREATE TABLE of the referencing table was refused
+  (PostgreSQL: relation does not exist). Writing the physical name instead makes `Init` return its
+  "references ... not found" message.
+- **Cause**: `databases/models/database_model_table.go` (`fieldToDDL`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-139`: the foreign key names the referenced model
+  table by its physical name (`TableName()`); a name no model table has is written as before.
+  `TestReferencesNameThePhysicalTable` covers it.
+
 ## BUG-138: index INCLUDE columns were not quoted
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. PostgreSQL and SQL Server index DDL quote

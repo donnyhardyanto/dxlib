@@ -289,11 +289,33 @@ func (t *ModelDBTable) fieldToDDL(fieldName string, field ModelDBField, dbType b
 		parts := strings.Split(field.References, ".")
 		if len(parts) == 3 {
 			sb.WriteString(fmt.Sprintf(" REFERENCES %s (%s)",
-				qualifiedTableName(dbType, parts[0], parts[1]), quoteIdent(dbType, parts[2])))
+				qualifiedTableName(dbType, parts[0], t.referencedTableName(parts[0], parts[1])),
+				quoteIdent(dbType, parts[2])))
 		}
 	}
 
 	return sb.String()
+}
+
+// referencedTableName is the physical name of the model table a References
+// string names. ModelDB.Init resolves References by the model's table name,
+// so a table with a suffix or a physical name has to be written as CREATE
+// TABLE made it (BUG-139). A name no model table has is kept as written.
+func (t *ModelDBTable) referencedTableName(schemaName, tableName string) string {
+	if t.Schema == nil || t.Schema.DB == nil {
+		return tableName
+	}
+	for _, schema := range t.Schema.DB.Schemas {
+		if schema.Name != schemaName {
+			continue
+		}
+		for _, table := range schema.Tables {
+			if table.Name == tableName {
+				return table.TableName()
+			}
+		}
+	}
+	return tableName
 }
 
 // generatedColumnDDL generates DDL for a generated/computed column per database engine

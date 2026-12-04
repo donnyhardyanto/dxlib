@@ -3,16 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-139: a foreign key to a table with a suffix or physical name pointed at the model name
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. `ModelDB.Init` resolves
-  `References: "schema.table.field"` by the model's table name, but `CreateDDL` wrote that name as the
-  table: a referenced table with `UseTableSuffix` or `PhysicalTableName` got `REFERENCES sales.customers`
-  while CREATE TABLE made `customers_t`, so the CREATE TABLE of the referencing table was refused
-  (PostgreSQL: relation does not exist). Writing the physical name instead makes `Init` return its
-  "references ... not found" message.
-- **Cause**: `databases/models/database_model_table.go` (`fieldToDDL`).
-
 ## BUG-136: MariaDB views and materialized views of a schema are created in a database named after it
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `FullViewName` and
