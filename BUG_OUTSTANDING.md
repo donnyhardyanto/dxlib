@@ -64,15 +64,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   does, or keep the current behaviour and correct the comment. Until then, an open endpoint that writes
   through `DXTable` should drop those keys from the request.
 
-## BUG-024: utils.SQLBuildWhereInClauseStrings writes string values inline, open to injection on MariaDB
-
-- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. It quotes each value and doubles only
-  the quote, like the builder's `In` before BUG-023: on MariaDB and MySQL, where a backslash escapes inside a
-  literal by default, `\' OR 1=1 -- ` closes the literal. It returns a bare string with no arguments and has
-  no database type, so it can neither bind nor escape for the engine.
-- **To do**: the owner's decision on a bound replacement (a new function returning SQL and arguments, the
-  old one deprecated). Until then pass it no text a caller controls on MariaDB or MySQL.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

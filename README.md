@@ -323,6 +323,18 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   `REFERENCES sales.customers` even when that model table is created as `customers_t` (`UseTableSuffix`)
   or under a `PhysicalTableName`. Now: the physical name. Affected: models whose foreign keys point at such
   tables (their CREATE TABLE was refused before). Do: nothing.
+- **BUG-024, `databases/db/query/utils` IN clauses and `db.SQLExpression`.** Before:
+  `SQLBuildWhereInClauseStrings` wrote string values inline (injectable on MariaDB and MySQL), and a
+  `db.SQLExpression` in a where map could not carry bound values. Now: `SQLBuildWhereInClauseStringsFor` and
+  `SQLBuildWhereInClauseInt64For` take the engine and return the clause with its values bound, `1=0` for an
+  empty list, and an error past the engine's parameter limit; `db.SQLExpression` has an `Arguments` field that
+  every where map, set map and builder binds with the statement (the encrypted update refuses an expression
+  with `Arguments`, since it binds by position). The old helpers are unchanged and marked `Deprecated`. Since
+  `SQLExpression` now holds a map, it is no longer comparable: `a == b` on two of them does not compile, and
+  comparing two through `any` panics. Affected: callers of the old helpers (deprecation warnings from linters),
+  and code that compares `SQLExpression` values. Do: move to the `For` helpers, or to
+  `SelectQueryBuilder.BuildInClause` / `TableSelectQueryBuilder.In`; compare `.Expression` instead of the
+  whole value.
 
 ## Reporting bugs and contributing
 

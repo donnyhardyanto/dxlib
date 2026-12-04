@@ -564,6 +564,25 @@ Constants: `LevelDefault`, `LevelReadUncommitted`, `LevelReadCommitted`, `LevelW
 |---|---|
 | `Manager` | `var DXDatabaseManager` — Global instance. |
 
+### `databases/db` and `databases/db/query/utils`: bound IN clauses and expressions with arguments
+
+| Identifier | Description |
+|---|---|
+| `utils.SQLBuildWhereInClauseStringsFor(dbType, fieldName string, values []string, argPrefix string) (string, utils.JSON, error)` | `fieldName IN (:p_0, :p_1, ...)` with every value bound as `<argPrefix>_<n>`, returned with its arguments. `argPrefix` must be an identifier; `fieldName` is a column or `alias.column`, quoted for the engine, anything else refused. One value: `fieldName = :p_0`. No values: `1=0` and no arguments, never an empty string. Oracle, more than 1000 values: `(f IN (...) OR f IN (...))` (ORA-01795). More values than `SQLInClauseParameterLimit`: an error naming the count and the limit |
+| `utils.SQLBuildWhereInClauseInt64For(...)` | The same for `[]int64` |
+| `utils.SQLInClauseParameterLimit(dbType) (int, error)` | Parameters one statement takes: PostgreSQL, MariaDB/MySQL and Oracle 65535, SQL Server 2100. The statement's other arguments count too |
+| `utils.SQLBuildWhereInClauseStrings`, `utils.SQLBuildWhereInClauseInt64` | Deprecated (BUG-024): write values inline and return `""` for an empty list. Unchanged |
+| `db.SQLExpression{Expression, Arguments}` | A raw SQL fragment in place of a value. `Arguments` (optional) are the values of its `:name` placeholders: every where map, set map and builder adds them to the statement's arguments, and a name already bound with another value is an error naming it. Only `:name` for a key of `Arguments` is a placeholder; other colons stay text. Without `Arguments`, written as before. Holds a map, so not comparable with `==`. The encrypted update (`tables`) binds by position and refuses an expression with `Arguments` |
+| `db.MergeSQLExpressionArguments(driverName, dst, kv utils.JSON) error` | Adds the `Arguments` of every `SQLExpression` value in `kv` to `dst`, converted for the driver |
+| `(db.SQLExpression).MergeArgumentsInto(dst utils.JSON) error` | Adds its `Arguments` to `dst` unconverted, for a builder's `Args` |
+
+A bound IN through a where map:
+
+```go
+clause, args, err := utils.SQLBuildWhereInClauseStringsFor(dbType, "code", codes, "code_in")
+where := utils.JSON{"code": db.SQLExpression{Expression: clause, Arguments: args}}
+```
+
 ### `databases/models`: the catalogue of a declared model
 
 `ModelDB.CatalogueAsJSON(path, commit string) ([]byte, error)` writes the model as the catalogue document of the PostgreSQL database its DDL makes: the JSON that SpecArch's catalogue query (`tools/catalogue/catalogue.sql`) prints from `pg_catalog` after the DDL is applied, in `jsonb_pretty`'s layout, so a declared model and a live database can be compared with `diff`. `"catalogue"` is `"postgresql"` (`models.CatalogueFormat`); `path` and `commit` are written as given.

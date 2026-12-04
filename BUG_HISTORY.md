@@ -2,6 +2,25 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-024: utils.SQLBuildWhereInClauseStrings wrote string values inline, open to injection on MariaDB
+
+- **Reported**: 2026-12-03, from the line-by-line audit of `databases/`. It quoted each value and doubled only
+  the quote, like the builder's `In` before BUG-023: on MariaDB and MySQL, where a backslash escapes inside a
+  literal by default, `\' OR 1=1 -- ` closed the literal. It returned a bare string with no arguments and had
+  no database type, so it could neither bind nor escape for the engine. `SQLBuildWhereInClauseInt64` had no
+  injection, but returned an empty string for an empty list, which drops the filter.
+- **Cause**: `databases/db/query/utils/common.go` (`SQLBuildWhereInClauseStrings`), and no way to carry
+  bound arguments with a `db.SQLExpression` in a where map.
+- **Fixed**: 2026-12-04, in `bb50c09` and the commit that says `Fixes BUG-024`. New
+  `SQLBuildWhereInClauseStringsFor` and `SQLBuildWhereInClauseInt64For` take the engine and bind every value
+  as `<prefix>_<n>`, quote the field, return `1=0` for an empty list, split Oracle lists at 1000 (ORA-01795)
+  and refuse more values than the engine binds in one statement (`SQLInClauseParameterLimit`).
+  `db.SQLExpression` gains `Arguments`, which every where map, set map and builder adds to the statement's
+  arguments, refusing a name already bound with another value. The old helpers are deprecated and
+  unchanged. `TestInClauseFor*`, `TestWhereMapBindsTheArgumentsOfAnExpression`,
+  `TestExpressionArgumentNameClashIsRefused`, `TestBuilderExpressionArgumentsAreBound` and
+  `TestEncryptedStatementsAndExpressionArguments` cover it.
+
 ## BUG-139: a foreign key to a table with a suffix or physical name pointed at the model name
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `ModelDB.Init` resolves
