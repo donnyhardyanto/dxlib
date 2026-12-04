@@ -55,6 +55,69 @@ func TestMariaDBReferencesTheTableAsCreated(t *testing.T) {
 	}
 }
 
+// BUG-126 (joins): a joined table and its columns were written with the
+// entity's schema.name, which on MariaDB is table "customers" of database
+// "sales" and on every engine drops the table suffix or physical name.
+func TestJoinedTableIsNamedAsCreated(t *testing.T) {
+	db := NewModelDB("shop", nil)
+	sales := NewModelDBSchema(db, "sales", 1)
+	customers := NewModelDBTable(sales, "customers", 1, map[string]*ModelDBField{
+		"id":   {Order: 1, Type: types.DataTypeInt64, IsPrimaryKey: true},
+		"name": {Order: 2, Type: types.DataTypeString},
+	}, ModelDBTDEConfig{})
+	customers.UseTableSuffix = true
+	orders := NewModelDBTable(sales, "orders", 2, map[string]*ModelDBField{
+		"id":          {Order: 1, Type: types.DataTypeInt64, IsPrimaryKey: true},
+		"customer_id": {Order: 2, Type: types.DataTypeInt64},
+	}, ModelDBTDEConfig{})
+
+	cases := []struct {
+		dbType base.DXDatabaseType
+		name   string
+	}{
+		{base.DXDatabaseTypeMariaDB, "`sales.customers_t`"},
+		{base.DXDatabaseTypePostgreSQL, "sales.customers_t"},
+	}
+	for _, c := range cases {
+		view := NewModelDBView(sales, "orders_v", orders).
+			AddColumn(orders.Fields["id"], "id").
+			AddColumnFromTable(&customers.ModelDBEntity, customers.Fields["name"], "customer_name").
+			AddJoin(ModelDBJoinTypeInner, &customers.ModelDBEntity, orders.Fields["customer_id"], customers.Fields["id"])
+		mv := NewModelDBMaterializedView(sales, "orders_mv", orders, false, nil).
+			AddColumn(orders.Fields["id"], "id").
+			AddColumnFromTable(&customers.ModelDBEntity, customers.Fields["name"], "customer_name").
+			AddJoin(ModelDBJoinTypeInner, &customers.ModelDBEntity, orders.Fields["customer_id"], customers.Fields["id"])
+		for kind, build := range map[string]func(base.DXDatabaseType) (string, error){"view": view.CreateDDL, "materialized view": mv.CreateDDL} {
+			ddl, err := build(c.dbType)
+			if err != nil {
+				t.Fatalf("%s %s: %v", c.dbType, kind, err)
+			}
+			for _, want := range []string{
+				"JOIN " + c.name + " ON ",
+				"= " + c.name + ".id",
+				c.name + ".name AS customer_name",
+			} {
+				if !strings.Contains(ddl, want) {
+					t.Errorf("%s %s: want %q in:\n%s", c.dbType, kind, want, ddl)
+				}
+			}
+		}
+	}
+
+	// A view as the join target keeps its own name (BUG-136 is open for it).
+	ordersView := NewModelDBView(sales, "orders_v", orders).AddColumn(orders.Fields["id"], "id")
+	view := NewModelDBView(sales, "customers_v", customers).
+		AddColumn(customers.Fields["id"], "id").
+		AddJoin(ModelDBJoinTypeLeft, &ordersView.ModelDBEntity, customers.Fields["id"], orders.Fields["id"])
+	ddl, err := view.CreateDDL(base.DXDatabaseTypePostgreSQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ddl, "JOIN sales.orders_v ON ") {
+		t.Errorf("a view join target lost its name:\n%s", ddl)
+	}
+}
+
 // BUG-127: a generated column's name was written unquoted while every other
 // column is quoted, so a generated column named with a reserved word failed.
 func TestGeneratedColumnNameIsQuoted(t *testing.T) {
