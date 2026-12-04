@@ -137,8 +137,9 @@ func TestInClauseForRefusesMoreValuesThanTheEngineBinds(t *testing.T) {
 			}
 		}
 	}
-	if limit, _ := SQLInClauseParameterLimit(base.DXDatabaseTypeSQLServer); limit != 2100 {
-		t.Errorf("SQL Server limit %d, want 2100", limit)
+	// 2100 per request, less sp_executesql's @stmt and @params.
+	if limit, _ := SQLInClauseParameterLimit(base.DXDatabaseTypeSQLServer); limit != 2098 {
+		t.Errorf("SQL Server limit %d, want 2098", limit)
 	}
 }
 

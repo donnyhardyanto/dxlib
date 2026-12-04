@@ -123,7 +123,10 @@ const sqlInClauseOracleListLimit = 1000
 //   - MariaDB and MySQL: 65535, error 1390 ER_PS_MANY_PARAM ("Prepared statement
 //     contains too many placeholders"); the binary protocol counts them in 16 bits.
 //   - Oracle: 65535; a statement with 65536 binds is refused (ORA-01745).
-//   - SQL Server: 2100 parameters per request (error 8003).
+//   - SQL Server: 2098. The server takes 2100 parameters per request (error
+//     8003), and go-mssqldb sends a statement with arguments as an
+//     sp_executesql call whose first two parameters are the statement text
+//     (@stmt) and its declarations (@params), so 2098 are left for values.
 //
 // The limit is the statement's, and the clause's values are only part of it: the
 // statement's other arguments count too, so the engine can still refuse a
@@ -133,7 +136,7 @@ func SQLInClauseParameterLimit(dbType base.DXDatabaseType) (int, error) {
 	case base.DXDatabaseTypePostgreSQL, base.DXDatabaseTypePostgresSQLV2, base.DXDatabaseTypeMariaDB, base.DXDatabaseTypeOracle:
 		return 65535, nil
 	case base.DXDatabaseTypeSQLServer:
-		return 2100, nil
+		return 2100 - 2, nil
 	default:
 		return 0, errors.Errorf("SQL_IN_CLAUSE_UNKNOWN_DATABASE_TYPE:%s", dbType.String())
 	}

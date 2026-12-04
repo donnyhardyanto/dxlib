@@ -331,10 +331,15 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   every where map, set map and builder binds with the statement (the encrypted update refuses an expression
   with `Arguments`, since it binds by position). The old helpers are unchanged and marked `Deprecated`. Since
   `SQLExpression` now holds a map, it is no longer comparable: `a == b` on two of them does not compile, and
-  comparing two through `any` panics. Affected: callers of the old helpers (deprecation warnings from linters),
-  and code that compares `SQLExpression` values. Do: move to the `For` helpers, or to
+  comparing two through `any` panics. Its second field also breaks two other uses at compile time: an
+  unkeyed literal such as `db.SQLExpression{"NOW()"}` (too few values in struct literal), and a map keyed by
+  `SQLExpression` or any other use that needs a comparable type (invalid map key type). The encrypted select
+  (`SelectWithEncryption` and the calls built on it) now writes its where conditions in key order and binds
+  every expression's `Arguments` before naming a plain entry, so the statement is the same on every run.
+  Affected: callers of the old helpers (deprecation warnings from linters), code that compares
+  `SQLExpression` values, writes it unkeyed or uses it as a map key. Do: move to the `For` helpers, or to
   `SelectQueryBuilder.BuildInClause` / `TableSelectQueryBuilder.In`; compare `.Expression` instead of the
-  whole value.
+  whole value; write the keyed form `db.SQLExpression{Expression: "NOW()"}`; key a map by `.Expression`.
 
 ## Reporting bugs and contributing
 
