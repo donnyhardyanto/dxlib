@@ -188,6 +188,9 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-093, `utils/tls` server deny-file and CA reload.** Before: two handshakes that saw different reloads
   could leave the older deny-file's suites and curves in force. Now: the newest reload always wins.
   Affected: servers with a `deny-file` or `ca-files` that change at run time. Do: nothing.
+- **BUG-094, `utils/tls/tlstest` serials.** Before: issuing certificates from parallel tests raced and could
+  repeat a serial. Now: it is safe from parallel tests. Affected: tests that use `tlstest` in parallel.
+  Do: nothing.
 
 ## Reporting bugs and contributing
 

@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -65,9 +66,15 @@ type LeafOptions struct {
 	Key crypto.Signer
 }
 
-var serial = big.NewInt(time.Now().UnixNano())
+var (
+	serialMu sync.Mutex
+	serial   = big.NewInt(time.Now().UnixNano())
+)
 
+// nextSerial is safe from parallel tests: each call gets a serial of its own.
 func nextSerial() *big.Int {
+	serialMu.Lock()
+	defer serialMu.Unlock()
 	serial = new(big.Int).Add(serial, big.NewInt(1))
 	return new(big.Int).Set(serial)
 }

@@ -2,6 +2,16 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-094: utils/tls/tlstest raced when tests issued certificates in parallel
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. Every root, intermediate and leaf takes its serial from
+  one package-level counter, changed without a lock. Tests that build their PKIs in parallel (`t.Parallel`,
+  or goroutines in one test) raced on it under `go test -race`, and two certificates could get the same
+  serial, which breaks any test that tells certificates apart by issuer and serial.
+- **Cause**: `utils/tls/tlstest/tlstest.go` (`nextSerial`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-094`: the counter is guarded by a mutex.
+  `TestIssueFromParallelGoroutines` covers it.
+
 ## BUG-093: utils/tls server could keep an older deny-file in force after a newer one was applied
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. `DXServerTLS.getConfigForClient` builds a new config
