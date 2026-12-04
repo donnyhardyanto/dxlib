@@ -225,6 +225,12 @@ func (a *DXAPI) BindOpenAPI(doc *DXOpenAPIDocument) error {
 			if err != nil {
 				return err
 			}
+			if err := checkBuiltInSecurityParameters(&ep); err != nil {
+				return errors.Wrapf(err, "OPENAPI_AT:%s", pointer)
+			}
+			if err := checkBuiltInSecurityParameters(&DXAPIEndPoint{Method: ep.Method, Uri: ep.Uri, Parameters: pathParams}); err != nil {
+				return errors.Wrapf(err, "OPENAPI_AT:%s", pointer)
+			}
 			built = append(built, ep)
 			key := openAPIRouteKey(methods[i], path)
 			operationIds[key] = op.OperationId

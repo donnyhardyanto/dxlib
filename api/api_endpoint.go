@@ -360,6 +360,12 @@ func (aep *DXAPIEndPoint) NewParameter(parent *DXAPIEndPointParameter, nameId st
 		p.IsNullable = false
 	}
 	p.Parent = parent
+	prefix, exempt := builtInSecurityParentPath(parent)
+	if !exempt {
+		if err := checkBuiltInSecurityParameter(aep, &p, prefix); err != nil {
+			log.Log.Fatalf("%s", err.Error())
+		}
+	}
 	aep.Parameters = append(aep.Parameters, p)
 	return &p
 }

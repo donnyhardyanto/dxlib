@@ -450,6 +450,11 @@ func (a *DXAPI) NewEndPoint(title, description, uri, method string, endPointType
 		RequestMaxContentLength: requestMaxContentLength,
 		RateLimitGroupNameId:    rateLimitGroupNameId,
 	}
+	// A built-in security field declared as a parameter is a definition
+	// error, refused like a duplicate: the service stops before it serves.
+	if err := checkBuiltInSecurityParameters(&ae); err != nil {
+		log.Log.Fatalf("%s", err.Error())
+	}
 	a.EndPoints = append(a.EndPoints, ae)
 	return &ae
 }
@@ -839,6 +844,9 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 	defer a.runtimeMu.Unlock()
 	if a.RuntimeIsActive {
 		return errors.New("SERVER_ALREADY_ACTIVE")
+	}
+	if err := a.checkBuiltInSecurityParametersOfAll(); err != nil {
+		return err
 	}
 
 	mux := http.NewServeMux()
