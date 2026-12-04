@@ -183,6 +183,8 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-091, `utils/os` `GetEnvDefaultValueAsInt`.** Before: a bad value panicked with strconv's message,
   holding the value but not the variable's name. Now: it panics with `ENV_VALUE_IS_NOT_AN_INTEGER:<name>:<reason>`.
   Affected: nothing that recovers the panic by its text. Do: nothing.
+- **BUG-092, `utils/xlsx` `OpenReader`.** Before: `MaxFileSize` set to `math.MaxInt64` read nothing and refused
+  every workbook. Now: the workbook is read up to that size. Affected: callers that set that value. Do: nothing.
 
 ## Reporting bugs and contributing
 

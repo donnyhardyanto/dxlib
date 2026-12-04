@@ -2,6 +2,16 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-092: utils/xlsx.OpenReader read nothing when MaxFileSize was the largest int64
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `OpenReader` reads one byte past `MaxFileSize` to tell a
+  file over the limit; with `MaxFileSize` set to `math.MaxInt64` (a caller turning the limit off) that byte
+  wrapped the count negative, `io.LimitReader` read nothing, and every workbook was refused as
+  `not a readable zip package (0 bytes)`.
+- **Cause**: `utils/xlsx/reader.go` (`OpenReader`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-092`: the extra byte is added only below
+  `math.MaxInt64`. `TestOpenReaderMaxFileSizeAtInt64Max` covers it.
+
 ## BUG-091: utils/os.GetEnvDefaultValueAsInt panicked without naming the variable
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. A value that is not a whole number panicked with

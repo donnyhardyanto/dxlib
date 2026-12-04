@@ -9,6 +9,7 @@ import (
 	"hash"
 	"hash/crc32"
 	"io"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -154,7 +155,13 @@ var errReaderClosed = errors.New("xlsx: reader is closed")
 // opens it. It is the counterpart of excelize.OpenReader.
 func OpenReader(r io.Reader, limits *ReaderLimits) (*Reader, error) {
 	lim := limits.withDefaults()
-	b, err := io.ReadAll(io.LimitReader(r, lim.MaxFileSize+1))
+	// One byte past the limit tells a file over it; at MaxInt64 that byte
+	// would wrap the count negative and LimitReader would read nothing.
+	readLimit := lim.MaxFileSize
+	if readLimit < math.MaxInt64 {
+		readLimit++
+	}
+	b, err := io.ReadAll(io.LimitReader(r, readLimit))
 	if err != nil {
 		return nil, errors.Wrap(err, "xlsx: reading the workbook")
 	}
