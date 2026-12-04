@@ -1041,6 +1041,7 @@ MinIO object storage client. Manages bucket connections. Integrates with `config
 | Identifier | Description |
 |---|---|
 | `Manager` | `var DXObjectStorageManager` — Global instance. |
+| `UnknownSizePartSizeBytes` | `var uint64` — Part size of an upload whose length is not known (a chunked body); 16 MiB by default. It is the memory one such upload holds; an object of unknown length can reach 10000 parts of it. |
 
 ---
 

@@ -2,6 +2,49 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-107: object_storage ConnectAll dropped the configuration error
+
+- **Reported**: 2026-12-04, in the audit of `object_storage/`. `ConnectAll` and `ConnectAllAtStart` replaced the
+  error of `ApplyFromConfiguration` with "Cannot configure to databases <name> to connect", which named
+  neither the field that was wrong nor the cause, and spoke of databases.
+- **Cause**: `object_storage/object_storage.go`.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-107`: the error is wrapped as
+  `OBJECT_STORAGE_CONFIGURATION_ERROR:<name>` with its cause. `TestConnectAllKeepsConfigurationError` covers it.
+
+## BUG-106: object_storage SendStreamObject never found the stored file name
+
+- **Reported**: 2026-12-04, in the audit of `object_storage/`. It looked up `UserMetadata["filename"]`, but
+  minio-go keys user metadata by its canonical header name (`Filename`), so the lookup never matched and the
+  download was always named after the object.
+- **Cause**: `object_storage/object_storage.go` (`SendStreamObject`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-106`: the key is matched without regard to case.
+  `TestSendStreamObjectContentDisposition` covers it. `UploadStream` still stores the name as the tag
+  `original-filename`, which the download does not read; changing where it is stored is left as it is.
+
+## BUG-105: object_storage Content-Disposition took the file name unescaped
+
+- **Reported**: 2026-12-04, in the audit of `object_storage/`. The header was built as
+  `attachment; filename="<name>"`, so a `"` in the name ended the parameter and the rest of the name became
+  parameters of its own (`filename*=...`, which browsers prefer); a name outside ASCII was sent raw.
+- **Cause**: `object_storage/object_storage.go` (`SendStreamObject`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-105`: built with `mime.FormatMediaType`, quoted and
+  escaped, and in RFC 2231 form outside ASCII. `TestSendStreamObjectContentDisposition` covers it.
+
+## BUG-104: object_storage uploads of unknown length took over 500 MiB each
+
+- **Reported**: 2026-12-04, in the audit of `object_storage/`. `ReceiveStreamObject` passes the request's
+  `ContentLength`, -1 for a chunked body. With no length, minio-go sizes its part buffer for the largest
+  object S3 allows (5 TiB in 10000 parts), so each such request allocated about 537 MiB before reading a
+  byte: a few concurrent chunked uploads could exhaust the service's memory. The endpoint's
+  `RequestMaxContentLength` was checked against the declared length only, so a chunked body was not held
+  to it.
+- **Cause**: `object_storage/object_storage.go` (`UploadStream`, `ReceiveStreamObject`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-104`: an upload of unknown length uses a 16 MiB part
+  (`UnknownSizePartSizeBytes`), and `ReceiveStreamObject` reads the body through `http.MaxBytesReader` at the
+  endpoint's limit, answering 413 past it. `TestUploadStreamUnknownSizeKeepsPartBufferSmall` and
+  `TestReceiveStreamObjectEnforcesEndPointLimitOnChunkedBody` cover it. An endpoint that declares no limit
+  still takes a chunked body of any length (up to 10000 parts of 16 MiB).
+
 ## BUG-112: vault AppRole Stop waited out a renewal or login in flight
 
 - **Reported**: 2026-12-04, in the audit of `vault/`. The renewal loop ran each renewal and login on a

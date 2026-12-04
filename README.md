@@ -216,6 +216,20 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-112, `vault` `DXAppRoleClient.Stop`.** Before: with a renewal or login in flight it waited up to
   `Timeout`, then reported the request to `OnAuthError`. Now: the request ends at once and nothing is
   reported. Affected: services that stop the client at shutdown. Do: nothing.
+- **BUG-104, `object_storage` uploads of unknown length.** Before: each took about 537 MiB of memory, and a
+  chunked body was not held to the endpoint's `RequestMaxContentLength`. Now: a 16 MiB part
+  (`UnknownSizePartSizeBytes`), so one such upload stores at most about 156 GiB; `ReceiveStreamObject`
+  answers 413 `REQUEST_MAX_CONTENT_LENGTH_EXCEEDED` past the endpoint's limit. Affected: endpoints that take
+  chunked uploads. Do: raise `UnknownSizePartSizeBytes` if objects of unknown length can pass 156 GiB.
+- **BUG-105, `object_storage` `SendStreamObject` Content-Disposition.** Before: the name went in unescaped.
+  Now: quoted and escaped (RFC 2231 outside ASCII). Affected: clients that parsed the header by hand. Do:
+  parse it as a media type.
+- **BUG-106, `object_storage` `SendStreamObject` file name.** Before: always the object's name. Now: the
+  object's `x-amz-meta-filename` metadata when it has one. Affected: downloads of objects stored with that
+  metadata by another client. Do: nothing.
+- **BUG-107, `object_storage` `ConnectAll`, `ConnectAllAtStart`.** Before: a configuration error came back as
+  "Cannot configure to databases <name> to connect". Now: `OBJECT_STORAGE_CONFIGURATION_ERROR:<name>` with
+  the cause. Affected: log searches on the old text. Do: search on the new code.
 
 ## Reporting bugs and contributing
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -124,12 +125,11 @@ func (osm *DXObjectStorageManager) LoadFromConfiguration(configurationNameId str
 
 func (osm *DXObjectStorageManager) ConnectAllAtStart() (err error) {
 	if len(osm.ObjectStorages) > 0 {
-		log.Log.Info("Connecting to Database Manager... start")
+		log.Log.Info("Connecting to Object Storage Manager... start")
 		for _, v := range osm.ObjectStorages {
 			err := v.ApplyFromConfiguration()
 			if err != nil {
-				err = log.Log.ErrorAndCreateErrorf("Cannot configure to databases %s to connect", v.NameId)
-				return err
+				return errors.Wrapf(err, "OBJECT_STORAGE_CONFIGURATION_ERROR:%s", v.NameId)
 			}
 			if v.IsConnectAtStart {
 				err = v.Connect()
@@ -138,7 +138,7 @@ func (osm *DXObjectStorageManager) ConnectAllAtStart() (err error) {
 				}
 			}
 		}
-		log.Log.Info("Connecting to Database Manager... done")
+		log.Log.Info("Connecting to Object Storage Manager... done")
 	}
 
 	return nil
@@ -148,8 +148,7 @@ func (osm *DXObjectStorageManager) ConnectAll() (err error) {
 	for _, v := range osm.ObjectStorages {
 		err := v.ApplyFromConfiguration()
 		if err != nil {
-			err = log.Log.ErrorAndCreateErrorf("Cannot configure to databases %s to connect", v.NameId)
-			return err
+			return errors.Wrapf(err, "OBJECT_STORAGE_CONFIGURATION_ERROR:%s", v.NameId)
 		}
 		err = v.Connect()
 		if err != nil {
@@ -358,6 +357,14 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 	tags := make(map[string]string)
 	tags["original-filename"] = originalFilename
 
+	// With no length, minio-go sizes its part buffer for the largest object S3
+	// allows (5 TiB in 10000 parts): over 500 MiB taken per upload before the
+	// first byte is read. A fixed part size keeps it to that (BUG-104).
+	var partSize uint64
+	if objectSize < 0 && !disableMultipart {
+		partSize = UnknownSizePartSizeBytes
+	}
+
 	info, err := r.Client.PutObject(
 		ctx,
 		r.BucketName,
@@ -368,6 +375,7 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 			ContentType:      contentType,
 			DisableMultipart: disableMultipart,
 			UserTags:         tags,
+			PartSize:         partSize,
 		})
 	if err != nil {
 		var err2 minio.ErrorResponse
@@ -375,19 +383,38 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 			// Log specific MinIO error details
 			return nil, log.Log.ErrorAndCreateErrorf("MINIO_ERROR: %s - %s, Bucket:%s, FullPathObjectName:%s", err2.Code, err2.Message, r.BucketName, fullPathObjectName)
 		}
-		return nil, log.Log.ErrorAndCreateErrorf("UPLOAD_ERROR: %v", err)
+		log.Log.Errorf(err, "UPLOAD_ERROR:%s/%s", r.BucketName, fullPathObjectName)
+		return nil, errors.Wrapf(err, "UPLOAD_ERROR:%s/%s", r.BucketName, fullPathObjectName)
 	}
 	return &info, nil
 }
+
+// UnknownSizePartSizeBytes is the part size of an upload whose length is not
+// known (a chunked request body): the memory one such upload holds, and a
+// tenth of a thousandth of the largest object it can store (10000 parts).
+var UnknownSizePartSizeBytes uint64 = 16 << 20
 
 func (r *DXObjectStorage) ReceiveStreamObject(aepr *api.DXAPIEndPointRequest, filename string) (err error) {
 	bodyLen := aepr.Request.ContentLength
 	aepr.Log.Infof("Request body length: %d", bodyLen)
 
 	s := aepr.Request.Body
+	// The Content-Length check before the handler is advisory: a chunked body
+	// declares no length, so the endpoint's limit is enforced as it is read.
+	var maxRequestBytes int64
+	if aepr.EndPoint != nil {
+		maxRequestBytes = aepr.EndPoint.RequestMaxContentLength
+	}
+	if maxRequestBytes > 0 && aepr.ResponseWriter != nil {
+		s = http.MaxBytesReader(*aepr.ResponseWriter, s, maxRequestBytes)
+	}
 
 	uploadInfo, err := r.UploadStream(aepr.Context, s, filename, filename, "application/octet-stream", false, bodyLen)
 	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			return aepr.WriteResponseAndNewErrorf(http.StatusRequestEntityTooLarge, "", "REQUEST_MAX_CONTENT_LENGTH_EXCEEDED:%d", maxRequestBytes)
+		}
 		return err
 	}
 	aepr.Log.Infof("Upload info result: %v", uploadInfo)
@@ -436,15 +463,21 @@ func (r *DXObjectStorage) SendStreamObject(aepr *api.DXAPIEndPointRequest, filen
 		return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "MINIO_OBJECT_STAT_ERROR:%s/%s/%s:%s", r.NameId, r.BucketName, filename, err.Error())
 	}
 
-	originalFilename, ok := objectInfo.UserMetadata["filename"]
-	if !ok {
-		originalFilename = filename
+	// minio-go keys user metadata by its canonical header name
+	// (x-amz-meta-filename comes back as "Filename"), so the key is matched
+	// without regard to case (BUG-106).
+	originalFilename := filename
+	for k, v := range objectInfo.UserMetadata {
+		if strings.EqualFold(k, "filename") && v != "" {
+			originalFilename = v
+			break
+		}
 	}
 	responseWriter := *aepr.GetResponseWriter()
 	responseWriter.Header().Set("Content-Type", "application/octet-stream")
 	responseWriter.Header().Set("Content-Length", fmt.Sprintf("%d", objectInfo.Size))
 	if originalFilename != "" {
-		responseWriter.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", originalFilename))
+		responseWriter.Header().Set("Content-Disposition", contentDispositionAttachment(originalFilename))
 	}
 	// Committed from here: the status is on the wire and nothing downstream may
 	// turn this into an error response. Marked before the copy rather than after,
@@ -471,6 +504,17 @@ func (r *DXObjectStorage) SendStreamObject(aepr *api.DXAPIEndPointRequest, filen
 	}
 	aepr.ResponseBodySent = true
 	return nil
+}
+
+// contentDispositionAttachment builds an attachment header for name: quoted
+// and escaped, and in RFC 2231 form when it is not ASCII, so a quote or a
+// semicolon in a file name cannot end the parameter and add another (BUG-105).
+// A name that cannot be written either way is sent as the header without it.
+func contentDispositionAttachment(name string) string {
+	if v := mime.FormatMediaType("attachment", map[string]string{"filename": name}); v != "" {
+		return v
+	}
+	return "attachment"
 }
 
 var Manager DXObjectStorageManager
