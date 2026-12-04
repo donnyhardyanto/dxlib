@@ -114,9 +114,9 @@ const validValueEchoLimit = 64
 //
 // The error text is built only from the key path, the value's type and, for an
 // unrecognised enumerated value, a capped and quoted echo of the value. It never
-// includes the enclosing map. utils/json.GetString formats "can not get %s as
-// %T from %v" with the whole map on failure, and a configuration map is exactly
-// where key material could sit, so none of its error text is allowed to reach a
+// includes the enclosing map. utils/json.GetString once formatted the whole map
+// into its error (BUG-073), and a configuration map is exactly where key
+// material could sit, so no error text built from the map is allowed to reach a
 // log from here.
 type DXConfigError struct {
 	Key    string

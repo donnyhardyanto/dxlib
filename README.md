@@ -115,6 +115,19 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   Now: the task keeps the delay `NewTask` was given; a value that is not a whole number is refused with
   `TASK_CONFIGURATION_AFTER_DELAY_SEC_INVALID:<task>`. Affected: configurations that left the key out. Do:
   nothing.
+- **BUG-073, `utils/json` getter errors** (`GetString`, `GetNumber`, `GetInt64`, `GetInt`, `GetFloat*`,
+  `GetTime`). Before: the error text held the whole map, `can not get k as int64 from map[...]`. Now:
+  `can not get "k" as int64: the value is a string` or `: key not found`, with no value. Affected: log
+  readers, and anything that matched the old text. Do: rotate any secret a log may hold from such an error.
+- **BUG-074, `utils/json` `GetNumber` and the integer getters.** Before: `1.5` read as an integer came back as
+  `1`, an out-of-range value wrapped, NaN and infinities passed, an `int` asked as `int64` was refused, and
+  `GetNumberWithDefault` gave the default for anything but a float64. Now: a value the type cannot hold
+  exactly is refused with the reason (a float64 past 2^53 included: send such ids as text); every Go
+  integer and float type is read with a range check; `GetNumberWithDefault` gives the default only where
+  `GetNumber` errs. Affected: callers that fed fractions or huge numbers into integer getters. Do: handle
+  the error, or read the value as a float.
+- **BUG-075, `utils/json` `DeepMerge`.** Before: a nil target panicked. Now: a new map is returned. Affected:
+  none that worked. Do: nothing.
 
 ## Reporting bugs and contributing
 

@@ -2,6 +2,41 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-075: utils/json.DeepMerge panicked on a nil target map
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `DeepMerge(nil, x)` with a nil `utils.JSON` took the map
+  branch and wrote into the nil map: `assignment to entry in nil map`.
+- **Cause**: `utils/json/json.go` (`DeepMerge`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-075`: a nil target gets a new map.
+  `TestDeepMergeIntoANilMap` covers it.
+
+## BUG-074: utils/json.GetNumber truncated and wrapped numbers an integer cannot hold
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `GetNumber` (and `GetInt64`, `GetInt`, which read row
+  ids) turned a float64 into an integer type with a plain conversion: `1.5` came back as `1`, `300` as an
+  `int8` as `44`, NaN, infinities and values past the type's range as whatever the conversion gave, all
+  with no error. A number held as another Go integer type (`int` asked as `int64`) was refused, and the
+  decimal text of an id past 2^53 lost its last digits. `GetNumberWithDefault` read only a float64, so a
+  value held as the very type asked for came back as the default.
+- **Cause**: `utils/json/json.go` (`GetNumber`, `GetNumberWithDefault`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-074`: a value the type cannot hold exactly
+  (a fraction, NaN, an infinity, out of range, a float64 past 2^53 for an integer type) is refused with the
+  reason; every Go integer and float type is read with a range check; decimal text is parsed as an integer
+  first, so every digit is kept. `GetNumberWithDefault` is `GetNumber` with the default in place of an
+  error. `TestGetNumberRefusesWhatAnIntegerCannotHold` and
+  `TestGetNumberWithDefaultReadsEveryNumberGetNumberReads` cover it.
+
+## BUG-073: utils/json getters wrote the whole map into their error
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. When a key was missing or of another type,
+  `GetString`, `GetNumber` (and so `GetInt64`, `GetInt`, `GetFloat*`) and `GetTime` formatted the whole map
+  with `%v` into the error, so a password, token or key beside the wanted key was written into the error
+  and from there into the log.
+- **Cause**: `utils/json/json.go` (`GetString`, `GetNumber`, `GetTime`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-073`: the error names the key and the type it
+  found (or that the key is missing), never a value. `TestGetterErrorsDoNotCarryTheOtherValuesOfTheMap`
+  covers it.
+
 ## BUG-072: a task whose configuration had no after_delay_sec stopped every task from starting
 
 - **Reported**: 2026-12-04, in the audit of `task/`. `DXTask.ApplyConfigurations` returned the error of

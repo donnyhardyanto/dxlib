@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -62,7 +63,12 @@ func MarshalableMerge(x1, x2 any) (any, error) {
 	return anyMerge(j1, j2), nil
 }
 
+// DeepMerge merges x2 into x1 in place and returns x1. A nil x1 gets a new map,
+// so the merge never writes to a nil map.
 func DeepMerge(x1, x2 utils.JSON) utils.JSON {
+	if x1 == nil {
+		x1 = utils.JSON{}
+	}
 	return anyMerge(x1, x2).(utils.JSON)
 }
 
@@ -180,49 +186,141 @@ func GetBoolWithDefault(kv utils.JSON, k string, defaultValue bool) bool {
 	return v
 }
 
+// getterError reports why kv[k] could not be read as want. It names the key and
+// the type it found, never a value: the map can hold credentials beside k.
+func getterError(kv utils.JSON, k string, want any) error {
+	raw, exists := kv[k]
+	if !exists {
+		return errors.Errorf("can not get %q as %T: key not found", k, want)
+	}
+	return errors.Errorf("can not get %q as %T: the value is a %T", k, want, raw)
+}
+
 func GetString(kv utils.JSON, k string) (v string, err error) {
-	var z string
-	switch kv[k].(type) {
+	switch x := kv[k].(type) {
 	case []uint8:
-		z = string(kv[k].([]uint8))
+		return string(x), nil
+	case string:
+		return x, nil
 	default:
-		var ok bool
-		z, ok = kv[k].(string)
-		if !ok {
-			return "", errors.Errorf("can not get %s as %T from %v", k, v, kv)
-		}
+		return "", getterError(kv, k, v)
 	}
-	return z, nil
 }
 
+// GetNumber reads kv[k] as A. It takes A itself, any Go integer or float type,
+// a float64 (what encoding/json decodes a number into) and the decimal text of
+// a number as []byte (what database drivers hand back). A value A cannot hold
+// exactly is refused, never truncated or wrapped: a fraction, NaN or an
+// infinity for an integer type, a value outside A's range, and a float64 past
+// 2^53 for an integer type (it has already lost digits).
 func GetNumber[A Number](kv utils.JSON, k string) (v A, err error) {
-	var z float64
-	switch kv[k].(type) {
-	case A:
-		return kv[k].(A), nil
-	case []uint8:
-		s := string(kv[k].([]uint8))
-		z, err = strconv.ParseFloat(s, 64)
-		if err != nil {
-			return 0, err
-		}
-	default:
-		var ok bool
-		z, ok = kv[k].(float64)
-		if !ok {
-			return 0, errors.Errorf("can not get %s as %T from %v", k, v, kv)
-		}
+	raw, exists := kv[k]
+	if !exists {
+		return 0, getterError(kv, k, v)
 	}
-	y := A(z)
-	return y, nil
+	if a, ok := raw.(A); ok {
+		return a, nil
+	}
+	switch x := raw.(type) {
+	case []uint8:
+		return parseNumber[A](k, string(x))
+	case float64:
+		return numberFromFloat[A](k, x)
+	case float32:
+		return numberFromFloat[A](k, float64(x))
+	case int:
+		return numberFromInt[A](k, int64(x))
+	case int8:
+		return numberFromInt[A](k, int64(x))
+	case int16:
+		return numberFromInt[A](k, int64(x))
+	case int32:
+		return numberFromInt[A](k, int64(x))
+	case int64:
+		return numberFromInt[A](k, x)
+	default:
+		return 0, getterError(kv, k, v)
+	}
 }
 
+// integerBits returns the width of A when A is an integer type, else 0.
+func integerBits[A Number]() int {
+	var zero A
+	switch any(zero).(type) {
+	case int8:
+		return 8
+	case int16:
+		return 16
+	case int32:
+		return 32
+	case int64:
+		return 64
+	case int:
+		return strconv.IntSize
+	default:
+		return 0
+	}
+}
+
+func numberFromInt[A Number](k string, x int64) (A, error) {
+	bits := integerBits[A]()
+	if bits == 0 {
+		return A(x), nil
+	}
+	if bits < 64 {
+		limit := int64(1) << (bits - 1)
+		if x < -limit || x >= limit {
+			var zero A
+			return 0, errors.Errorf("can not get %q as %T: %d is out of range", k, zero, x)
+		}
+	}
+	return A(x), nil
+}
+
+func numberFromFloat[A Number](k string, f float64) (A, error) {
+	bits := integerBits[A]()
+	if bits == 0 {
+		return A(f), nil
+	}
+	var zero A
+	if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) {
+		return 0, errors.Errorf("can not get %q as %T: %v is not a whole number", k, zero, f)
+	}
+	if math.Abs(f) > 1<<53 {
+		return 0, errors.Errorf("can not get %q as %T: %v is past 2^53 and may have lost digits; send it as text", k, zero, f)
+	}
+	// 2^(bits-1) is exact as a float64, so the bound is checked without rounding.
+	limit := math.Ldexp(1, bits-1)
+	if f < -limit || f >= limit {
+		return 0, errors.Errorf("can not get %q as %T: %v is out of range", k, zero, f)
+	}
+	return A(f), nil
+}
+
+func parseNumber[A Number](k string, s string) (A, error) {
+	var zero A
+	bits := integerBits[A]()
+	if bits != 0 {
+		if n, err := strconv.ParseInt(s, 10, bits); err == nil {
+			return A(n), nil
+		}
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, errors.Errorf("can not get %q as %T: the text is not a number", k, zero)
+	}
+	if bits != 0 && math.Abs(f) > 1<<53 {
+		return 0, errors.Errorf("can not get %q as %T: the text is out of range", k, zero)
+	}
+	return numberFromFloat[A](k, f)
+}
+
+// GetNumberWithDefault is GetNumber, with defaultValue in place of any error.
 func GetNumberWithDefault[A Number](kv utils.JSON, k string, defaultValue A) (v A) {
-	z, ok := kv[k].(float64)
-	if !ok {
+	y, err := GetNumber[A](kv, k)
+	if err != nil {
 		return defaultValue
 	}
-	y := A(z)
 	return y
 }
 
@@ -289,11 +387,7 @@ func GetTime(kv utils.JSON, k string) (v time.Time, err error) {
 			return time.Time{}, err
 		}
 	default:
-		var ok bool
-		z, ok = kv[k].(time.Time)
-		if !ok {
-			return time.Time{}, errors.Errorf("can not get %s as %T from %v", k, v, kv)
-		}
+		return time.Time{}, getterError(kv, k, v)
 	}
 	return z, nil
 }
