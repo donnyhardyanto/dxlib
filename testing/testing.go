@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httputil"
+	"sync"
 	"testing"
 
 	"github.com/donnyhardyanto/dxlib/errors"
@@ -15,7 +16,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// Counter numbers THTTPClient's calls. THTTPClient changes it under counterMu.
 var Counter = 0
+var counterMu sync.Mutex
 
 func DoHTTPClientTest(t *testing.T, mustSuccess bool, testName, method, url, contentType string, body []byte) *http.Response {
 	defer func() {
@@ -28,10 +31,16 @@ func DoHTTPClientTest(t *testing.T, mustSuccess bool, testName, method, url, con
 		"Content-Type":  contentType,
 		"Cache-Control": "no-cache",
 	}, body)
+	if err != nil {
+		t.Logf("Error in HTTPClient %s %s: %+v", method, url, err)
+		t.FailNow()
+		return nil
+	}
 
 	requestDump, err := httputil.DumpRequest(request, true)
 	if err != nil {
 		t.Logf("Error in DumpRequest (%v)", err.Error())
+		t.FailNow()
 		return nil
 	}
 	t.Logf("\nRaw Request :\n%v\n", string(requestDump))
@@ -93,6 +102,28 @@ func ResponseBodyToJSON(t *testing.T, r *http.Response) (utils.JSON, error) {
 	return v, nil
 }
 
+// readJSONBody reads the response body as a JSON object whatever the status, so
+// a negative test can read the error it was answered. An empty body gives
+// false; a body that is not a JSON object fails the test.
+func readJSONBody(t *testing.T, r *http.Response) (utils.JSON, bool) {
+	bodyAll, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Logf("Error in reading all response body: %v", err)
+		t.FailNow()
+		return nil, false
+	}
+	if len(bodyAll) == 0 {
+		return nil, false
+	}
+	v := utils.JSON{}
+	if err := json.Unmarshal(bodyAll, &v); err != nil {
+		t.Logf("Error in unmarshal the response body (status %d): %v", r.StatusCode, err)
+		t.FailNow()
+		return nil, false
+	}
+	return v, true
+}
+
 /*
 * Style0: No 'code' on response body JSON
 * Style1: 'code' on response body JSON
@@ -100,13 +131,8 @@ func ResponseBodyToJSON(t *testing.T, r *http.Response) (utils.JSON, error) {
 
 func Style0HTTPClientTest(t *testing.T, mustSuccess bool, testName, method, url, contentType string, body []byte) (r utils.JSON) {
 	r1 := DoHTTPClientTest(t, mustSuccess, testName, method, url, contentType, body)
-	if r1.ContentLength > 0 {
-		v, err := ResponseBodyToJSON(t, r1)
-		if err != nil {
-			t.FailNow()
-			return
-		}
-
+	v, hasBody := readJSONBody(t, r1)
+	if hasBody {
 		vAsString, err := json2.PrettyPrint(v)
 		if err != nil {
 			t.Logf("Error in marshall the data %v", r1)
@@ -131,13 +157,8 @@ func Style0HTTPClientTest(t *testing.T, mustSuccess bool, testName, method, url,
 
 func Style1HTTPClientTest(t *testing.T, mustSuccess bool, testName, method, url, contentType string, body []byte) (r utils.JSON) {
 	r1 := DoHTTPClientTest(t, mustSuccess, testName, method, url, contentType, body)
-	if r1.ContentLength > 0 {
-		v, err := ResponseBodyToJSON(t, r1)
-		if err != nil {
-			t.FailNow()
-			return
-		}
-
+	v, hasBody := readJSONBody(t, r1)
+	if hasBody {
 		vAsString, err := json2.PrettyPrint(v)
 		if err != nil {
 			t.Logf("Error in marshall the data %v", r1)
@@ -167,13 +188,16 @@ func Style1HTTPClientTest(t *testing.T, mustSuccess bool, testName, method, url,
 }
 
 func THTTPClient(t *testing.T, mustStatusCode int, method string, url string, contentType string, body string) (responseBodyAsString string) {
+	counterMu.Lock()
 	Counter++
 	v := Counter
+	counterMu.Unlock()
 	t.Logf("%d: ==== TEST START ====\nREQUEST ===\n%s %s\nContentType: %s\nBody:\n%s\n==\n\n", v, method, url, contentType, body)
 	_, response, err := dxlibv3HttpClient.HTTPClientReadAll(context.Background(), method, url, map[string]string{"Content-Type": contentType}, body)
 	if err != nil {
 		t.Logf("EXECUTE ERROR === Error in making HTTP request %v\n", err.Error())
 		t.FailNow()
+		return ""
 	}
 	statusCode := response.StatusCode
 	responseBodyAsString = response.BodyAsString()

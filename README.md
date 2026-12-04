@@ -158,6 +158,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   lines are read. Affected: dictionaries with such a line. Do: nothing.
 - **BUG-084, `secure_memory` empty secrets.** Before: `Secure("")` could not be resolved. Now: it resolves to
   `""`. Affected: configurations with a blank secret. Do: nothing.
+- **BUG-085, `testing` Style0, Style1, `DoHTTPClientTest`, `THTTPClient`.** Before: a negative test with an
+  error body always failed, a chunked body was not checked, a failed request panicked on a nil dump. Now:
+  the body is read whatever the status and framing, and a failed request fails the test with its error.
+  Affected: test suites using these helpers; a positive test with a chunked body is now really checked and
+  may newly fail. Do: fix what the newly checked tests report.
 
 ## Reporting bugs and contributing
 

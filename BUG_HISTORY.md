@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-085: the testing helpers failed every negative test with a body, and hid the real error
+
+- **Reported**: 2026-12-04, in the audit of `testing/`. `Style0HTTPClientTest` and `Style1HTTPClientTest`
+  with `mustSuccess` false read the body with `ResponseBodyToJSON`, which fails the test on any status but
+  200, so a negative test against an endpoint that answered its error with a JSON body always failed. A body
+  sent without a Content-Length (chunked) was skipped, so a positive Style1 test passed without its `code`
+  being checked. `DoHTTPClientTest` ignored the error of `HTTPClient` and dumped a nil request, so a refused
+  connection showed up as a nil pointer panic instead of its cause. `THTTPClient` incremented `Counter`
+  without a lock, a data race under `t.Parallel`.
+- **Cause**: `testing/testing.go`.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-085`: Style0 and Style1 read the body whatever the
+  status and whatever its framing; `DoHTTPClientTest` fails the test with the client's error; `Counter` is
+  changed under a lock. `TestNegativeTestsPassOnAnErrorAnswerWithABody`, `TestStyle1ReadsAChunkedBody` and
+  `TestTHTTPClientFromParallelGoroutines` cover it.
+
 ## BUG-084: secure_memory could not read back an empty secret
 
 - **Reported**: 2026-12-04, in the audit of `secure_memory/`. `memguard.NewEnclave` keeps no Enclave for empty
