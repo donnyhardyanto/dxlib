@@ -40,6 +40,15 @@ func buildUpdateSQL(driverName string, qb *builder.UpdateQueryBuilder) (string, 
 	for k, v := range qb.Args {
 		args[k] = v
 	}
+	// Then the Arguments of each SET expression, refused on a name the SET or
+	// WHERE already binds with another value.
+	for fieldName, value := range qb.SetFields {
+		if expr, ok := value.(databaseDb.SQLExpression); ok {
+			if err := expr.MergeArgumentsInto(args); err != nil {
+				return "", nil, errors.Wrapf(err, "SET %s", fieldName)
+			}
+		}
+	}
 
 	// Build WHERE clause
 	whereClause, _, err := qb.BuildWhereClause()

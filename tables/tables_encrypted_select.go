@@ -492,6 +492,9 @@ func executeEncryptedSelect(
 		if value == nil {
 			qb.And(qb.QuoteIdentifier(fieldName) + " IS NULL")
 		} else if sqlExpr, ok := value.(db.SQLExpression); ok {
+			if err := sqlExpr.MergeArgumentsInto(qb.Args); err != nil {
+				return nil, nil, errors.Wrapf(err, "WHERE %s", fieldName)
+			}
 			qb.And(db.SQLExpressionForDatabaseType(sqlExpr, qb.DbType))
 		} else {
 			paramName := qb.GenerateParamName(fieldName)

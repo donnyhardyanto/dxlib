@@ -99,6 +99,12 @@ func updateClausesAndParams(setFieldValues utils.JSON, whereAndFieldNameValues u
 		}
 		params[k] = convertedValue
 	}
+	if err := MergeSQLExpressionArguments(driverName, params, setFieldValues); err != nil {
+		return "", "", nil, err
+	}
+	if err := MergeSQLExpressionArguments(driverName, params, whereAndFieldNameValues); err != nil {
+		return "", "", nil, err
+	}
 	setClause = sqlPartUpdateSetFieldValues(setFieldValues, driverName, setParamNames)
 	whereClause = SQLPartWhereAndFieldNameValues(whereAndFieldNameValues, driverName)
 	return setClause, whereClause, params, nil

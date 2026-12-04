@@ -104,6 +104,18 @@ func Insert(ctx context.Context, db *sqlx.DB, tableName string, setFieldValues u
 	// Prepare field names and values for the INSERT statement
 	fieldNames, fieldValues := SQLPartInsertFieldNamesFieldValues(convertedFieldValues, driverName)
 
+	// The statement's arguments: the bound column values and the Arguments of
+	// each SQLExpression (which itself binds nothing under its column's name).
+	insertArgs := utils.JSON{}
+	for name, value := range convertedFieldValues {
+		if _, ok := value.(SQLExpression); !ok {
+			insertArgs[name] = value
+		}
+	}
+	if err := MergeSQLExpressionArguments(driverName, insertArgs, setFieldValues); err != nil {
+		return nil, nil, err
+	}
+
 	// Base INSERT statement
 	baseSQL := strings.Join([]string{
 		"INSERT INTO",
@@ -118,7 +130,7 @@ func Insert(ctx context.Context, db *sqlx.DB, tableName string, setFieldValues u
 
 	// If no returning keys requested, simply execute the insert
 	if len(returningFieldNames) == 0 {
-		result, err := Exec(ctx, db, baseSQL, convertedFieldValues)
+		result, err := Exec(ctx, db, baseSQL, insertArgs)
 		return result, returningFieldValues, err
 	}
 
@@ -127,7 +139,7 @@ func Insert(ctx context.Context, db *sqlx.DB, tableName string, setFieldValues u
 	case "postgres", "mariadb":
 		// PostgreSQL and MariaDB support RETURNING clause with the same syntax
 		sqlStatement := fmt.Sprintf("%s RETURNING %s", baseSQL, strings.Join(returningFieldNames, ", "))
-		_, rows, err := QueryRows(ctx, db, nil, sqlStatement, convertedFieldValues)
+		_, rows, err := QueryRows(ctx, db, nil, sqlStatement, insertArgs)
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "error executing insert with RETURNING clause")
 		}
@@ -155,7 +167,7 @@ func Insert(ctx context.Context, db *sqlx.DB, tableName string, setFieldValues u
 			fmt.Sprintf("(%s)", fieldValues),
 		}, " ")
 
-		_, rows, err := QueryRows(ctx, db, nil, sqlStatement, convertedFieldValues)
+		_, rows, err := QueryRows(ctx, db, nil, sqlStatement, insertArgs)
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "error executing insert with OUTPUT clause")
 		}
@@ -194,15 +206,9 @@ func Insert(ctx context.Context, db *sqlx.DB, tableName string, setFieldValues u
 
 		// Rewrite the VALUES binds to reserved-word-safe ":p_<name>" (ORA-01745)
 		// with matching sql.Named args; :<key>_out binds are untouched (word
-		// boundary). SQLExpression entries carry no bind, and OracleSafeBindNames
-		// leaves an arg without a matching placeholder unrewritten — so exclude them.
-		bindValues := utils.JSON{}
-		for name, value := range convertedFieldValues {
-			if _, ok := value.(SQLExpression); !ok {
-				bindValues[name] = value
-			}
-		}
-		modifiedSQL, namedArgs := OracleSafeBindNames(sqlStatement, bindValues)
+		// boundary). insertArgs holds no SQLExpression entry (they carry no bind
+		// of their own), only the Arguments they bring.
+		modifiedSQL, namedArgs := OracleSafeBindNames(sqlStatement, insertArgs)
 		namedArgs = append(namedArgs, outParams...)
 
 		// Execute directly for Oracle with output parameters
@@ -283,6 +289,18 @@ func TxInsert(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 	// Prepare field names and values for the INSERT statement
 	fieldNames, fieldValues := SQLPartInsertFieldNamesFieldValues(convertedFieldValues, driverName)
 
+	// The statement's arguments: the bound column values and the Arguments of
+	// each SQLExpression (which itself binds nothing under its column's name).
+	insertArgs := utils.JSON{}
+	for name, value := range convertedFieldValues {
+		if _, ok := value.(SQLExpression); !ok {
+			insertArgs[name] = value
+		}
+	}
+	if err := MergeSQLExpressionArguments(driverName, insertArgs, setFieldValues); err != nil {
+		return nil, nil, err
+	}
+
 	// Base INSERT statement
 	baseSQL := strings.Join([]string{
 		"INSERT INTO",
@@ -297,7 +315,7 @@ func TxInsert(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 
 	// If no returning keys requested, simply execute the insert
 	if len(returningFieldNames) == 0 {
-		result, err := TxExec(ctx, tx, baseSQL, convertedFieldValues)
+		result, err := TxExec(ctx, tx, baseSQL, insertArgs)
 		return result, returningFieldValues, err
 	}
 
@@ -306,7 +324,7 @@ func TxInsert(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 	case "postgres", "mariadb":
 		// PostgreSQL and MariaDB support RETURNING clause with the same syntax
 		sqlStatement := fmt.Sprintf("%s RETURNING %s", baseSQL, strings.Join(returningFieldNames, ", "))
-		_, rows, err := TxQueryRows(ctx, tx, nil, sqlStatement, convertedFieldValues)
+		_, rows, err := TxQueryRows(ctx, tx, nil, sqlStatement, insertArgs)
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "error executing insert with RETURNING clause")
 		}
@@ -334,7 +352,7 @@ func TxInsert(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 			fmt.Sprintf("(%s)", fieldValues),
 		}, " ")
 
-		_, rows, err := TxQueryRows(ctx, tx, nil, sqlStatement, convertedFieldValues)
+		_, rows, err := TxQueryRows(ctx, tx, nil, sqlStatement, insertArgs)
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "error executing insert with OUTPUT clause")
 		}
@@ -373,15 +391,9 @@ func TxInsert(ctx context.Context, tx *sqlx.Tx, tableName string, setFieldValues
 
 		// Rewrite the VALUES binds to reserved-word-safe ":p_<name>" (ORA-01745)
 		// with matching sql.Named args; :<key>_out binds are untouched (word
-		// boundary). SQLExpression entries carry no bind, and OracleSafeBindNames
-		// leaves an arg without a matching placeholder unrewritten — so exclude them.
-		bindValues := utils.JSON{}
-		for name, value := range convertedFieldValues {
-			if _, ok := value.(SQLExpression); !ok {
-				bindValues[name] = value
-			}
-		}
-		modifiedSQL, namedArgs := OracleSafeBindNames(sqlStatement, bindValues)
+		// boundary). insertArgs holds no SQLExpression entry (they carry no bind
+		// of their own), only the Arguments they bring.
+		modifiedSQL, namedArgs := OracleSafeBindNames(sqlStatement, insertArgs)
 		namedArgs = append(namedArgs, outParams...)
 
 		// Execute directly for Oracle with output parameters

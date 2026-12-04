@@ -98,6 +98,9 @@ func Delete(ctx context.Context, db *sqlx.DB, tableName string, whereAndFieldNam
 			convertedWhereValues[k] = convertedValue
 		}
 	}
+	if err := MergeSQLExpressionArguments(driverName, convertedWhereValues, whereAndFieldNameValues); err != nil {
+		return nil, nil, err
+	}
 
 	// Initialize result values
 	returningFieldValues = []utils.JSON{}
@@ -270,6 +273,9 @@ func TxDelete(ctx context.Context, tx *sqlx.Tx, tableName string, whereAndFieldN
 			}
 			convertedWhereValues[k] = convertedValue
 		}
+	}
+	if err := MergeSQLExpressionArguments(driverName, convertedWhereValues, whereAndFieldNameValues); err != nil {
+		return nil, nil, err
 	}
 
 	// Initialize result values

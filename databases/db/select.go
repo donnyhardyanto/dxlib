@@ -395,6 +395,12 @@ func baseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMap
 		for k, v := range hKV {
 			wKV[havingParamPrefix+k] = v
 		}
+		if err := MergeSQLExpressionArguments(driverName, wKV, havingClause); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := MergeSQLExpressionArguments(driverName, wKV, whereAndFieldNameValues); err != nil {
+		return nil, nil, err
 	}
 
 	rowsInfo, r, err = QueryRows(ctx, db, fieldTypeMapping, s, wKV)
@@ -534,6 +540,12 @@ func baseTxSelect(ctx context.Context, tx *sqlx.Tx, tableName string, fieldTypeM
 		for k, v := range hKV {
 			wKV[havingParamPrefix+k] = v
 		}
+		if err := MergeSQLExpressionArguments(driverName, wKV, havingClause); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := MergeSQLExpressionArguments(driverName, wKV, whereAndFieldNameValues); err != nil {
+		return nil, nil, err
 	}
 
 	rowsInfo, r, err = TxQueryRows(ctx, tx, fieldTypeMapping, s, wKV)

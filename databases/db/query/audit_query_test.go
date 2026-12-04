@@ -8,8 +8,10 @@ import (
 
 	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/databases"
+	databaseDb "github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/databases/db/query/builder"
 	"github.com/donnyhardyanto/dxlib/internal/fakesql"
+	"github.com/donnyhardyanto/dxlib/utils"
 )
 
 // groupedHandler answers like a database: a COUNT over a GROUP BY that is not
@@ -94,6 +96,40 @@ func TestSelectAndCountWriteTheirCTEs(t *testing.T) {
 	for _, c := range calls {
 		if !strings.HasPrefix(c.Query, `WITH "recent" AS (`) {
 			t.Errorf("CTE not written: %q", c.Query)
+		}
+	}
+}
+
+// BUG-024: an expression set by the update and insert builders brings its
+// Arguments into the statement, and a name the statement already binds with
+// another value is refused.
+func TestBuilderExpressionArgumentsAreBound(t *testing.T) {
+	for _, driverName := range []string{"postgres", "mariadb", "sqlserver", "oracle"} {
+		dbType := base.StringToDXDatabaseType(driverName)
+		expr := databaseDb.SQLExpression{Expression: "UPPER(:v_0)", Arguments: utils.JSON{"v_0": "x"}}
+
+		u := builder.NewUpdateQueryBuilderWithSource(dbType, "t").Set("code", expr).Where("id", 1)
+		query, args, err := buildUpdateSQL(driverName, u)
+		if err != nil {
+			t.Fatalf("%s update: %v", driverName, err)
+		}
+		if args["v_0"] != "x" || !strings.Contains(query, ":v_0") {
+			t.Errorf("%s update: %s %v; want v_0 bound", driverName, query, args)
+		}
+
+		i := builder.NewInsertQueryBuilderWithSource(dbType, "t").Set("code", expr).Set("id", 1)
+		query, args, err = buildInsertSQL(driverName, i)
+		if err != nil {
+			t.Fatalf("%s insert: %v", driverName, err)
+		}
+		if args["v_0"] != "x" || !strings.Contains(query, ":v_0") {
+			t.Errorf("%s insert: %s %v; want v_0 bound", driverName, query, args)
+		}
+
+		clash := databaseDb.SQLExpression{Expression: "UPPER(:id)", Arguments: utils.JSON{"id": "other"}}
+		i = builder.NewInsertQueryBuilderWithSource(dbType, "t").Set("code", clash).Set("id", 1)
+		if _, _, err = buildInsertSQL(driverName, i); err == nil || !strings.Contains(err.Error(), "SQL_EXPRESSION_ARGUMENT_NAME_CLASH:id") {
+			t.Errorf("%s insert clash: %v; want it refused", driverName, err)
 		}
 	}
 }

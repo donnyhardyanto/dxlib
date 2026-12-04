@@ -191,7 +191,11 @@ func executeEncryptedUpdate(
 		} else if sqlExpr, ok := value.(db.SQLExpression); ok {
 			// Raw on every engine, deliberately: this builder emits POSITIONAL
 			// placeholders and executes through Queryx, so sqlx.Named never runs
-			// and there is no "::" for anything to un-double.
+			// and there is no "::" for anything to un-double. For the same reason
+			// it has no named arguments to add an expression's Arguments to.
+			if len(sqlExpr.Arguments) > 0 {
+				return nil, nil, errors.Errorf("ENCRYPTED_UPDATE_SQL_EXPRESSION_ARGUMENTS_NOT_SUPPORTED:%s (the encrypted update binds by position; pass the value in the where map instead)", fieldName)
+			}
 			whereClauses = append(whereClauses, sqlExpr.String())
 		} else {
 			whereClauses = append(whereClauses, fmt.Sprintf("%s = %s", fieldName, placeholder(dbType, argIndex)))

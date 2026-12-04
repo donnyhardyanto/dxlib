@@ -39,6 +39,16 @@ func buildInsertSQL(driverName string, qb *builder.InsertQueryBuilder) (string, 
 		}
 	}
 
+	// The Arguments of each value expression, refused on a name a column
+	// already binds with another value.
+	for fieldName, value := range qb.SetFields {
+		if expr, ok := value.(databaseDb.SQLExpression); ok {
+			if err := expr.MergeArgumentsInto(args); err != nil {
+				return "", nil, errors.Wrapf(err, "VALUE %s", fieldName)
+			}
+		}
+	}
+
 	// Build: INSERT INTO table (col1, col2) VALUES (:col1, :col2)
 	query := "INSERT INTO " + qb.SourceName +
 		" (" + strings.Join(columns, ", ") + ")" +
