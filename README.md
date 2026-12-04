@@ -103,6 +103,18 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   url's own query is kept as written and the parameters follow it after `&`; with none, the url goes out
   unchanged. Affected: callers that put a query in the url, or that worked around the stray `?`. Do: drop
   any such workaround.
+- **BUG-070, `task` a task that succeeds.** Before: the process panicked after every successful `OnExecute`.
+  Now: the task carries on. Affected: every service with tasks. Do: nothing.
+- **BUG-071, `task` `DXTaskManager.StopAll`** (and `app` `DXApp.Stop`). Before: it stopped no task and waited
+  for the whole error group, so `DXApp.Stop` in an app with tasks and an API never returned, and a task
+  slept out its `after_delay_sec` before seeing a cancel. Now: it cancels every task, a sleeping task wakes
+  at once, and it returns when its own tasks have ended, with the first error one of them ended with.
+  Affected: services with tasks that stop through `DXApp.Stop` or `StopAll`. Do: nothing, unless shutdown
+  relied on the old wait; a task's `OnExecute` should watch `task.Context` to end a long run early.
+- **BUG-072, `task` configuration without `after_delay_sec`.** Before: `StartAll` failed and no task started.
+  Now: the task keeps the delay `NewTask` was given; a value that is not a whole number is refused with
+  `TASK_CONFIGURATION_AFTER_DELAY_SEC_INVALID:<task>`. Affected: configurations that left the key out. Do:
+  nothing.
 
 ## Reporting bugs and contributing
 

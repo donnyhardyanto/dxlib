@@ -2,6 +2,42 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-072: a task whose configuration had no after_delay_sec stopped every task from starting
+
+- **Reported**: 2026-12-04, in the audit of `task/`. `DXTask.ApplyConfigurations` returned the error of
+  `json.GetNumber` when the task's entry under `tasks` had no `after_delay_sec`, so `StartAll` returned it and
+  no task started, although the key is optional and `NewTask` already took a delay.
+- **Cause**: `task/task.go` (`DXTask.ApplyConfigurations`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-072`: a missing key keeps the delay `NewTask` was
+  given; a key that is there but not a whole number is refused with
+  `TASK_CONFIGURATION_AFTER_DELAY_SEC_INVALID:<task>`. `TestApplyConfigurationsKeepsTheDelayWhenTheConfigurationNamesNone`
+  and `TestApplyConfigurationsRefusesABadDelay` cover it.
+
+## BUG-071: task.DXTaskManager.StopAll never stopped the tasks and waited for the whole error group
+
+- **Reported**: 2026-12-04, from the review of BUG-049's fix and the audit of `task/`. `StopAll` called
+  `ErrorGroupContext.Done()`, which returns a channel and cancels nothing, then waited for the whole error
+  group, so in `DXApp.Stop` with an API server in the same group it never returned. A task asleep in its
+  `after_delay_sec` slept on through a cancel, and `RuntimeIsActive` was written by the task's goroutine
+  and read by the shutdown goroutine without a lock (a data race; a shutdown before the goroutine set it
+  skipped `Cancel`).
+- **Cause**: `task/task.go` (`DXTaskManager.StartAll`, `StopAll`, `DXTask.StartAndWait`, `StartShutdown`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-071`: `StopAll` signals the shutdown goroutine
+  (as `api` does since BUG-049), every task's context is cancelled, the delay sleep wakes on the cancel, and
+  `StopAll` waits only for the goroutines `StartAll` added, returning the first error a task ended with.
+  `RuntimeIsActive` is set before the goroutine starts and read and written under a lock; `IsActive` reads
+  it from elsewhere. `TestStopAllStopsItsTasksWhileTheGroupHasOtherMembers` and
+  `TestStopAllReturnsTheErrorATaskEndedWith` cover it.
+
+## BUG-070: a task that succeeded panicked on its nil error
+
+- **Reported**: 2026-12-04, in the audit of `task/`. After `OnExecute` returned nil, the task logged
+  `err.Error()`, so every successful `once` task and the first successful iteration of an `always` task
+  panicked with a nil pointer dereference and took the process down.
+- **Cause**: `task/task.go` (`DXTask.StartAndWait`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-070`: the error is logged with `%v`.
+  `TestATaskThatSucceedsDoesNotPanic` covers both modes.
+
 ## BUG-069: HTTPClientDo put a second '?' into a GET url that already held a query
 
 - **Reported**: 2026-12-04, from the review of BUG-064's fix. For a GET, `HTTPClientDo` (and `HTTPClient`,
