@@ -2,6 +2,16 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-086: utils/jwt.Validate accepted a token signed with an empty key when its key was blank
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `Validate` handed the key to the parser as it was, and
+  HMAC with an empty key is still an HMAC: with the validation key left blank (a configuration value
+  missing), any token signed with an empty key was valid.
+- **Cause**: `utils/jwt/jwt.go` (`Validate`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-086`: an empty key is refused with
+  `JWT_VALIDATION_KEY_IS_EMPTY`, and only HS256, HS384 and HS512 are accepted.
+  `TestValidateRefusesAnEmptyKey` covers it.
+
 ## BUG-085: the testing helpers failed every negative test with a body, and hid the real error
 
 - **Reported**: 2026-12-04, in the audit of `testing/`. `Style0HTTPClientTest` and `Style1HTTPClientTest`

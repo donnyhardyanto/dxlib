@@ -163,6 +163,9 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   the body is read whatever the status and framing, and a failed request fails the test with its error.
   Affected: test suites using these helpers; a positive test with a chunked body is now really checked and
   may newly fail. Do: fix what the newly checked tests report.
+- **BUG-086, `utils/jwt` `Validate`.** Before: with an empty key, a token signed with an empty key was valid.
+  Now: an empty key is refused with `JWT_VALIDATION_KEY_IS_EMPTY`; only HS256, HS384 and HS512 are accepted.
+  Affected: callers whose key could be blank. Do: configure the key.
 
 ## Reporting bugs and contributing
 
