@@ -93,10 +93,11 @@ func doOnDefineConfiguration() (err error) {
 			"must_connected":      true,
 			"is_connect_at_start": false,
 			"create_script_files": []string{
-				createScriptFileFolder + "/oracle/test1-ddl.sql",
+				createScriptFileFolder + "/oracle/test1-ddl-2.sql",
 			},
 		},
-	}, []string{"postgres.user_name", "postgres.user_password"})
+	}, []string{"postgresql-system.user_password", "p1.user_password", "sqlserver-system.user_password",
+		"p2.user_password", "oracle-system.user_password", "p3.user_password"})
 	return nil
 
 }
@@ -108,7 +109,9 @@ func testTableFunction(db *databases.DXDatabase) (err error) {
 		return err
 	}
 
-	defer dtx.Finish(&log.Log, err)
+	// Finish reads err when the function returns: a deferred call with err as
+	// its argument would see the nil it held here and commit a failed run.
+	defer func() { dtx.Finish(&log.Log, err) }()
 
 	var aId int64
 	_, returningData, err := dtx.Insert(dtx.Ctx, "test1.test1_table", map[string]any{
@@ -151,6 +154,9 @@ func testTableFunction(db *databases.DXDatabase) (err error) {
 	_, err = table1.TxHardDelete(dtx, map[string]any{
 		"id": aId2,
 	})
+	if err != nil {
+		return err
+	}
 	log.Log.Infof("Update result r after update: %v", r)
 
 	return nil
@@ -293,7 +299,7 @@ func doOnAfterConfigurationStartAll() (err error) {
 
 	err = dbP3.Connect()
 	if err != nil {
-		log.Log.Errorf(err, "Failed to connect to databases %s: %s", dbP2.DatabaseName, err.Error())
+		log.Log.Errorf(err, "Failed to connect to databases %s: %s", dbP3.DatabaseName, err.Error())
 		return err
 	}
 

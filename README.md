@@ -237,6 +237,9 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   Affected: services with such a `NameId`. Do: rename the API.
 - **BUG-110, `websocket/gorillaws` dial through a proxy.** Before: a proxy reply such as `HTTP/1.1 407` (no
   reason phrase) panicked. Now: an error naming the status. Affected: none that worked before. Do: nothing.
+- **BUG-111, `examples/db_testing`.** Before: the example deferred `dtx.Finish(&log.Log, err)`, which commits a
+  failed transaction. Now: `defer func() { dtx.Finish(&log.Log, err) }()`. Affected: code copied from the
+  example. Do: make the same change there.
 
 ## Reporting bugs and contributing
 

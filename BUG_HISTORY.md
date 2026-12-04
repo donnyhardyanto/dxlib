@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-111: examples/db_testing committed a failed transaction
+
+- **Reported**: 2026-12-04, in the audit of `examples/`. `testTableFunction` deferred
+  `dtx.Finish(&log.Log, err)`: the argument is read when the defer is set, while `err` is still nil, so
+  `Finish` committed whatever had run before a failure. Code copied from the example does the same. The
+  example also ignored the error of its delete, pointed the Oracle database at `test1-ddl.sql` where the
+  file is `test1-ddl-2.sql`, named the other database in a connect error, and listed sensitive keys
+  (`postgres.*`) that match no entry, which added a `postgres` entry to the masked copy.
+- **Cause**: `examples/db_testing/src/cmd/test1/main.go`.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-111`: `defer func() { dtx.Finish(&log.Log, err) }()`,
+  which reads the returned error, and the other four corrected. No test: the example needs a running
+  database; `go build ./...` compiles it.
+
 ## BUG-110: websocket/gorillaws dial panicked on a proxy reply without a reason phrase
 
 - **Reported**: 2026-12-04, in the audit of `websocket/`. The CONNECT reply's error was built from the second
