@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/donnyhardyanto/dxlib/errors"
@@ -178,6 +179,11 @@ type DXServerTLS struct {
 	// every handshake, which is how a pushed deny-file refuses a certificate
 	// without a restart.
 	deny atomic.Pointer[DXDenyList]
+	// rebuildMu serialises building and storing the reloaded clone. Two
+	// handshakes can each see a different reload (the deny-file pushed twice,
+	// or a CA rotation beside a deny push); without it the one that built from
+	// the older state could store last and keep that state in force.
+	rebuildMu sync.Mutex
 }
 
 // NewServerTLS parses the block, loads the files and builds the config. Any
@@ -324,6 +330,18 @@ func (s *DXServerTLS) getConfigForClient(*tls.ClientHelloInfo) (*tls.Config, err
 	}
 	if !changed {
 		return s.current.Load(), nil
+	}
+	// Build from the reloaders' state as it stands under the lock, not from
+	// what this handshake's Get calls returned: a later reload seen by another
+	// handshake may already be in them, and the clone stored last has to
+	// carry it.
+	s.rebuildMu.Lock()
+	defer s.rebuildMu.Unlock()
+	if s.ClientCAs != nil {
+		pool = s.ClientCAs.Pool()
+	}
+	if s.DenyFile != nil {
+		fileDeny = s.DenyFile.List()
 	}
 	clone := s.Config.Clone()
 	clone.GetConfigForClient = nil

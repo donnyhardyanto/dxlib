@@ -2,6 +2,20 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-093: utils/tls server could keep an older deny-file in force after a newer one was applied
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `DXServerTLS.getConfigForClient` builds a new config
+  clone when a handshake sees the CA files or the deny-file change. Two handshakes that each saw a different
+  reload (the deny-file pushed twice in quick succession, or a CA rotation beside a deny push) each built a
+  clone from what their own reload returned, and the one built from the older state could be stored last.
+  The log then said the newer deny was applied while the listener kept offering the suites and curves it
+  removed, until the file changed again.
+- **Cause**: `utils/tls/server.go` (`getConfigForClient`): build and store were not serialised, and the
+  clone used the values this handshake's reload calls returned rather than the reloaders' current state.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-093`: the clone is built and stored under one
+  lock, from the CA pool and deny-list the reloaders hold at that moment, so the clone stored last carries
+  every reload already reported. `TestGetConfigForClientKeepsTheNewestDenyFile` covers it.
+
 ## BUG-092: utils/xlsx.OpenReader read nothing when MaxFileSize was the largest int64
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. `OpenReader` reads one byte past `MaxFileSize` to tell a

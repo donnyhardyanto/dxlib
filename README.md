@@ -185,6 +185,9 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   Affected: nothing that recovers the panic by its text. Do: nothing.
 - **BUG-092, `utils/xlsx` `OpenReader`.** Before: `MaxFileSize` set to `math.MaxInt64` read nothing and refused
   every workbook. Now: the workbook is read up to that size. Affected: callers that set that value. Do: nothing.
+- **BUG-093, `utils/tls` server deny-file and CA reload.** Before: two handshakes that saw different reloads
+  could leave the older deny-file's suites and curves in force. Now: the newest reload always wins.
+  Affected: servers with a `deny-file` or `ca-files` that change at run time. Do: nothing.
 
 ## Reporting bugs and contributing
 
