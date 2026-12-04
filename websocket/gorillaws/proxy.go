@@ -70,7 +70,12 @@ func (hpd *httpProxyDialer) Dial(network string, addr string) (net.Conn, error) 
 
 	if resp.StatusCode != 200 {
 		conn.Close()
+		// A status line without a reason phrase ("HTTP/1.1 407") gives a
+		// Status of the code alone: return it rather than index past it.
 		f := strings.SplitN(resp.Status, " ", 2)
+		if len(f) < 2 {
+			return nil, errors.New(resp.Status)
+		}
 		return nil, errors.New(f[1])
 	}
 	return conn, nil

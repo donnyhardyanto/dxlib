@@ -31,7 +31,10 @@ with one security fix applied. It exists only until upstream tags a release that
    `go test -race` (about 1 run in 15 on Go 1.27.4; 0 in 60 after the change).
 6. `example_test.go`: imports this folder's path instead of `github.com/gorilla/websocket`.
 7. `doc.go`: reformatted by `gofmt` (doc comment headings and code blocks), which dxlib's CI requires; no text changed.
-8. Not copied: `examples/`, `.github/`, `.circleci/`, `go.mod`, `go.sum`, `README.md`, `.gitignore`.
+8. `proxy.go`: a CONNECT reply whose status line has no reason phrase (`HTTP/1.1 407`) returned an index
+   out of range panic from the dial; the status code is returned as the error instead (dxlib BUG-110).
+   `proxy_status_test.go` is dxlib's and covers it.
+9. Not copied: `examples/`, `.github/`, `.circleci/`, `go.mod`, `go.sum`, `README.md`, `.gitignore`.
 
 The package keeps its upstream name, `websocket`, so dxlib's code changed only its import paths
 (`websocket "github.com/donnyhardyanto/dxlib/websocket/gorillaws"`). Its types are not

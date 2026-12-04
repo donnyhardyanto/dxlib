@@ -235,6 +235,8 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-109, `app` OpenAPI dump.** Before: an API `NameId` such as `../x` wrote outside the dump directory.
   Now: the dump is refused with `OPENAPI_DUMP_API_NAME_NOT_A_FILE_NAME` before anything is written.
   Affected: services with such a `NameId`. Do: rename the API.
+- **BUG-110, `websocket/gorillaws` dial through a proxy.** Before: a proxy reply such as `HTTP/1.1 407` (no
+  reason phrase) panicked. Now: an error naming the status. Affected: none that worked before. Do: nothing.
 
 ## Reporting bugs and contributing
 

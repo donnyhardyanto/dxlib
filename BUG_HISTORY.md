@@ -2,6 +2,15 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-110: websocket/gorillaws dial panicked on a proxy reply without a reason phrase
+
+- **Reported**: 2026-12-04, in the audit of `websocket/`. The CONNECT reply's error was built from the second
+  word of the status. A proxy that answers `HTTP/1.1 407` with no reason phrase gives a status of the code
+  alone, and the dial ended in an index out of range panic.
+- **Cause**: `websocket/gorillaws/proxy.go`, as in upstream v1.5.3.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-110`: the status is returned as the error. Listed in
+  the folder's README under what differs from upstream. `TestProxyStatusWithoutReasonPhrase` covers it.
+
 ## BUG-109: app OpenAPI dump wrote an API's file outside the dump directory
 
 - **Reported**: 2026-12-04, in the audit of `app/`. The dump names each file after the API's `NameId`. A model's
