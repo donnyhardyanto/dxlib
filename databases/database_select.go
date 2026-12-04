@@ -72,7 +72,7 @@ func (d *DXDatabase) Count(ctx context.Context, tableName string, whereAndFieldN
 	}
 
 	for tryCount := 0; tryCount < 4; tryCount++ {
-		count, err = db.Count(ctx, d.Connection, tableName, "", whereAndFieldNameValues, joinSQLPart, nil, "", "")
+		count, err = db.Count(ctx, d.Connection, tableName, "", whereAndFieldNameValues, joinSQLPart, nil, nil, "")
 		if err == nil {
 			return count, nil
 		}

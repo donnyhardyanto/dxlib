@@ -75,11 +75,14 @@ func isSubquery(str string) bool {
 //   - whereAndFieldNameValues: Conditions for filtering results
 //   - joinSQLPart: Optional JOIN clause
 //   - groupByFields: OutFields to group by
-//   - havingClause: Optional HAVING clause for filtering grouped results
+//   - havingClause: Optional HAVING conditions on the groups, a map like the
+//     WHERE map and bound the same way; nil for none. Written only after a
+//     GROUP BY, as in TxCount (BUG-142: it was a string and never used).
 //   - withCTE: Optional Common Table Expression (WITH clause)
 //
 // Returns:
-//   - count: The count result as an int64
+//   - count: The count result as an int64 (with groupByFields, the number of
+//     groups that pass havingClause)
 //   - err: Any error that occurred during query execution
 //
 // When using Common Table Expressions (CTE):
@@ -89,23 +92,28 @@ func isSubquery(str string) bool {
 // Examples:
 //
 //	// Simple count
-//	count, err := Count(db, "users", "", nil, nil, nil, "", "")
+//	count, err := Count(ctx, db, "users", "", nil, nil, nil, nil, "")
 //	// Generates: SELECT COUNT(*) FROM users
 //
 //	// Count with condition
-//	count, err := Count(db, "orders", "", utils.JSON{"status": "completed"}, nil, nil, "", "")
+//	count, err := Count(ctx, db, "orders", "", utils.JSON{"status": "completed"}, nil, nil, nil, "")
 //	// Generates: SELECT COUNT(*) FROM orders WHERE status = 'completed'
 //
 //	// Count with CTE
 //	cte := "active_users AS (SELECT * FROM users WHERE status = 'active')"
-//	count, err := Count(db, "active_users", "", nil, nil, nil, "", cte)
+//	count, err := Count(ctx, db, "active_users", "", nil, nil, nil, nil, cte)
 //	// Generates: WITH active_users AS (SELECT * FROM users WHERE status = 'active') SELECT COUNT(*) FROM active_users
 //
 //	// Count with subquery
-//	count, err := Count(db, "(SELECT * FROM orders WHERE date > '2023-01-01')", "", nil, nil, nil, "", "")
+//	count, err := Count(ctx, db, "(SELECT * FROM orders WHERE date > '2023-01-01')", "", nil, nil, nil, nil, "")
 //	// Generates: SELECT COUNT(*) FROM (SELECT * FROM orders WHERE date > '2023-01-01') AS subquery__sq_[unique_id]
+//
+//	// Count the customers with more than five orders
+//	count, err := Count(ctx, db, "orders", "", nil, nil, []string{"customer_id"},
+//		utils.JSON{"c": SQLExpression{Expression: "count(*) > :min_orders", Arguments: utils.JSON{"min_orders": 5}}}, "")
+//	// Generates: SELECT 1 FROM orders GROUP BY customer_id HAVING count(*) > :min_orders, and counts the rows
 func Count(ctx context.Context, db *sqlx.DB, tableOrSubquery string, countExpression string, whereAndFieldNameValues utils.JSON,
-	joinSQLPart any, groupByFields []string, havingClause string, withCTE string) (count int64, err error) {
+	joinSQLPart any, groupByFields []string, havingClause utils.JSON, withCTE string) (count int64, err error) {
 
 	// Determine if this is a subquery
 	isSubquery := isSubquery(tableOrSubquery)
@@ -147,7 +155,7 @@ func Count(ctx context.Context, db *sqlx.DB, tableOrSubquery string, countExpres
 
 	// Execute the SELECT query with a COUNT expression
 	rowsInfo, rows, err := baseSelect(ctx, db, effectiveTable, nil, []string{effectiveCountExpression},
-		whereAndFieldNameValues, joinSQLPart, groupByFields, nil, nil, nil,
+		whereAndFieldNameValues, joinSQLPart, groupByFields, havingClause, nil, nil,
 		nil, nil, withCTE, isSubquery)
 
 	if err != nil {
@@ -187,7 +195,7 @@ func Count(ctx context.Context, db *sqlx.DB, tableOrSubquery string, countExpres
 //   - whereAndFieldNameValues: Conditions for filtering results
 //   - joinSQLPart: Optional JOIN clause
 //   - groupByFields: OutFields to group by
-//   - havingClause: Optional HAVING clause for filtering grouped results
+//   - havingClause: Optional HAVING conditions on the groups (a map like the WHERE map); nil for none
 //   - withCTE: Optional Common Table Expression (WITH clause)
 //
 // Returns:

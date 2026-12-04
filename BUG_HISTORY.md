@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-142: db.Count ignored its HAVING clause
+
+- **Reported**: 2026-12-03, from an audit of the `databases` package.
+- **What it did**: `db.Count` took `havingClause` as a `string` and never used it, so a grouped count with a
+  HAVING condition counted every group. `db.TxCount` took a `utils.JSON` map and bound it.
+- **Cause**: `databases/db/count.go`: the parameter was never passed to the SELECT it builds.
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-142`. `db.Count` takes `havingClause utils.JSON`,
+  like `TxCount`, and binds it the same way (written only after a GROUP BY; with a GROUP BY the count is
+  the number of groups that pass). `DXDatabase.Count` passes `nil`; its signature is unchanged. Test:
+  `databases/db` `TestCountBindsHaving` (PostgreSQL, MariaDB, SQL Server and Oracle dialects).
+- **Breaking, at compile time**: a caller of `db.Count` that passed `""` for `havingClause` passes `nil`.
+
+
 ## BUG-044: a request could set the audit identity and the other library-written fields
 
 - **Reported**: 2026-12-03, from the review of BUG-042's fix. `DXTable.SetInsertAuditFields` and

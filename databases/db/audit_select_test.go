@@ -52,7 +52,7 @@ func TestSelectBindsHavingValuesOfTheirOwn(t *testing.T) {
 func TestCountWithGroupBy(t *testing.T) {
 	for _, driverName := range []string{"postgres", "mysql", "sqlserver", "oracle"} {
 		db, _ := fakesql.Open(driverName, countHandler)
-		if _, err := Count(context.Background(), db, "t", "", nil, nil, []string{"status"}, "", ""); err != nil {
+		if _, err := Count(context.Background(), db, "t", "", nil, nil, []string{"status"}, nil, ""); err != nil {
 			t.Errorf("%s Count with GROUP BY: %v", driverName, err)
 		}
 		db.Close()
@@ -66,7 +66,7 @@ func TestCountAcceptsASubquery(t *testing.T) {
 	ctx := context.Background()
 	for _, driverName := range []string{"postgres", "mysql", "sqlserver", "oracle"} {
 		db, rec := fakesql.Open(driverName, countHandler)
-		n, err := Count(ctx, db, "(SELECT a.id FROM orders a)", "", nil, nil, nil, "", "")
+		n, err := Count(ctx, db, "(SELECT a.id FROM orders a)", "", nil, nil, nil, nil, "")
 		if err != nil || n != 3 {
 			t.Errorf("%s Count(subquery) = %d, %v; want 3, nil", driverName, n, err)
 		} else if q := lastCall(t, rec).Query; !strings.Contains(q, "from ((SELECT a.id FROM orders a))") {
@@ -103,7 +103,7 @@ func TestCountRefusesSQLPassedAsATableName(t *testing.T) {
 	for _, driverName := range []string{"postgres", "mysql", "sqlserver", "oracle"} {
 		for _, name := range hostile {
 			db, rec := fakesql.Open(driverName, countHandler)
-			if _, err := Count(ctx, db, name, "", nil, nil, nil, "", ""); err == nil {
+			if _, err := Count(ctx, db, name, "", nil, nil, nil, nil, ""); err == nil {
 				t.Errorf("%s Count(%q): accepted", driverName, name)
 			}
 			tx, _ := db.Beginx()

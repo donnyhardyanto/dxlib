@@ -68,7 +68,7 @@ func TestWhereMapBindsTheArgumentsOfAnExpression(t *testing.T) {
 					return err
 				},
 				"Count": func(db *sqlx.DB) error {
-					_, err := Count(ctx, db, "t", "", where(), nil, nil, "", "")
+					_, err := Count(ctx, db, "t", "", where(), nil, nil, nil, "")
 					return err
 				},
 				"TxSelect": func(db *sqlx.DB) error {
