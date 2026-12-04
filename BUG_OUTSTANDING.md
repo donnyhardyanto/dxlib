@@ -3,6 +3,42 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-135: ModelDBTable's query helpers name a MariaDB schema table by the wrong name
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `SelectOne`, `SelectMany`, `Insert`,
+  `Update` and `Delete` build their SQL with `FullTableName()`, so on MariaDB a table of schema `sales`
+  is queried as `sales.orders` (table `orders` of database `sales`), not the `` `sales.orders` `` that
+  CREATE TABLE made; the same shape as BUG-126.
+- **Cause**: `databases/models/database_model_table.go` (the query helpers).
+- **To do**: the owner's decision. Four helpers take the engine and can use the table's reference name;
+  `Delete(db, where, args...)` takes none, so fixing it changes its public signature.
+
+## BUG-134: BuildSetSessionConfigSQL and BuildGetSessionConfigSQL put an unchecked key into SQL on MariaDB
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. On MariaDB both write the key into the
+  statement text as a user variable name (`SET @<key> = ?`, `SELECT @<key>`); the comment says the key is
+  validated, but neither calls `ValidateSessionConfigKey`, so a key with a space or `;` becomes SQL.
+- **Cause**: `databases/models/database_model.go`.
+- **To do**: the owner's decision (asked 2026-12-04): validating needs an error return, which changes both
+  public signatures.
+
+## BUG-133: key source Config or Env on SQL Server, Oracle and MariaDB encrypts with the key's name
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` writes the configured
+  value as a literal for `ModelDBKeySourceConfig` (SQL Server) and `ModelDBKeySourceEnv` (every engine but
+  PostgreSQL), so the passphrase is the setting's name, such as `'app.encryption_key'`, not its value.
+- **Cause**: `databases/models/database_model_table.go` (`keyExpression`).
+- **To do**: the owner's decision (asked 2026-12-04): any change touches data already stored with that
+  passphrase.
+
+## BUG-132: MariaDB encrypted columns read the key from a variable nothing sets
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` writes `@app.encryption_key`
+  for MariaDB; `BuildSetSessionConfigSQL` sets `@app_encryption_key` (dots replaced). MariaDB keeps them as
+  two variables, so the key is NULL and `AES_ENCRYPT` stores NULL.
+- **Cause**: `databases/models/database_model_table.go` (`keyExpression`), `databases/models/database_model.go`.
+- **To do**: the owner's decision (asked 2026-12-04): the fix changes what is stored from then on.
+
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and
