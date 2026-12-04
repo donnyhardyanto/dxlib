@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
-	"time"
 
 	"github.com/donnyhardyanto/dxlib/api"
+	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/databases"
 	"github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/log"
@@ -23,71 +23,30 @@ type DXTable struct {
 
 // Audit ModelDBField Helpers
 
-// SetInsertAuditFields sets created_at, created_by_user_id, etc. for insert.
+// SetInsertAuditFields writes the built-in security fields (base.BuiltInSecurityFields)
+// for an insert: is_deleted = false, created_at and last_modified_at, and who
+// created the row.
 //
-// Two design rules:
+// With a request (aepr != nil) the library owns every one of them: any value
+// data carries for them, in any case and whatever its source, is dropped (and
+// logged as a warning naming the table, field and endpoint, never the value),
+// then the library writes its own. The identity is the signed-in user; with no
+// user, -1 and SERVICE:<certificate identity> for a caller with a verified
+// client certificate, else -1/ANONYMOUS. A request never writes 0/SYSTEM.
 //
-//  1. Library-controlled fields (`is_deleted`, `created_at`, `last_modified_at`)
-//     are ALWAYS overwritten in both branches. Never defer to caller input —
-//     that would let a client smuggle `is_deleted=true` or a forged `created_at`
-//     via parameter pass-through and bypass the soft-delete/timestamp invariant.
-//
-//  2. Identity fields (`created_by_user_id`, `created_by_user_nameid`,
-//     `last_modified_by_*`). When aepr carries a real user, it ALWAYS wins
-//     (overwrite). When aepr is nil, only fill in "0"/"SYSTEM" if the caller
-//     hasn't already set the identity. This preserves the pattern where a
-//     handler pre-populates audit fields via SetInsertAuditFields(aepr, data)
-//     and then calls a library insert path that internally re-invokes this
-//     helper with nil aepr — without that guard, the legacy internal call
-//     would clobber the real user with "SYSTEM".
+// With no request (internal code: jobs, migrations, seeding) an identity the
+// caller set is kept and a missing one is 0/SYSTEM; the timestamps and
+// is_deleted are always the library's.
 func (t *DXTable) SetInsertAuditFields(aepr *api.DXAPIEndPointRequest, data utils.JSON) {
-	now := time.Now().UTC()
-
-	data["is_deleted"] = false
-	data["created_at"] = now
-	data["last_modified_at"] = now
-
-	if aepr != nil && aepr.CurrentUser.Id != "" {
-		data["created_by_user_id"] = aepr.CurrentUser.Id
-		data["created_by_user_nameid"] = aepr.CurrentUser.LoginId
-		data["last_modified_by_user_id"] = aepr.CurrentUser.Id
-		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
-		return
-	}
-
-	if _, ok := data["created_by_user_id"]; !ok {
-		data["created_by_user_id"] = "0"
-	}
-	if _, ok := data["created_by_user_nameid"]; !ok {
-		data["created_by_user_nameid"] = "SYSTEM"
-	}
-	if _, ok := data["last_modified_by_user_id"]; !ok {
-		data["last_modified_by_user_id"] = "0"
-	}
-	if _, ok := data["last_modified_by_user_nameid"]; !ok {
-		data["last_modified_by_user_nameid"] = "SYSTEM"
-	}
+	setInsertAuditFields(aepr, t.GetFullTableName(), data, true)
 }
 
-// SetUpdateAuditFields sets last_modified_at, last_modified_by_user_id, etc. for update.
-// Same design rules as SetInsertAuditFields.
+// SetUpdateAuditFields writes last_modified_at and who changed the row, by the
+// rules of SetInsertAuditFields. With a request every built-in security field
+// data carries is dropped first, so an update never changes is_deleted or the
+// creation fields from a request.
 func (t *DXTable) SetUpdateAuditFields(aepr *api.DXAPIEndPointRequest, data utils.JSON) {
-	now := time.Now().UTC()
-
-	data["last_modified_at"] = now
-
-	if aepr != nil && aepr.CurrentUser.Id != "" {
-		data["last_modified_by_user_id"] = aepr.CurrentUser.Id
-		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
-		return
-	}
-
-	if _, ok := data["last_modified_by_user_id"]; !ok {
-		data["last_modified_by_user_id"] = "0"
-	}
-	if _, ok := data["last_modified_by_user_nameid"]; !ok {
-		data["last_modified_by_user_nameid"] = "SYSTEM"
-	}
+	setUpdateAuditFields(aepr, t.GetFullTableName(), data)
 }
 
 // Soft Delete Operations
@@ -132,10 +91,11 @@ func (t *DXTable) DoSoftDelete(aepr *api.DXAPIEndPointRequest, id int64) error {
 		return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "RECORD_NOT_FOUND:%d", id)
 	}
 
-	data := utils.JSON{
-		"is_deleted": true,
-	}
+	// is_deleted is set after the audit fields: with a request the setter
+	// drops every built-in security field data carries, this one included.
+	data := utils.JSON{}
 	t.SetUpdateAuditFields(aepr, data)
+	data[base.FieldNameIsDeleted] = true
 
 	_, err = t.DXRawTable.UpdateById(aepr.Context, &aepr.Log, id, data)
 	if err != nil {
@@ -157,36 +117,52 @@ func (t *DXTable) TxHardDelete(dtx *databases.DXDatabaseTx, where utils.JSON) (s
 // Upsert atomically inserts or updates a row identified by where, setting audit fields per path.
 // On INSERT path: created_* + last_modified_* are set. On UPDATE path: only last_modified_* changes.
 // whereKeys columns MUST have a UNIQUE/PK constraint; see db.Upsert godoc for full contract.
-// Returns: (result, id, isInsert, error).
+// Returns: (result, id, isInsert, error). Internal code: an identity the
+// caller set in data is kept; use UpsertWithAudit from a request handler.
 func (t *DXTable) Upsert(ctx context.Context, l *log.DXLog, data utils.JSON, where utils.JSON) (sql.Result, int64, bool, error) {
+	return t.upsert(ctx, nil, data, where)
+}
+
+// UpsertWithAudit is Upsert from a request handler: every built-in security
+// field data or where carries is dropped and the request's identity recorded,
+// as in SetInsertAuditFields.
+func (t *DXTable) UpsertWithAudit(aepr *api.DXAPIEndPointRequest, data utils.JSON, where utils.JSON) (sql.Result, int64, bool, error) {
+	return t.upsert(aepr.Context, aepr, data, where)
+}
+
+func (t *DXTable) upsert(ctx context.Context, aepr *api.DXAPIEndPointRequest, data utils.JSON, where utils.JSON) (sql.Result, int64, bool, error) {
 	if err := t.EnsureDatabase(); err != nil {
 		return nil, 0, false, err
 	}
-
-	insertData := utilsJson.DeepMerge2(data, where)
-	t.SetInsertAuditFields(nil, insertData)
-
-	updateData := utils.JSON{}
-	for k, v := range data {
-		updateData[k] = v
-	}
-	t.SetUpdateAuditFields(nil, updateData)
-
+	insertData, updateData := t.upsertData(aepr, data, where)
 	return db.Upsert(ctx, t.Database.Connection, t.GetFullTableName(), insertData, updateData, where, t.FieldNameForRowId)
 }
 
 // TxUpsert is the transactional variant of Upsert. Same audit semantics.
 func (t *DXTable) TxUpsert(dtx *databases.DXDatabaseTx, data utils.JSON, where utils.JSON) (sql.Result, int64, bool, error) {
+	insertData, updateData := t.upsertData(nil, data, where)
+	return db.TxUpsert(dtx.Ctx, dtx.Tx, t.GetFullTableName(), insertData, updateData, where, t.FieldNameForRowId)
+}
+
+// TxUpsertWithAudit is TxUpsert from a request handler that owns its Tx, with
+// the audit semantics of UpsertWithAudit.
+func (t *DXTable) TxUpsertWithAudit(aepr *api.DXAPIEndPointRequest, dtx *databases.DXDatabaseTx, data utils.JSON, where utils.JSON) (sql.Result, int64, bool, error) {
+	insertData, updateData := t.upsertData(aepr, data, where)
+	return db.TxUpsert(dtx.Ctx, dtx.Tx, t.GetFullTableName(), insertData, updateData, where, t.FieldNameForRowId)
+}
+
+// upsertData builds the insert and update rows of an upsert with their audit
+// fields.
+func (t *DXTable) upsertData(aepr *api.DXAPIEndPointRequest, data utils.JSON, where utils.JSON) (utils.JSON, utils.JSON) {
 	insertData := utilsJson.DeepMerge2(data, where)
-	t.SetInsertAuditFields(nil, insertData)
+	t.SetInsertAuditFields(aepr, insertData)
 
 	updateData := utils.JSON{}
 	for k, v := range data {
 		updateData[k] = v
 	}
-	t.SetUpdateAuditFields(nil, updateData)
-
-	return db.TxUpsert(dtx.Ctx, dtx.Tx, t.GetFullTableName(), insertData, updateData, where, t.FieldNameForRowId)
+	t.SetUpdateAuditFields(aepr, updateData)
+	return insertData, updateData
 }
 
 // API Request Helpers

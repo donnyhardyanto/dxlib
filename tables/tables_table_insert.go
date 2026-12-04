@@ -43,7 +43,7 @@ func (t *DXTable) InsertWithAudit(aepr *api.DXAPIEndPointRequest, data utils.JSO
 // DoInsert is an API helper with audit fields
 func (t *DXTable) DoInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	t.SetInsertAuditFields(aepr, data)
-	return t.DXRawTable.DoInsert(aepr, data)
+	return t.DXRawTable.doInsert(aepr, data)
 }
 
 // DoCreate inserts a row with audit fields and writes API response. A row the

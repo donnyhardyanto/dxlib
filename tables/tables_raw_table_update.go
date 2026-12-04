@@ -51,6 +51,9 @@ func (t *DXRawTable) TxUpdateById(dtx *databases.DXDatabaseTx, id int64, data ut
 
 // DoUpdate is an API helper that updates and writes response
 func (t *DXRawTable) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
+	// A value for a built-in security field is dropped, as on every table
+	// write with a request; a raw table writes no audit fields of its own.
+	t.dropRequestBuiltInSecurityFields(aepr, data)
 	_, row, err := t.ShouldGetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
@@ -112,6 +115,19 @@ func (t *DXRawTable) RequestEdit(aepr *api.DXAPIEndPointRequest) error {
 
 // DoUpdateWithValidation updates with unique field validation, merging current row data with new data for validation
 func (t *DXRawTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
+	// A value for a built-in security field is dropped, as on every table
+	// write with a request; a raw table writes no audit fields of its own.
+	t.dropRequestBuiltInSecurityFields(aepr, data)
+	return t.doUpdateWithValidation(aepr, id, data, nil)
+}
+
+// doUpdateWithValidation is DoUpdateWithValidation without the drop. setAudit,
+// when not nil, writes the audit fields into data after the nil values are
+// removed and before the update, for DXTableAuditOnly.
+func (t *DXRawTable) doUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON, setAudit func(utils.JSON)) error {
+	if data == nil {
+		data = utils.JSON{}
+	}
 	_, row, err := t.ShouldGetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
@@ -124,6 +140,9 @@ func (t *DXRawTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id i
 		if v == nil {
 			delete(data, k)
 		}
+	}
+	if setAudit != nil {
+		setAudit(data)
 	}
 
 	err = t.EnsureDatabase()

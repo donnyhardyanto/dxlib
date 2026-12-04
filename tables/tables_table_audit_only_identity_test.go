@@ -36,8 +36,9 @@ func TestAuditOnlyKeepsTheIdentityTheCallerSet(t *testing.T) {
 }
 
 // A request without a signed-in user (an endpoint open to anyone) must not
-// let its body name who created or changed the row: the setters write
-// 0/SYSTEM over it, as they did before BUG-042 was fixed.
+// let its body name who created or changed the row: the setters drop it and
+// write -1/ANONYMOUS (BUG-044), never 0/SYSTEM, which only internal code with
+// no request writes.
 func TestAuditOnlyAnonymousRequestCannotSetTheIdentity(t *testing.T) {
 	tbl := &DXTableAuditOnly{}
 	aepr, _ := newCreateRequest()
@@ -51,8 +52,8 @@ func TestAuditOnlyAnonymousRequestCannotSetTheIdentity(t *testing.T) {
 			if k == "created_at" || k == "last_modified_at" {
 				continue
 			}
-			if v != "0" && v != "SYSTEM" {
-				t.Errorf("%s: %s = %v; want 0/SYSTEM for a request without a user", name, k, v)
+			if v != "-1" && v != "ANONYMOUS" {
+				t.Errorf("%s: %s = %v; want -1/ANONYMOUS for a request without a user", name, k, v)
 			}
 		}
 	}

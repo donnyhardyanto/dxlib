@@ -60,8 +60,19 @@ func (t *DXRawTable) TxInsertReturningId(dtx *databases.DXDatabaseTx, data utils
 	return newId, nil
 }
 
-// DoInsert is an API helper that inserts and writes response
+// DoInsert is an API helper that inserts and writes response. A raw table
+// writes no audit fields; a value data carries for a built-in security field
+// (base.BuiltInSecurityFields) is dropped, as on every table write with a
+// request.
 func (t *DXRawTable) DoInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
+	t.dropRequestBuiltInSecurityFields(aepr, data)
+	return t.doInsert(aepr, data)
+}
+
+// doInsert is DoInsert without the drop, for DXTable and DXTableAuditOnly,
+// whose audit setter has already dropped the request's values and written the
+// library's own.
+func (t *DXRawTable) doInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	if err := t.EnsureDatabase(); err != nil {
 		return 0, err
 	}
@@ -113,8 +124,10 @@ func writeInsertError(aepr *api.DXAPIEndPointRequest, tableName string, err erro
 	aepr.WriteResponseAsInternalServerError("INSERT_ERROR", err)
 }
 
-// DoCreate inserts a row and writes API response (suppresses errors)
+// DoCreate inserts a row and writes API response (suppresses errors). A value
+// for a built-in security field is dropped first, as in DoInsert.
 func (t *DXRawTable) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
+	t.dropRequestBuiltInSecurityFields(aepr, data)
 	returningFields := []string{t.FieldNameForRowId}
 	if t.FieldNameForRowUid != "" {
 		returningFields = append(returningFields, t.FieldNameForRowUid)
@@ -155,6 +168,13 @@ func (t *DXRawTable) RequestCreate(aepr *api.DXAPIEndPointRequest) error {
 
 // DoCreateWithValidation inserts with unique field validation and writes API response
 func (t *DXRawTable) DoCreateWithValidation(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
+	t.dropRequestBuiltInSecurityFields(aepr, data)
+	return t.doCreateWithValidation(aepr, data)
+}
+
+// doCreateWithValidation is DoCreateWithValidation without the drop, for
+// DXTableAuditOnly, whose audit setter has already run.
+func (t *DXRawTable) doCreateWithValidation(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	err := t.EnsureDatabase()
 	if err != nil {
 		return 0, err

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
-	"time"
 
 	"github.com/donnyhardyanto/dxlib/api"
 	"github.com/donnyhardyanto/dxlib/databases"
@@ -26,65 +25,18 @@ type DXTableAuditOnly struct {
 
 // Audit Field Helpers
 
-// SetInsertAuditFields sets created_at, created_by_user_id, etc. for insert
-// NOTE: Does NOT set is_deleted (that's only in DXTable)
+// SetInsertAuditFields writes created_at, last_modified_at and who created the
+// row, by the rules of DXTable.SetInsertAuditFields. The table has no
+// is_deleted column: a request's is_deleted is dropped like the other built-in
+// security fields and none is written.
 func (t *DXTableAuditOnly) SetInsertAuditFields(aepr *api.DXAPIEndPointRequest, data utils.JSON) {
-	now := time.Now().UTC()
-
-	data["created_at"] = now
-	data["last_modified_at"] = now
-
-	if aepr != nil && aepr.CurrentUser.Id != "" {
-		data["created_by_user_id"] = aepr.CurrentUser.Id
-		data["created_by_user_nameid"] = aepr.CurrentUser.LoginId
-		data["last_modified_by_user_id"] = aepr.CurrentUser.Id
-		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
-		return
-	}
-	// With no request at all, keep an identity the caller already set: Insert
-	// and Upsert run this again with a nil request after a handler set the real
-	// user. A request without a user (an endpoint open to anyone) writes
-	// 0/SYSTEM, so its body cannot name who created the row.
-	set := setAlways
-	if aepr == nil {
-		set = setIfAbsent
-	}
-	set(data, "created_by_user_id", "0")
-	set(data, "created_by_user_nameid", "SYSTEM")
-	set(data, "last_modified_by_user_id", "0")
-	set(data, "last_modified_by_user_nameid", "SYSTEM")
+	setInsertAuditFields(aepr, t.GetFullTableName(), data, false)
 }
 
-// SetUpdateAuditFields sets last_modified_at, last_modified_by_user_id, etc. for update
+// SetUpdateAuditFields writes last_modified_at and who changed the row, by the
+// rules of DXTable.SetUpdateAuditFields.
 func (t *DXTableAuditOnly) SetUpdateAuditFields(aepr *api.DXAPIEndPointRequest, data utils.JSON) {
-	now := time.Now().UTC()
-
-	data["last_modified_at"] = now
-
-	if aepr != nil && aepr.CurrentUser.Id != "" {
-		data["last_modified_by_user_id"] = aepr.CurrentUser.Id
-		data["last_modified_by_user_nameid"] = aepr.CurrentUser.LoginId
-		return
-	}
-	// Same rule as SetInsertAuditFields.
-	set := setAlways
-	if aepr == nil {
-		set = setIfAbsent
-	}
-	set(data, "last_modified_by_user_id", "0")
-	set(data, "last_modified_by_user_nameid", "SYSTEM")
-}
-
-// setAlways sets data[key] to value.
-func setAlways(data utils.JSON, key string, value any) {
-	data[key] = value
-}
-
-// setIfAbsent sets data[key] to value unless data already holds key.
-func setIfAbsent(data utils.JSON, key string, value any) {
-	if _, ok := data[key]; !ok {
-		data[key] = value
-	}
+	setUpdateAuditFields(aepr, t.GetFullTableName(), data)
 }
 
 // Insert Operations (with audit fields)
@@ -104,7 +56,7 @@ func (t *DXTableAuditOnly) TxInsert(dtx *databases.DXDatabaseTx, data utils.JSON
 // DoInsert is an API helper with audit fields
 func (t *DXTableAuditOnly) DoInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	t.SetInsertAuditFields(aepr, data)
-	return t.DXRawTable.DoInsert(aepr, data)
+	return t.DXRawTable.doInsert(aepr, data)
 }
 
 // DoCreate inserts a row with audit fields and writes API response. A row the
@@ -325,10 +277,82 @@ func (t *DXTableAuditOnly) RequestEditByUid(aepr *api.DXAPIEndPointRequest) erro
 	return t.DoEdit(aepr, id, data)
 }
 
+// DoCreateWithValidation inserts with unique field validation and audit
+// fields and writes API response with the uid.
+func (t *DXTableAuditOnly) DoCreateWithValidation(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
+	t.SetInsertAuditFields(aepr, data)
+	return t.DXRawTable.doCreateWithValidation(aepr, data)
+}
+
+// RequestCreateWithValidation handles create API requests with unique field validation and audit fields
+func (t *DXTableAuditOnly) RequestCreateWithValidation(aepr *api.DXAPIEndPointRequest) error {
+	data := utils.JSON{}
+	for k, v := range aepr.ParameterValues {
+		data[k] = v.Value
+	}
+	_, err := t.DoCreateWithValidation(aepr, data)
+	return err
+}
+
+// DoUpdateWithValidation updates with unique field validation and audit fields
+func (t *DXTableAuditOnly) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
+	return t.DXRawTable.doUpdateWithValidation(aepr, id, data, func(data utils.JSON) {
+		t.SetUpdateAuditFields(aepr, data)
+	})
+}
+
+// RequestEditWithValidation handles edit by ID API requests with unique field validation and audit fields
+func (t *DXTableAuditOnly) RequestEditWithValidation(aepr *api.DXAPIEndPointRequest) error {
+	_, id, err := aepr.GetParameterValueAsInt64(t.FieldNameForRowId)
+	if err != nil {
+		return err
+	}
+	_, newKeyValues, err := aepr.GetParameterValueAsJSON("new")
+	if err != nil {
+		return err
+	}
+	return t.DoUpdateWithValidation(aepr, id, newKeyValues)
+}
+
+// RequestEditByUidWithValidation handles edit by UID API requests with unique field validation and audit fields
+func (t *DXTableAuditOnly) RequestEditByUidWithValidation(aepr *api.DXAPIEndPointRequest) error {
+	_, uid, err := aepr.GetParameterValueAsString(t.FieldNameForRowUid)
+	if err != nil {
+		return err
+	}
+	_, row, err := t.DXRawTable.DirectGetByUid(aepr.Context, &aepr.Log, uid)
+	if err != nil {
+		return err
+	}
+	if row == nil {
+		return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "RECORD_NOT_FOUND:%s", uid)
+	}
+	id, ok := row[t.FieldNameForRowId].(int64)
+	if !ok {
+		return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "CANNOT_GET_ID_FROM_ROW")
+	}
+	_, data, err := aepr.GetParameterValueAsJSON("new")
+	if err != nil {
+		return err
+	}
+	return t.DoUpdateWithValidation(aepr, id, data)
+}
+
 // Upsert Operations (with audit fields)
 
-// Upsert inserts or updates with audit fields
+// Upsert inserts or updates with audit fields. Internal code: an identity the
+// caller set in data is kept; use UpsertWithAudit from a request handler.
 func (t *DXTableAuditOnly) Upsert(ctx context.Context, l *log.DXLog, data utils.JSON, where utils.JSON) (sql.Result, int64, error) {
+	return t.upsert(ctx, l, nil, data, where)
+}
+
+// UpsertWithAudit is Upsert from a request handler: every built-in security
+// field data carries is dropped and the request's identity recorded.
+func (t *DXTableAuditOnly) UpsertWithAudit(aepr *api.DXAPIEndPointRequest, data utils.JSON, where utils.JSON) (sql.Result, int64, error) {
+	return t.upsert(aepr.Context, &aepr.Log, aepr, data, where)
+}
+
+func (t *DXTableAuditOnly) upsert(ctx context.Context, l *log.DXLog, aepr *api.DXAPIEndPointRequest, data utils.JSON, where utils.JSON) (sql.Result, int64, error) {
 	if err := t.EnsureDatabase(); err != nil {
 		return nil, 0, err
 	}
@@ -339,8 +363,8 @@ func (t *DXTableAuditOnly) Upsert(ctx context.Context, l *log.DXLog, data utils.
 	}
 
 	if existing == nil {
-		t.SetInsertAuditFields(nil, data)
 		insertData := utilsJson.DeepMerge2(data, where)
+		t.SetInsertAuditFields(aepr, insertData)
 		_, returningValues, err := t.Database.Insert(ctx, t.GetFullTableName(), insertData, []string{t.FieldNameForRowId})
 		if err != nil {
 			return nil, 0, err
@@ -352,21 +376,30 @@ func (t *DXTableAuditOnly) Upsert(ctx context.Context, l *log.DXLog, data utils.
 		return nil, newId, nil
 	}
 
-	t.SetUpdateAuditFields(nil, data)
+	t.SetUpdateAuditFields(aepr, data)
 	result, _, err := t.Database.Update(ctx, t.GetFullTableName(), data, where, nil)
 	return result, 0, err
 }
 
 // TxUpsert inserts or updates within a transaction with audit fields
 func (t *DXTableAuditOnly) TxUpsert(dtx *databases.DXDatabaseTx, data utils.JSON, where utils.JSON) (sql.Result, int64, error) {
+	return t.txUpsert(dtx, nil, data, where)
+}
+
+// TxUpsertWithAudit is TxUpsert from a request handler that owns its Tx.
+func (t *DXTableAuditOnly) TxUpsertWithAudit(aepr *api.DXAPIEndPointRequest, dtx *databases.DXDatabaseTx, data utils.JSON, where utils.JSON) (sql.Result, int64, error) {
+	return t.txUpsert(dtx, aepr, data, where)
+}
+
+func (t *DXTableAuditOnly) txUpsert(dtx *databases.DXDatabaseTx, aepr *api.DXAPIEndPointRequest, data utils.JSON, where utils.JSON) (sql.Result, int64, error) {
 	_, existing, err := t.DXRawTable.TxSelectOne(dtx, nil, where, nil, nil, nil)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	if existing == nil {
-		t.SetInsertAuditFields(nil, data)
 		insertData := utilsJson.DeepMerge2(data, where)
+		t.SetInsertAuditFields(aepr, insertData)
 		_, returningValues, err := dtx.Insert(dtx.Ctx, t.GetFullTableName(), insertData, []string{t.FieldNameForRowId})
 		if err != nil {
 			return nil, 0, err
@@ -378,7 +411,7 @@ func (t *DXTableAuditOnly) TxUpsert(dtx *databases.DXDatabaseTx, data utils.JSON
 		return nil, newId, nil
 	}
 
-	t.SetUpdateAuditFields(nil, data)
+	t.SetUpdateAuditFields(aepr, data)
 	result, _, err := dtx.Update(dtx.Ctx, t.GetFullTableName(), data, where, nil)
 	return result, 0, err
 }
