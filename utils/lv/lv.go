@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"io"
 
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/utils"
@@ -112,8 +113,13 @@ func (lv *LV) UnmarshalBinaryFromReader(r *bytes.Reader) error {
 		return errors.Wrap(err, "ERROR_IN_LV_UNMARSHAL_BINARY_FROM_READER_BINARY_READ_LENGTH")
 	}
 
+	// The length comes from the data, which may come from a peer: check it
+	// against what is left before allocating, or four bytes could ask for 4 GiB.
+	if int64(lv.Length) > int64(r.Len()) {
+		return errors.Wrapf(io.ErrUnexpectedEOF, "LV_LENGTH_EXCEEDS_DATA:%d>%d", lv.Length, r.Len())
+	}
 	lv.Value = make([]byte, lv.Length)
-	err = binary.Read(r, binary.BigEndian, &lv.Value)
+	_, err = io.ReadFull(r, lv.Value)
 	if err != nil {
 		return errors.Wrap(err, "ERROR_IN_LV_UNMARSHAL_BINARY_FROM_READER_BINARY_READ_VALUE")
 	}

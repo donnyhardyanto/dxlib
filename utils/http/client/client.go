@@ -221,6 +221,8 @@ func HTTPClient(ctx context.Context, method string, url string, headers map[stri
 	contentType := ""
 
 	switch body.(type) {
+	case nil:
+		// No body, as a GET or a DELETE usually has.
 	case string:
 		bodyAsBytes = []byte(body.(string))
 		break
@@ -235,7 +237,9 @@ func HTTPClient(ctx context.Context, method string, url string, headers map[stri
 		contentType = "application/json"
 		break
 	default:
-		err = errors.New(fmt.Sprintf("SHOULD_NOT_HAPPEN:TYPE_CANT_BE_CONVERTED_TO_BYTES:%v", body))
+		// The type, never the value: a body often holds a password or a token,
+		// and this error is logged.
+		err = errors.Errorf("HTTP_CLIENT_BODY_TYPE_NOT_SUPPORTED:%T:USE_STRING_BYTES_OR_MAP", body)
 		return nil, nil, err
 	}
 

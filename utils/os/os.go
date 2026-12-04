@@ -34,6 +34,11 @@ func LoadEnvFile(filename string) error {
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := scanner.Text()
+		// A blank line or a comment sets nothing, even when the comment holds
+		// an "=" (a setting commented out).
+		if trimmed := strings.TrimSpace(line); trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
 		parts := strings.SplitN(line, "=", 2)
 		if len(parts) != 2 {
 			continue
@@ -80,7 +85,13 @@ func GetEnvDefaultValueAsInt(key string, defaultValue int) int {
 	}
 	valueInt, err := strconv.Atoi(value)
 	if err != nil {
-		panic(err)
+		// Name the variable, so the operator knows which setting to fix; the
+		// reason without the value, which is left out of logs.
+		reason := err
+		if numErr, ok := err.(*strconv.NumError); ok {
+			reason = numErr.Err
+		}
+		panic(errors.Errorf("ENV_VALUE_IS_NOT_AN_INTEGER:%s:%v", key, reason))
 	}
 	return valueInt
 }

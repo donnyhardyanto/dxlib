@@ -2,6 +2,59 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-091: utils/os.GetEnvDefaultValueAsInt panicked without naming the variable
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. A value that is not a whole number panicked with
+  `strconv.Atoi: parsing "80a": invalid syntax`: the value was in the message, the variable's name was not, so
+  the operator could not tell which setting to fix.
+- **Cause**: `utils/os/os.go` (`GetEnvDefaultValueAsInt`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-091`: it still panics (the signature has no error),
+  now with `ENV_VALUE_IS_NOT_AN_INTEGER:<name>:<reason>`, without the value.
+  `TestGetEnvDefaultValueAsIntNamesTheKey` covers it.
+
+## BUG-090: utils/os.LoadEnvFile set a commented-out line as an environment variable
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. Every line holding `=` was set, comments included: a
+  setting commented out as `#DB_PASSWORD=old` became a variable named `#DB_PASSWORD` holding the old value,
+  visible to every child process. `core` loads `run.env`, `key.env` and `.env` this way at start-up.
+- **Cause**: `utils/os/os.go` (`LoadEnvFile`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-090`: blank lines and lines whose first
+  non-blank character is `#` are skipped. CRLF files were already read correctly (the line scanner drops the
+  CR); `TestLoadEnvFileCRLFAndComments` covers both.
+
+## BUG-089: utils/http/client.HTTPClient put the request body's value in its error, and refused a nil body
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. A body of a type it does not send (a struct, say) was
+  refused with `SHOULD_NOT_HAPPEN:TYPE_CANT_BE_CONVERTED_TO_BYTES:%v`, so the whole value, passwords and
+  tokens included, went into the error and from there into logs. A nil body, the usual one for a GET or a
+  DELETE, was refused the same way.
+- **Cause**: `utils/http/client/client.go` (`HTTPClient`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-089`: a nil body sends no body, and an
+  unsupported one is refused with `HTTP_CLIENT_BODY_TYPE_NOT_SUPPORTED:<type>:USE_STRING_BYTES_OR_MAP`.
+  `TestHTTPClientRefusalNamesTypeNotValue` and `TestHTTPClientNilBody` cover it.
+
+## BUG-088: utils/http.RequestContentType.String() misspelled the form encoding
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `RequestContentTypeApplicationXWwwFormUrlEncoded`
+  returned `application/x-public-form-urlencoded`, a media type no client sends; it showed in endpoint
+  documentation and in the 422 message for an unsupported content type. The OpenAPI writer already worked
+  around it with a table of its own.
+- **Cause**: `utils/http/http.go` (`RequestContentType.String`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-088`: it returns
+  `application/x-www-form-urlencoded`. `TestRequestContentTypeString` covers every value.
+
+## BUG-087: utils/lv allocated the length a peer sent before checking the data held it
+
+- **Reported**: 2026-12-04, in the audit of `utils/`. `LV.UnmarshalBinaryFromReader` and its little-endian
+  twin made a slice of the length read from the input, then read into it: four bytes `ff ff ff ff` made the
+  reader allocate 8 GiB (the slice and `binary.Read`'s copy) before failing. `datablock.UnpackLVPayload`
+  reads envelopes sent by clients this way, so one short request could exhaust a server's memory.
+- **Cause**: `utils/lv/lv.go`, `utils/lv/lvle.go` (`UnmarshalBinaryFromReader`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-087`: a length past the remaining data is refused
+  first with `LV_LENGTH_EXCEEDS_DATA` (`LVLE_...`), wrapping `io.ErrUnexpectedEOF`, and the value is read with
+  `io.ReadFull`. `TestUnmarshalRefusesLengthPastTheData` and `TestExpandRefusesNestedLengthPastTheData`
+  check that less than 1 MiB is allocated.
+
 ## BUG-086: utils/jwt.Validate accepted a token signed with an empty key when its key was blank
 
 - **Reported**: 2026-12-04, in the audit of `utils/`. `Validate` handed the key to the parser as it was, and

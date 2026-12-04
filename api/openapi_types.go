@@ -570,9 +570,9 @@ func openAPIInferType(s *DXOpenAPISchema, pointer string) (dxlibTypes.APIParamet
 
 // openAPIRequestContentTypes maps dxlib's content types to the media type
 // keys written under requestBody.content. It is a table of its own rather
-// than RequestContentType.String() because that method spells the form
-// encoding "application/x-public-form-urlencoded", which no client sends;
-// the document carries the registered name.
+// than RequestContentType.String() so that the document's names stay fixed
+// whatever that method returns; before BUG-088's fix it spelled the form
+// encoding "application/x-public-form-urlencoded", which no client sends.
 var openAPIRequestContentTypes = map[utilsHttp.RequestContentType]string{
 	utilsHttp.RequestContentTypeApplicationJSON:               "application/json",
 	utilsHttp.RequestContentTypeMultiPartFormData:             "multipart/form-data",

@@ -166,6 +166,23 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-086, `utils/jwt` `Validate`.** Before: with an empty key, a token signed with an empty key was valid.
   Now: an empty key is refused with `JWT_VALIDATION_KEY_IS_EMPTY`; only HS256, HS384 and HS512 are accepted.
   Affected: callers whose key could be blank. Do: configure the key.
+- **BUG-087, `utils/lv` readers.** Before: a length field past the data was allocated first (four bytes could
+  ask for 8 GiB), then failed with `EOF`. Now: refused before any allocation with `LV_LENGTH_EXCEEDS_DATA`
+  (`LVLE_...`), wrapping `io.ErrUnexpectedEOF`. Affected: callers matching `io.EOF` on a short value. Do: match
+  `io.ErrUnexpectedEOF`, or just the error.
+- **BUG-088, `utils/http` `RequestContentType.String()`.** Before: the form encoding was spelled
+  `application/x-public-form-urlencoded`. Now: `application/x-www-form-urlencoded`. Affected: code or
+  generated docs that compared the old text. Do: use the registered name.
+- **BUG-089, `utils/http/client` `HTTPClient`, `HTTPClientReadAll`.** Before: a nil body was refused, and an
+  unsupported body's value was written into the error. Now: a nil body sends none; an unsupported body is
+  refused with `HTTP_CLIENT_BODY_TYPE_NOT_SUPPORTED:<type>:...`. Affected: code that matched the old
+  `SHOULD_NOT_HAPPEN:TYPE_CANT_BE_CONVERTED_TO_BYTES` text. Do: match the new code.
+- **BUG-090, `utils/os` `LoadEnvFile`.** Before: a comment line holding `=` was set as a variable named after
+  the text before the `=`. Now: blank and `#` lines set nothing. Affected: anything that read such a
+  variable (unlikely on purpose). Do: nothing.
+- **BUG-091, `utils/os` `GetEnvDefaultValueAsInt`.** Before: a bad value panicked with strconv's message,
+  holding the value but not the variable's name. Now: it panics with `ENV_VALUE_IS_NOT_AN_INTEGER:<name>:<reason>`.
+  Affected: nothing that recovers the panic by its text. Do: nothing.
 
 ## Reporting bugs and contributing
 

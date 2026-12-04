@@ -186,9 +186,9 @@ Path templates (`/users/{id}`) add `parameters[in=path]`, always `required`.
 A document that declares a query parameter on a POST, or a `requestBody` on a
 GET, is refused rather than bound to an endpoint that would never read it.
 The multipart form for the form encoding is `application/x-www-form-urlencoded`,
-the registered name; dxlib's own `RequestContentType.String()` spells it
-`application/x-public-form-urlencoded`, which no client sends, so the document
-does not copy it.
+the registered name, from a table of its own: `RequestContentType.String()`
+spelled it `application/x-public-form-urlencoded`, which no client sends, until
+BUG-088 was fixed.
 
 File parts are not declared parameters (the handler reads
 `MultipartForm.File`), so the multipart schema lists the text fields only.
