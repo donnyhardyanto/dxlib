@@ -259,3 +259,34 @@ func TestIndexIncludeColumnsQuoted(t *testing.T) {
 		}
 	}
 }
+
+// BUG-139: Init resolves References by the model's table name, but the DDL
+// wrote that name as the table, so a referenced table with a suffix or a
+// physical name got a foreign key to a table that does not exist.
+func TestReferencesNameThePhysicalTable(t *testing.T) {
+	db := NewModelDB("shop", nil)
+	sales := NewModelDBSchema(db, "sales", 1)
+	customers := NewModelDBTable(sales, "customers", 1, map[string]*ModelDBField{
+		"id": {Order: 1, Type: types.DataTypeInt64, IsPrimaryKey: true},
+	}, ModelDBTDEConfig{})
+	customers.UseTableSuffix = true
+	orders := NewModelDBTable(sales, "orders", 2, map[string]*ModelDBField{
+		"id":          {Order: 1, Type: types.DataTypeInt64, IsPrimaryKey: true},
+		"customer_id": {Order: 2, Type: types.DataTypeInt64, References: "sales.customers.id"},
+	}, ModelDBTDEConfig{})
+	if err := db.Init(); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	for dbType, want := range map[base.DXDatabaseType]string{
+		base.DXDatabaseTypePostgreSQL: `REFERENCES "sales"."customers_t" ("id")`,
+		base.DXDatabaseTypeMariaDB:    "REFERENCES `sales.customers_t` (`id`)",
+	} {
+		ddl, err := orders.CreateDDL(dbType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(ddl, want) {
+			t.Errorf("%v: the foreign key does not name %q:\n%s", dbType, want, ddl)
+		}
+	}
+}
