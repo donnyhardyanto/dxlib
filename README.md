@@ -289,8 +289,9 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   `Asia/Jakarta`, or "" for the timestamps' own zone.
 - **BUG-126, `databases/models` MariaDB views and triggers.** Before: a table of a schema was named
   `schema.table` (database `schema`) in view, materialized view and trigger DDL. Now: `` `schema.table` ``,
-  the table CREATE TABLE made. Affected: MariaDB models with a schema. Do: re-create those views and
-  triggers.
+  the table CREATE TABLE made. Affected: MariaDB models with a schema. Do: re-create those triggers, and
+  those views and materialized views for the table they read; their own names are still wrong (BUG-136,
+  open).
 - **BUG-127, `databases/models` generated columns.** Before: the column name was unquoted. Now: quoted like
   every other column, except a PostgreSQL name with capitals (unchanged). Affected: none for plain lower-case
   names. Do: nothing.
@@ -304,6 +305,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 - **BUG-131, `databases/models` database and schema DDL.** Before: an unknown engine panicked; PostgreSQL
   extensions were unquoted. Now: an error, and `CREATE EXTENSION IF NOT EXISTS "name"`. Affected: code that
   recovered the panic. Do: check the error.
+- **BUG-135, `databases/models` `ModelDBTable` query helpers.** Before: `SelectOne`, `SelectMany`, `Insert`,
+  `Update` and `Delete` named a MariaDB table of a schema `schema.table` (table of database `schema`). Now:
+  `` `schema.table` ``, the table CREATE TABLE made; `Delete` takes the engine:
+  `Delete(db, dbType, where, args...)`. Affected: every caller of `ModelDBTable.Delete` (compile error), and
+  MariaDB models with a schema. Do: pass the engine to `Delete`, as the other four helpers take it.
 
 ## Reporting bugs and contributing
 

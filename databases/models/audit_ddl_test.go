@@ -207,6 +207,7 @@ func TestMariaDBQueryHelpersUseTheTableAsCreated(t *testing.T) {
 		"SelectMany": func() { _, _ = orders.SelectMany(db, maria, "id = ?", 1) },
 		"Insert":     func() { _ = orders.Insert(db, maria, map[string]any{"id": 1, "total": 2}) },
 		"Update":     func() { _ = orders.Update(db, maria, map[string]any{"total": 3}, "id = ?", 1) },
+		"Delete":     func() { _ = orders.Delete(db, maria, "id = ?", 1) },
 	}
 	for name, call := range calls {
 		recorder.mu.Lock()

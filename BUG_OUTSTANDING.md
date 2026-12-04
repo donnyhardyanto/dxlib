@@ -14,16 +14,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: rename views on MariaDB everywhere the name is written (DDL, view references, consumers' list
   views), in an item of its own.
 
-## BUG-135: ModelDBTable's query helpers name a MariaDB schema table by the wrong name
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. `SelectOne`, `SelectMany`, `Insert`,
-  `Update` and `Delete` build their SQL with `FullTableName()`, so on MariaDB a table of schema `sales`
-  is queried as `sales.orders` (table `orders` of database `sales`), not the `` `sales.orders` `` that
-  CREATE TABLE made; the same shape as BUG-126.
-- **Cause**: `databases/models/database_model_table.go` (the query helpers).
-- **To do**: the owner decided on 2026-12-04: `Delete` takes the engine (`Delete(db, dbType, where,
-  args...)`) and all five helpers use the table's reference name.
-
 ## BUG-134: BuildSetSessionConfigSQL and BuildGetSessionConfigSQL put an unchecked key into SQL on MariaDB
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. On MariaDB both write the key into the

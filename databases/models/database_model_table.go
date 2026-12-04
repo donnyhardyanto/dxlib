@@ -436,7 +436,7 @@ func anyToString(v any) string {
 // SelectOne selects a single row from the table
 func (t *ModelDBTable) SelectOne(db *sql.DB, dbType base.DXDatabaseType, where string, args ...any) (utils.JSON, error) {
 	columns := t.buildSelectColumns()
-	tableName := t.FullTableName()
+	tableName := t.referenceName(dbType)
 
 	var query string
 	if dbType == base.DXDatabaseTypeSQLServer {
@@ -457,7 +457,7 @@ func (t *ModelDBTable) SelectOne(db *sql.DB, dbType base.DXDatabaseType, where s
 // SelectMany selects multiple rows from the table
 func (t *ModelDBTable) SelectMany(db *sql.DB, dbType base.DXDatabaseType, where string, args ...any) ([]utils.JSON, error) {
 	columns := t.buildSelectColumns()
-	tableName := t.FullTableName()
+	tableName := t.referenceName(dbType)
 
 	// language=text
 	query := fmt.Sprintf("SELECT %s FROM %s", columns, tableName)
@@ -495,7 +495,7 @@ func (t *ModelDBTable) Insert(db *sql.DB, dbType base.DXDatabaseType, data utils
 		return err
 	}
 
-	tableName := t.FullTableName()
+	tableName := t.referenceName(dbType)
 	// language=text
 	query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, values)
 	_, err = db.Exec(query, args...)
@@ -510,15 +510,18 @@ func (t *ModelDBTable) Update(db *sql.DB, dbType base.DXDatabaseType, data utils
 	}
 
 	args = append(args, whereArgs...)
-	tableName := t.FullTableName()
+	tableName := t.referenceName(dbType)
 	// language=text
 	query := fmt.Sprintf("UPDATE %s SET %s WHERE %s", tableName, setClause, where)
 	_, err = db.Exec(query, args...)
 	return err
 }
 
-func (t *ModelDBTable) Delete(db *sql.DB, where string, args ...any) error {
-	tableName := t.FullTableName()
+// Delete deletes the rows matching where. dbType names the table as CREATE
+// TABLE made it: on MariaDB a schema table is the one identifier
+// `schema.table` (BUG-135).
+func (t *ModelDBTable) Delete(db *sql.DB, dbType base.DXDatabaseType, where string, args ...any) error {
+	tableName := t.referenceName(dbType)
 	// language=text
 	query := fmt.Sprintf("DELETE FROM %s WHERE %s", tableName, where)
 	_, err := db.Exec(query, args...)

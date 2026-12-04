@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-135: ModelDBTable's query helpers name a MariaDB schema table by the wrong name
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `SelectOne`, `SelectMany`, `Insert`,
+  `Update` and `Delete` build their SQL with `FullTableName()`, so on MariaDB a table of schema `sales`
+  is queried as `sales.orders` (table `orders` of database `sales`), not the `` `sales.orders` `` that
+  CREATE TABLE made; the same shape as BUG-126.
+- **Cause**: `databases/models/database_model_table.go` (the query helpers).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-135`, on the owner's decision of the same day:
+  all five helpers name the table as CREATE TABLE made it on each engine, and `Delete` takes the engine
+  (`Delete(db, dbType, where, args...)`), a compile break listed under the README's Behaviour changes.
+  `TestMariaDBQueryHelpersUseTheTableAsCreated` covers it.
+
 ## BUG-131: ModelDB and schema DDL panicked on an unknown engine and did not escape names
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `ModelDB.CreateDDL` and
