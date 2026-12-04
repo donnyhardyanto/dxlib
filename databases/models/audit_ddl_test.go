@@ -191,3 +191,33 @@ func TestDatabaseAndSchemaDDL(t *testing.T) {
 		}()
 	}
 }
+
+// BUG-135: the query helpers named a MariaDB schema table sales.orders
+// (table orders of database sales), not the `sales.orders` CREATE TABLE made.
+func TestMariaDBQueryHelpersUseTheTableAsCreated(t *testing.T) {
+	db, err := sql.Open("dxlib-models-recorder", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	orders := ordersTable(t)
+	maria := base.DXDatabaseTypeMariaDB
+	calls := map[string]func(){
+		"SelectOne":  func() { _, _ = orders.SelectOne(db, maria, "id = ?", 1) },
+		"SelectMany": func() { _, _ = orders.SelectMany(db, maria, "id = ?", 1) },
+		"Insert":     func() { _ = orders.Insert(db, maria, map[string]any{"id": 1, "total": 2}) },
+		"Update":     func() { _ = orders.Update(db, maria, map[string]any{"total": 3}, "id = ?", 1) },
+	}
+	for name, call := range calls {
+		recorder.mu.Lock()
+		recorder.queries = nil
+		recorder.mu.Unlock()
+		call()
+		recorder.mu.Lock()
+		q := strings.Join(recorder.queries, "\n")
+		recorder.mu.Unlock()
+		if !strings.Contains(q, "`sales.orders`") {
+			t.Errorf("%s on MariaDB does not name `sales.orders`: %q", name, q)
+		}
+	}
+}

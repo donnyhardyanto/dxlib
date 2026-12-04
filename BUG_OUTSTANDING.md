@@ -3,6 +3,17 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-136: MariaDB views and materialized views of a schema are created in a database named after it
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `FullViewName` and
+  `FullMaterializedViewName` give `sales.orders_v`, which MariaDB reads as view `orders_v` of database
+  `sales`; under the virtual schema of `qualifiedTableName` that database does not exist, so CREATE VIEW
+  fails although its FROM names the table correctly since BUG-126. The same names are used by
+  `ModelDBViewRef`, DROP and the runtime queries of consumers, so they have to change together.
+- **Cause**: `databases/models/database_model_view.go`, `databases/models/database_model_materialized_view.go`.
+- **To do**: rename views on MariaDB everywhere the name is written (DDL, view references, consumers' list
+  views), in an item of its own.
+
 ## BUG-135: ModelDBTable's query helpers name a MariaDB schema table by the wrong name
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `SelectOne`, `SelectMany`, `Insert`,
@@ -10,8 +21,8 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   is queried as `sales.orders` (table `orders` of database `sales`), not the `` `sales.orders` `` that
   CREATE TABLE made; the same shape as BUG-126.
 - **Cause**: `databases/models/database_model_table.go` (the query helpers).
-- **To do**: the owner's decision. Four helpers take the engine and can use the table's reference name;
-  `Delete(db, where, args...)` takes none, so fixing it changes its public signature.
+- **To do**: the owner decided on 2026-12-04: `Delete` takes the engine (`Delete(db, dbType, where,
+  args...)`) and all five helpers use the table's reference name.
 
 ## BUG-134: BuildSetSessionConfigSQL and BuildGetSessionConfigSQL put an unchecked key into SQL on MariaDB
 
