@@ -47,7 +47,9 @@ func (s *ModelDBSchema) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 	case base.DXDatabaseTypePostgreSQL:
 		sb.WriteString(fmt.Sprintf("CREATE SCHEMA IF NOT EXISTS %s;\n\n", quoteIdent(dbType, s.Name)))
 	case base.DXDatabaseTypeSQLServer:
-		sb.WriteString(fmt.Sprintf("IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = '%s')\nBEGIN\n    EXEC('CREATE SCHEMA %s')\nEND;\n\n", s.Name, quoteIdent(dbType, s.Name)))
+		// The name sits inside string literals here: each quote is doubled (BUG-131).
+		sb.WriteString(fmt.Sprintf("IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = '%s')\nBEGIN\n    EXEC('CREATE SCHEMA %s')\nEND;\n\n",
+			strings.ReplaceAll(s.Name, "'", "''"), strings.ReplaceAll(quoteIdent(dbType, s.Name), "'", "''")))
 	case base.DXDatabaseTypeMariaDB:
 		// MariaDB has NO schema layer, and the schema name must NOT become a
 		// database name (the DB is created separately, unrelated name; many virtual
@@ -63,7 +65,7 @@ func (s *ModelDBSchema) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 		// Like MariaDB above, no SQL comment either: callers that split the script
 		// on ';' would glue a dangling comment onto the next statement.
 	default:
-		panic("unhandled default case")
+		return "", fmt.Errorf("schema %s: database type %s is not supported", s.Name, dbType)
 	}
 
 	// 1. Create DDL for all functions (before tables, as triggers may reference them)

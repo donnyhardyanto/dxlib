@@ -405,7 +405,7 @@ func (v *ModelDBView) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 	sb.WriteString(columns)
 
 	// FROM
-	sb.WriteString(fmt.Sprintf("\nFROM %s", v.FromTable.FullTableName()))
+	sb.WriteString(fmt.Sprintf("\nFROM %s", v.FromTable.referenceName(dbType)))
 
 	// JOINs
 	for _, join := range v.Joins {
@@ -492,7 +492,7 @@ func (v *ModelDBView) buildColumnExpr(col ModelDBViewColumn, dbType base.DXDatab
 			expr = col.SourceTable.FullName() + "." + fieldName
 		} else {
 			// ModelDBField from the main table: main_table.field_name
-			expr = v.FromTable.FullTableName() + "." + fieldName
+			expr = v.FromTable.referenceName(dbType) + "." + fieldName
 		}
 	} else {
 		return "", fmt.Errorf("column must have either Expression or SourceField")
@@ -560,10 +560,10 @@ func (v *ModelDBView) buildJoinClause(join ModelDBJoin, dbType base.DXDatabaseTy
 	var fromTableName string
 	// Check if FromLocalField belongs to FromTable or one of the already joined tables
 	if join.FromLocalField.Owner == v.FromTable {
-		fromTableName = v.FromTable.FullTableName()
+		fromTableName = v.FromTable.referenceName(dbType)
 	} else {
 		ownerTable := join.FromLocalField.Owner
-		fromTableName = ownerTable.FullTableName()
+		fromTableName = ownerTable.referenceName(dbType)
 	}
 
 	// Build: INNER JOIN target_table ON from_table.from_field = target_table.to_field

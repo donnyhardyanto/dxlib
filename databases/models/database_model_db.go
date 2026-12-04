@@ -122,7 +122,7 @@ func (d *ModelDB) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 		case base.DXDatabaseTypePostgreSQL:
 			// PostgreSQL: CREATE EXTENSION
 			for _, ext := range extensions {
-				sb.WriteString(fmt.Sprintf("CREATE EXTENSION IF NOT EXISTS %s;\n", ext))
+				sb.WriteString(fmt.Sprintf("CREATE EXTENSION IF NOT EXISTS %s;\n", quoteIdent(dbType, ext)))
 			}
 			sb.WriteString("\n")
 		case base.DXDatabaseTypeSQLServer:
@@ -130,7 +130,7 @@ func (d *ModelDB) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 			for _, feature := range extensions {
 				sb.WriteString(fmt.Sprintf("-- Enable SQL Server feature: %s\n", feature))
 				// Example: sp_configure or ALTER DATABASE for specific features
-				sb.WriteString(fmt.Sprintf("EXEC sp_configure '%s', 1;\nRECONFIGURE;\n", feature))
+				sb.WriteString(fmt.Sprintf("EXEC sp_configure '%s', 1;\nRECONFIGURE;\n", strings.ReplaceAll(feature, "'", "''")))
 			}
 			sb.WriteString("\n")
 		case base.DXDatabaseTypeMariaDB:
@@ -147,7 +147,7 @@ func (d *ModelDB) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 			}
 			sb.WriteString("\n")
 		default:
-			panic("unhandled default case")
+			return "", fmt.Errorf("database %s: extensions for database type %s are not supported", d.Name, dbType)
 		}
 	}
 

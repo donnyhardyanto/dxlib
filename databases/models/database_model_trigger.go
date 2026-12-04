@@ -108,6 +108,14 @@ func (t *ModelDBTrigger) GetOwnerName() string {
 	return ""
 }
 
+// ownerReference is the owning table as this engine's DDL names it.
+func (t *ModelDBTrigger) ownerReference(dbType base.DXDatabaseType) string {
+	if t.OwnerTable != nil {
+		return t.OwnerTable.referenceName(dbType)
+	}
+	return ""
+}
+
 // CreateDDL generates DDL script for the trigger based on databases type
 func (t *ModelDBTrigger) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 	switch dbType {
@@ -116,6 +124,11 @@ func (t *ModelDBTrigger) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 	case base.DXDatabaseTypeSQLServer:
 		return t.createSQLServerDDL(), nil
 	case base.DXDatabaseTypeMariaDB:
+		// MariaDB takes one event per trigger: refuse rather than drop the
+		// others without a word (BUG-129).
+		if len(t.Events) != 1 {
+			return "", fmt.Errorf("trigger %s: MariaDB allows exactly one event per trigger, %d given (%v); define one trigger per event", t.Name, len(t.Events), t.Events)
+		}
 		return t.createMariaDBDDL(), nil
 	case base.DXDatabaseTypeOracle:
 		return t.createOracleDDL(), nil
@@ -127,7 +140,12 @@ func (t *ModelDBTrigger) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 func (t *ModelDBTrigger) createPostgreSQLDDL() string {
 	var sb strings.Builder
 
-	sb.WriteString("CREATE TRIGGER ")
+	// DEFERRABLE and INITIALLY are valid only on a constraint trigger (BUG-128).
+	if t.IsConstraint {
+		sb.WriteString("CREATE CONSTRAINT TRIGGER ")
+	} else {
+		sb.WriteString("CREATE TRIGGER ")
+	}
 	sb.WriteString(t.Name)
 	sb.WriteString("\n    ")
 	sb.WriteString(string(t.Timing))
@@ -145,7 +163,7 @@ func (t *ModelDBTrigger) createPostgreSQLDDL() string {
 	sb.WriteString(strings.Join(eventStrs, " OR "))
 
 	sb.WriteString("\n    ON ")
-	sb.WriteString(t.GetOwnerName())
+	sb.WriteString(t.ownerReference(base.DXDatabaseTypePostgreSQL))
 
 	// Constraint trigger options
 	if t.IsConstraint {
@@ -183,7 +201,7 @@ func (t *ModelDBTrigger) createSQLServerDDL() string {
 	sb.WriteString("CREATE TRIGGER ")
 	sb.WriteString(t.FullName())
 	sb.WriteString("\nON ")
-	sb.WriteString(t.GetOwnerName())
+	sb.WriteString(t.ownerReference(base.DXDatabaseTypeSQLServer))
 	sb.WriteString("\n")
 	sb.WriteString(string(t.Timing))
 	sb.WriteString(" ")
@@ -218,7 +236,7 @@ func (t *ModelDBTrigger) createMariaDBDDL() string {
 		sb.WriteString(string(t.Events[0]))
 	}
 	sb.WriteString("\nON ")
-	sb.WriteString(t.GetOwnerName())
+	sb.WriteString(t.ownerReference(base.DXDatabaseTypeMariaDB))
 	sb.WriteString("\n")
 	sb.WriteString(string(t.Scope))
 	sb.WriteString("\n")
@@ -250,7 +268,7 @@ func (t *ModelDBTrigger) createOracleDDL() string {
 	sb.WriteString(strings.Join(eventStrs, " OR "))
 
 	sb.WriteString("\nON ")
-	sb.WriteString(t.GetOwnerName())
+	sb.WriteString(t.ownerReference(base.DXDatabaseTypeOracle))
 	sb.WriteString("\n")
 
 	// Oracle uses FOR EACH ROW or nothing (statement level is default)

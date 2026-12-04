@@ -2,6 +2,60 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-131: ModelDB and schema DDL panicked on an unknown engine and did not escape names
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `ModelDB.CreateDDL` and
+  `ModelDBSchema.CreateDDL` return an error but panicked ("unhandled default case") on an engine they do not
+  handle. PostgreSQL extension names were written unquoted, so `uuid-ossp` failed. A `'` in a SQL Server
+  schema name ended the string literals of the `sys.schemas` check and the `EXEC('CREATE SCHEMA ...')`.
+- **Cause**: `databases/models/database_model_db.go`, `databases/models/database_model_schema.go`.
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-131`: an unknown engine returns an error, extension names are quoted, and the SQL Server schema name has
+  its quotes doubled inside the literals. `TestDatabaseAndSchemaDDL` covers it.
+
+## BUG-130: ModelDBTable.SelectOne used LIMIT on Oracle
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. Oracle has no `LIMIT`; the query failed
+  with ORA-00933.
+- **Cause**: `databases/models/database_model_table.go` (`SelectOne`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-130`: Oracle gets `FETCH FIRST 1 ROWS ONLY`. `TestSelectOneOnOracle` covers it.
+
+## BUG-129: a MariaDB trigger with several events kept the first one only
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. MariaDB allows one event per trigger; the
+  DDL wrote `Events[0]` and dropped the others without a word, so an audit trigger on INSERT and UPDATE
+  fired on INSERT only.
+- **Cause**: `databases/models/database_model_trigger.go` (`createMariaDBDDL`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-129`: `CreateDDL` returns an error naming the trigger and its events unless exactly one is given.
+  `TestMariaDBTriggerWithSeveralEvents` covers it.
+
+## BUG-128: a PostgreSQL constraint trigger was written as a plain trigger
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. With `IsConstraint` the DDL was
+  `CREATE TRIGGER ... DEFERRABLE ...`, a syntax error: DEFERRABLE and INITIALLY are only valid on
+  `CREATE CONSTRAINT TRIGGER`.
+- **Cause**: `databases/models/database_model_trigger.go` (`createPostgreSQLDDL`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-128`: `IsConstraint` writes `CREATE CONSTRAINT TRIGGER`. `TestPostgresConstraintTrigger` covers it.
+
+## BUG-127: a generated column's name was not quoted
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. Every column is written with `quoteIdent`
+  except a generated one, so a generated column named with a reserved word (`order`) or a character that
+  needs quoting failed on every engine.
+- **Cause**: `databases/models/database_model_table.go` (`generatedColumnDDL`).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-127`: the name goes through `quoteIdent`, except a PostgreSQL name with capitals, which stays unquoted
+  so existing tables keep the lower-case column. `TestGeneratedColumnNameIsQuoted` covers it.
+
+## BUG-126: MariaDB views, materialized views and triggers referred to a schema's table by the wrong name
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. On MariaDB a table of schema `sales` is
+  created as the single identifier `` `sales.orders` `` in the current database (`qualifiedTableName`), but
+  views, materialized views and triggers wrote `sales.orders`, which MariaDB reads as table `orders` of
+  database `sales`: the DDL failed or targeted another database.
+- **Cause**: `databases/models/database_model_view.go`, `database_model_materialized_view.go`,
+  `database_model_trigger.go` (`FullTableName` used in DDL).
+- **Fixed**: 2026-12-04, in the commit that says `Fixes BUG-126`: a private `referenceName` gives the table as CREATE TABLE names it; on MariaDB that is
+  `qualifiedTableName`, elsewhere the name stays as before. `TestMariaDBReferencesTheTableAsCreated` covers it.
+
 ## BUG-125: an export with an unknown Timezone ignored it without a word
 
 - **Reported**: 2026-12-04, in the audit of `databases/export/`. `resolveTimezone` returned nil when

@@ -122,6 +122,22 @@ func (t *ModelDBTable) FullTableName() string {
 	return t.TableName()
 }
 
+// referenceName is the name views, materialized views and triggers give this
+// table. On MariaDB it is the single identifier CREATE TABLE makes
+// (qualifiedTableName: `schema.table`); written unquoted, schema.table is
+// table "table" of database "schema" (BUG-126). Elsewhere the unquoted name
+// folds to the table CREATE TABLE makes for the lowercase names models use.
+func (t *ModelDBTable) referenceName(dbType base.DXDatabaseType) string {
+	if dbType == base.DXDatabaseTypeMariaDB {
+		schema := ""
+		if t.Schema != nil {
+			schema = t.Schema.Name
+		}
+		return qualifiedTableName(dbType, schema, t.TableName())
+	}
+	return t.FullTableName()
+}
+
 // getOrderedFields returns field names sorted by Order
 func (t *ModelDBTable) getOrderedFields() []string {
 	type fieldOrder struct {
@@ -298,6 +314,14 @@ func (t *ModelDBTable) generatedColumnDDL(fieldName string, field ModelDBField, 
 		sqlType = "TEXT"
 	}
 
+	// Quoted like every other column (BUG-127), except a PostgreSQL name
+	// with capitals: unquoted it has always been folded to lower case, and
+	// quoting it now would create a different column than existing tables
+	// have.
+	if dbType != base.DXDatabaseTypePostgreSQL && dbType != base.DXDatabaseTypePostgresSQLV2 || fieldName == strings.ToLower(fieldName) {
+		fieldName = quoteIdent(dbType, fieldName)
+	}
+
 	switch dbType {
 	case base.DXDatabaseTypePostgreSQL, base.DXDatabaseTypePostgresSQLV2:
 		// PostgreSQL: only STORED supported
@@ -418,6 +442,10 @@ func (t *ModelDBTable) SelectOne(db *sql.DB, dbType base.DXDatabaseType, where s
 	if dbType == base.DXDatabaseTypeSQLServer {
 		// language=text
 		query = fmt.Sprintf("SELECT TOP 1 %s FROM %s WHERE %s", columns, tableName, where)
+	} else if dbType == base.DXDatabaseTypeOracle {
+		// Oracle has no LIMIT (BUG-130).
+		// language=text
+		query = fmt.Sprintf("SELECT %s FROM %s WHERE %s FETCH FIRST 1 ROWS ONLY", columns, tableName, where)
 	} else {
 		// language=text
 		query = fmt.Sprintf("SELECT %s FROM %s WHERE %s LIMIT 1", columns, tableName, where)

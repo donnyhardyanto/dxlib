@@ -287,6 +287,23 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   own zone. Now: `ExportQueryResults` and `ExportToStream` fail with "unknown export timezone". Affected:
   callers passing a zone name the Go time database does not know. Do: pass an IANA name such as
   `Asia/Jakarta`, or "" for the timestamps' own zone.
+- **BUG-126, `databases/models` MariaDB views and triggers.** Before: a table of a schema was named
+  `schema.table` (database `schema`) in view, materialized view and trigger DDL. Now: `` `schema.table` ``,
+  the table CREATE TABLE made. Affected: MariaDB models with a schema. Do: re-create those views and
+  triggers.
+- **BUG-127, `databases/models` generated columns.** Before: the column name was unquoted. Now: quoted like
+  every other column, except a PostgreSQL name with capitals (unchanged). Affected: none for plain lower-case
+  names. Do: nothing.
+- **BUG-128, `databases/models` PostgreSQL constraint triggers.** Before: `CREATE TRIGGER ... DEFERRABLE`
+  (refused by PostgreSQL). Now: `CREATE CONSTRAINT TRIGGER`. Affected: models with `IsConstraint`. Do: nothing.
+- **BUG-129, `databases/models` MariaDB triggers.** Before: a trigger with several events was created for the
+  first one only. Now: `CreateDDL` returns an error. Affected: MariaDB models with such triggers. Do: define
+  one trigger per event.
+- **BUG-130, `databases/models` `SelectOne` on Oracle.** Before: `LIMIT 1` (ORA-00933). Now:
+  `FETCH FIRST 1 ROWS ONLY`. Affected: Oracle users of `SelectOne`. Do: nothing.
+- **BUG-131, `databases/models` database and schema DDL.** Before: an unknown engine panicked; PostgreSQL
+  extensions were unquoted. Now: an error, and `CREATE EXTENSION IF NOT EXISTS "name"`. Affected: code that
+  recovered the panic. Do: check the error.
 
 ## Reporting bugs and contributing
 

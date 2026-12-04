@@ -363,12 +363,12 @@ func (mv *ModelDBMaterializedView) buildSelectSQL(dbType base.DXDatabaseType) (s
 		fmt.Fprintf(&sb, "\nFROM %s", fromClause)
 	} else {
 		// Using ModelDBTable
-		fmt.Fprintf(&sb, "\nFROM %s", mv.FromTable.FullTableName())
+		fmt.Fprintf(&sb, "\nFROM %s", mv.FromTable.referenceName(dbType))
 	}
 
 	// JOINs - handle both Joins and JoinsByName
 	for _, join := range mv.Joins {
-		joinClause, err := mv.buildJoinClause(join)
+		joinClause, err := mv.buildJoinClause(join, dbType)
 		if err != nil {
 			return "", err
 		}
@@ -417,7 +417,7 @@ func (mv *ModelDBMaterializedView) buildSelectColumns(dbType base.DXDatabaseType
 
 	var cols []string
 	for _, col := range mv.Columns {
-		colStr, err := mv.buildColumnExpr(col)
+		colStr, err := mv.buildColumnExpr(col, dbType)
 		if err != nil {
 			return "", err
 		}
@@ -428,7 +428,7 @@ func (mv *ModelDBMaterializedView) buildSelectColumns(dbType base.DXDatabaseType
 }
 
 // buildColumnExpr builds a single column expression
-func (mv *ModelDBMaterializedView) buildColumnExpr(col ModelDBViewColumn) (string, error) {
+func (mv *ModelDBMaterializedView) buildColumnExpr(col ModelDBViewColumn, dbType base.DXDatabaseType) (string, error) {
 	var expr string
 
 	if col.Expression != "" {
@@ -446,7 +446,7 @@ func (mv *ModelDBMaterializedView) buildColumnExpr(col ModelDBViewColumn) (strin
 			expr = col.SourceTable.FullName() + "." + fieldName
 		} else {
 			// ModelDBField from the main table: main_table.field_name
-			expr = mv.FromTable.FullTableName() + "." + fieldName
+			expr = mv.FromTable.referenceName(dbType) + "." + fieldName
 		}
 	} else {
 		return "", fmt.Errorf("column must have either Expression or SourceField")
@@ -461,7 +461,7 @@ func (mv *ModelDBMaterializedView) buildColumnExpr(col ModelDBViewColumn) (strin
 }
 
 // buildJoinClause builds a single JOIN clause
-func (mv *ModelDBMaterializedView) buildJoinClause(join ModelDBJoin) (string, error) {
+func (mv *ModelDBMaterializedView) buildJoinClause(join ModelDBJoin, dbType base.DXDatabaseType) (string, error) {
 	// Determine target table name
 	var targetTableName string
 	if join.TargetTableName != "" {
@@ -483,10 +483,10 @@ func (mv *ModelDBMaterializedView) buildJoinClause(join ModelDBJoin) (string, er
 	// Determine the source table for the ON clause
 	var fromTableName string
 	if join.FromLocalField.Owner == mv.FromTable {
-		fromTableName = mv.FromTable.FullTableName()
+		fromTableName = mv.FromTable.referenceName(dbType)
 	} else {
 		ownerTable := join.FromLocalField.Owner
-		fromTableName = ownerTable.FullTableName()
+		fromTableName = ownerTable.referenceName(dbType)
 	}
 
 	// Build: INNER JOIN target_table ON from_table.from_field = target_table.to_field
