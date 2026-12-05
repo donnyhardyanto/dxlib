@@ -66,7 +66,8 @@ Same commit as v1.58.0. No breaking change recorded (checked: release notes empt
 - **BREAKING**: `api.DXAPI.NewEndPoint` takes two more arguments at the end: `requestMaxContentLength int64` and
   `rateLimitGroupNameId string`.
 - **BREAKING**: `api.DXAPIEndPointRequest.WriteResponseAndNewErrorf` takes a `responseMessage string` between the
-  status code and the format string.
+  status code and the format string. Behaviour: the caller now gets `responseMessage` (or the upper-case HTTP status
+  text when it is empty); the formatted message goes only to the log and the returned error.
 - **BREAKING**: `db.RowsInfo.ColumnTypes` is removed; `table.DXRawTable.SelectOne` gains a `fieldNames` argument;
   `vault.DXVaultInterface` gains `ResolveAsBool`, `GetStringOrDefault`, `GetIntOrDefault`, `GetInt64OrDefault` and
   `GetBoolOrDefault` (a consumer type that implements the interface must add them).
@@ -203,8 +204,8 @@ exported-API diff against v1.35.0 (no removed or changed declaration).
 
 ## v1.35.0 (2024-12-14)
 
-- **BREAKING**: `table.DXTable.TxSelect`, `dbtx` `TxSelect` and `database.DXDatabaseTx.Select` take one more
-  argument at the end: `limit any`.
+- **BREAKING**: `table.DXTable.TxSelect` takes one more argument at the end, `limit any`; `dbtx.TxSelect` and
+  `database.DXDatabaseTx.Select` take it before their last argument, `forUpdatePart`.
 - Checked: release notes empty; exported-API diff against v1.34.0.
 
 ## v1.34.0 (2024-12-13)
@@ -232,8 +233,8 @@ v1.30.0 (no removed or changed declaration).
 
 - **BREAKING**: package `database/universal_db` (added in v1.28.0) is removed.
 - **BREAKING** (behaviour): every query run through `database/protected/db` and `dbtx` is checked by the new
-  `database/sqlchecker` first. A query it judges risky fails with an error starting `SQL_INJECTION_DETECTED:`.
-  Setting `sqlchecker.AllowRisk = true` turns the check off.
+  `database/sqlchecker` first, its SQL text and its argument values. A query it refuses fails with an error starting
+  `SQL_INJECTION_DETECTED:`. Setting `sqlchecker.AllowRisk = true` turns the check off.
 - Checked: release notes empty; exported-API diff against v1.29.0; `database/protected/db/db.go`,
   `database/sqlchecker/sqlchecker.go`.
 

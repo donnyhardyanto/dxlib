@@ -192,7 +192,7 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 - **How to detect it**: compile error `not enough arguments in call to rpv.SetRawValue`.
 - **Before**: `rpv.SetRawValue(v)`.
 - **After**: `rpv.SetRawValue(v, variablePath)`, where `variablePath` names the parameter in error messages (dxlib
-  passes the parameter's path, for example its name id).
+  itself passes the parameter's `NameId`).
 - **Data or deployment steps**: none.
 
 ## v1.22.0
@@ -278,15 +278,21 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 ## v1.30.0
 
 - **What changed**: every query through `database/protected/db` and `dbtx` is checked by `database/sqlchecker`
-  first; `database/universal_db` is removed.
-- **Who is affected**: every consumer that runs SQL through dxlib, above all hand-written queries with literals,
-  comments or several statements; importers of `universal_db`.
-- **How to detect it**: at run time, errors starting `SQL_INJECTION_DETECTED:` (for example
-  `SQL_INJECTION_DETECTED:VALIDATION_FAILED: ...`) on queries that worked before; compile error for
-  `universal_db`.
-- **Before**: a query with an inline literal ran as written.
-- **After**: pass values as named arguments instead of building them into the SQL text. Where a query is known to be
-  safe and cannot be rewritten, `sqlchecker.AllowRisk = true` at start-up turns the check off for the whole process.
+  first, both its SQL text and its argument values; `database/universal_db` is removed.
+- **Who is affected**: every consumer that runs SQL through dxlib. The SQL text is refused when it contains `;`,
+  `--`, `*/`, a comparison of two numbers such as `1=1`, or one of the words `union`, `drop`, `exec`, `execute`,
+  `truncate`, `create`, `alter`, `grant`, `revoke`, `commit`, `rollback`, `sleep`, `benchmark`, `waitfor`, `delay`,
+  `declare`, `information_schema`, `load_file` (and a few more, in `suspiciousRegexQueryPatterns`). An argument value
+  is refused when it contains `;`, `--`, `*` or `#`, which also catches ordinary user input such as an address with
+  `#`. `LIKE` and `ORDER BY` parts get checks of their own. Importers of `universal_db` are affected too.
+- **How to detect it**: at run time, errors starting `SQL_INJECTION_DETECTED:QUERY_VALIDATION_FAILED:`,
+  `SQL_INJECTION_DETECTED:VALUE_VALIDATION_FAILED:`, `...:LIKE_PATTERN_VALIDATION_FAILED:` or
+  `...:ORDER_BY_VALIDATION_FAILED:` on queries that worked before; compile error for `universal_db`.
+- **Before**: every query ran as written.
+- **After**: keep each query to one statement with no comments, and do not put the listed words in table, column or
+  view names used in hand-written SQL (a column called `created_at` is fine: the words are matched whole). Where data
+  legitimately holds the refused characters, or a query cannot be rewritten, `sqlchecker.AllowRisk = true` at
+  start-up turns the check off for the whole process.
 - **Data or deployment steps**: run the consumer's own test suite or a staging run against real queries before
   deploying, since the refusals only show at run time.
 
@@ -303,11 +309,15 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 
 ## v1.35.0
 
-- **What changed**: `DXTable.TxSelect`, `dbtx.TxSelect` and `DXDatabaseTx.Select` take `limit any` at the end.
+- **What changed**: `DXTable.TxSelect`, `dbtx.TxSelect` and `DXDatabaseTx.Select` take a `limit any` argument.
 - **Who is affected**: callers of those three.
-- **How to detect it**: compile error `not enough arguments in call to t.TxSelect`.
-- **Before**: `t.TxSelect(tx, where, orderBy)`.
-- **After**: `t.TxSelect(tx, where, orderBy, nil)` for no limit, or a number.
+- **How to detect it**: compile error `not enough arguments in call to t.TxSelect` (or `dtx.Select`,
+  `dbtx.TxSelect`).
+- **Before**: `t.TxSelect(tx, where, orderBy)`; `dtx.Select(tableName, fieldNames, where, joinSQLPart, orderBy,
+  forUpdatePart)`.
+- **After**: `t.TxSelect(tx, where, orderBy, nil)`; `dtx.Select(tableName, fieldNames, where, joinSQLPart, orderBy,
+  nil, forUpdatePart)`: in `dbtx.TxSelect` and `DXDatabaseTx.Select` the limit goes before `forUpdatePart`. `nil`
+  means no limit.
 - **Data or deployment steps**: none.
 
 ## v1.39.0
@@ -328,8 +338,9 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
   and `db.QueryRows(conn, nil, query, []any{arg})`. Pass `nil` as the `FieldTypeMapping` unless columns need type
   conversion; the order-by is a `db.FieldsOrderBy`. `t.SelectOne(log, where, joinSQLPart, orderBy)` gains the join
   part, `t.Select(..., fieldNames []string, ...)` takes the slice itself. Replace `SelectCount` and
-  `ShouldSelectCount` with the count functions of this tag. `DXDatabase.PropertyValue(key)` has no replacement in
-  `DXDatabase`; read the value with a select on the property table.
+  `DXDatabase.ShouldSelectCount` with `db.SelectCount` or `db.ShouldSelectCount` on `d.Connection` (renamed
+  `Count` and `ShouldCount` in v1.48.0). `DXDatabase.PropertyValue(key)` read the `value` column of the row with
+  that `key` in the `properties` table; it has no replacement in `DXDatabase`, so select that row yourself.
 - **Data or deployment steps**: none.
 
 ## v1.44.0
@@ -414,7 +425,8 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 - **After**: `a.NewEndPoint(..., middlewares, privileges, 0, "")`: `0` sets no size limit (a positive value answers
   a larger request `413` with `REQUEST_MAX_CONTENT_LENGTH_EXCEEDED`), and the group name is stored on the endpoint
   only; `aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "BAD_INPUT:%s",
-  x)`, where the new string is the message shown to the caller. `t.SelectOne(log, nil, where, joinSQLPart, orderBy)`
+  x)`: the new string is the message written in the response, and `""` writes the HTTP status text in upper case
+  (`BAD REQUEST`). The formatted message goes only to the log and the returned error, no longer to the caller. `t.SelectOne(log, nil, where, joinSQLPart, orderBy)`
   on a `DXRawTable`. Vault implementations add `ResolveAsBool`, `GetStringOrDefault`, `GetIntOrDefault`,
   `GetInt64OrDefault`, `GetBoolOrDefault`.
 - **Data or deployment steps**: none. A consumer that used `rate_limiter` registers its limits with
