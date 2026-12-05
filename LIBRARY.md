@@ -639,7 +639,7 @@ A field of type `DataTypeEncryptedBlob` names where its key (`EncryptionKeySourc
 | `ModelDBKeySourceSecureMemory` | the value, bound | the value, bound | the value, bound | the value, bound |
 | `ModelDBKeySourceRaw` | the value, written into the statement (BUG-145) | same | same | same |
 
-A bound key is a positional argument, except on SQL Server: a named `@dxlib_key_N`, cast to `NVARCHAR(MAX)` (the type the model's views decrypt with), placed after every positional argument so an `Update` caller's WHERE placeholders keep their numbers. A source that resolves to nothing refuses the statement with `MODEL_ENCRYPTION_KEY_NOT_RESOLVED`, naming the table, the field and the setting, never the value (BUG-133).
+A bound key is a positional argument in the order the statement reads it, except on SQL Server and PostgreSQL, where it comes after every value and after the WHERE arguments of `Update`, so a caller numbers its WHERE placeholders after the SET values (`$3` or `@p3` after two). On SQL Server it is a named `@dxlib_key_N`, cast to `NVARCHAR(MAX)`, the type the model's views decrypt with; those views read the value back with `CONVERT(NVARCHAR(MAX), ...)`, since the driver sends it as an NVARCHAR. A source that resolves to nothing refuses the statement with `MODEL_ENCRYPTION_KEY_NOT_RESOLVED`, naming the table, the field and the setting, never the value (BUG-133).
 
 | Identifier | Description |
 |---|---|

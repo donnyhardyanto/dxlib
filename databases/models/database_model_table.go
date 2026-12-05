@@ -516,7 +516,8 @@ func (t *ModelDBTable) Insert(db *sql.DB, dbType base.DXDatabaseType, data utils
 	if err != nil {
 		return err
 	}
-	args := bound.all()
+	args := bound.send()
+	values = bound.number(values, 0)
 
 	tableName := t.referenceName(dbType)
 	// language=text
@@ -528,23 +529,31 @@ func (t *ModelDBTable) Insert(db *sql.DB, dbType base.DXDatabaseType, data utils
 // Update updates existing rows in the table. An empty where is refused before
 // anything is sent: it would write "WHERE " with nothing after it (BUG-141).
 func (t *ModelDBTable) Update(db *sql.DB, dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) error {
-	if strings.TrimSpace(where) == "" {
-		return fmt.Errorf("UPDATE without WHERE clause is not allowed: table=%s", t.referenceName(dbType))
-	}
-	setClause, bound, err := t.buildUpdate(dbType, data)
+	query, args, err := t.updateStatement(dbType, data, where, whereArgs...)
 	if err != nil {
 		return err
 	}
-
-	// The caller numbers its WHERE placeholders after the SET arguments; a
-	// key or salt bound by name on SQL Server goes after both (BUG-133).
-	args := append(append([]any{}, bound.args...), whereArgs...)
-	args = append(args, bound.named...)
-	tableName := t.referenceName(dbType)
-	// language=text
-	query := fmt.Sprintf("UPDATE %s SET %s WHERE %s", tableName, setClause, where)
 	_, err = db.Exec(query, args...)
 	return err
+}
+
+// updateStatement is the UPDATE that Update sends and its arguments.
+func (t *ModelDBTable) updateStatement(dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) (string, []any, error) {
+	if strings.TrimSpace(where) == "" {
+		return "", nil, fmt.Errorf("UPDATE without WHERE clause is not allowed: table=%s", t.referenceName(dbType))
+	}
+	setClause, bound, err := t.buildUpdate(dbType, data)
+	if err != nil {
+		return "", nil, err
+	}
+
+	// The caller numbers its WHERE placeholders after the SET values; a key
+	// or salt bound on SQL Server or PostgreSQL goes after both (BUG-133).
+	args := bound.send(whereArgs...)
+	setClause = bound.number(setClause, len(whereArgs))
+	tableName := t.referenceName(dbType)
+	// language=text
+	return fmt.Sprintf("UPDATE %s SET %s WHERE %s", tableName, setClause, where), args, nil
 }
 
 // Delete deletes the rows matching where. dbType names the table as CREATE
@@ -568,7 +577,7 @@ func (t *ModelDBTable) buildInsertData(dbType base.DXDatabaseType, data utils.JS
 	if err != nil {
 		return "", "", nil, err
 	}
-	return columns, values, bound.all(), nil
+	return columns, bound.number(values, 0), bound.send(), nil
 }
 
 // buildInsert builds the column list and the VALUES of an INSERT, binding
@@ -802,7 +811,7 @@ func (t *ModelDBTable) buildUpdateData(dbType base.DXDatabaseType, data utils.JS
 	if err != nil {
 		return "", nil, err
 	}
-	return setClause, bound.all(), nil
+	return bound.number(setClause, 0), bound.send(), nil
 }
 
 // buildUpdate builds the SET clause of an UPDATE, binding every value, key

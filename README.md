@@ -66,11 +66,16 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   SQL Server and Oracle, `ModelDBKeySourceConfig` on SQL Server, `ModelDBKeySourceSecureMemory` on every
   engine. Those rows are protected only by a name anyone can read in the code. Now: the value the source
   names (the environment variable's, the configuration entry's, the secure memory entry's) is resolved the way
-  `TxSetSessionKey` resolves it and bound as an argument, never written into the statement. A source that
+  `TxSetSessionKey` resolves it and bound as an argument, never written into the statement; on PostgreSQL
+  and SQL Server it comes after the WHERE arguments of `Update`, so a caller still numbers its WHERE
+  placeholders after the SET values. A source that
   resolves to nothing (variable unset or empty, entry missing) refuses the insert or update with
   `MODEL_ENCRYPTION_KEY_NOT_RESOLVED`, naming the table, the field and the setting. Affected: consumers using
   those sources. Rows written before the fix cannot be read with the configured key (the model's views give
   NULL; PostgreSQL refuses with `Wrong key or corrupt data`), and their salted hash no longer matches a lookup.
+  On SQL Server the model's views now decrypt with `CONVERT(NVARCHAR(MAX), ...)` instead of `VARCHAR(MAX)`:
+  the value was always encrypted as an NVARCHAR, and `VARCHAR` read it back with a NUL after each
+  character. Re-create the model's views on SQL Server after upgrading.
   Do: once, right after upgrading and before the upgraded application writes to the table, run the step for
   the engine below, in one transaction, for each encrypted column. Replace `sales.customers`, `name_encrypted`
   and `name_hash` with the table and its columns; `KEY_SETTING_NAME` with the name the field's

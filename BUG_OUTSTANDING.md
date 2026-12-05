@@ -3,6 +3,29 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-147: SQL Server decrypt in `databases` and `databases/db` reads an NVARCHAR value as VARCHAR
+
+- **Reported**: 2026-12-05, with BUG-133's fix. go-mssqldb sends a Go string as an NVARCHAR, so
+  `ENCRYPTBYPASSPHRASE(key, @pN)` encrypts UTF-16 bytes, but `databases` (`decryptExpr`) and `databases/db`
+  (`DecryptExpression`) read the result with `CONVERT(VARCHAR(MAX), DECRYPTBYPASSPHRASE(...))`, which gives
+  every other byte as a NUL (`A\x00d\x00a\x00`). The model's views had the same conversion; BUG-133's fix
+  made theirs `NVARCHAR(MAX)`, proven on a live SQL Server 2022. These two were not run live.
+- **Cause**: `databases/database_encryption.go` (`decryptExpr`), `databases/db/encryption_expression.go`
+  (`DecryptExpression`).
+- **To do**: a live test on SQL Server for both, then the same `NVARCHAR(MAX)` conversion.
+
+## BUG-146: a session setting made through a `*sql.DB` is lost on SQL Server and may land on another connection
+
+- **Reported**: 2026-12-05, by `TestModelEncryptionRoundTripOnLiveEngines` on SQL Server 2022.
+  `SetSessionConfig(db *sql.DB, ...)` runs `sp_set_session_context` on whichever pooled connection
+  `database/sql` hands out. go-mssqldb resets the session (`sp_reset_connection`) each time the pool hands a
+  connection out again, so the next statement reads `SESSION_CONTEXT(...)` as NULL and a model view
+  decrypts every row to NULL. On any engine with more than one open connection the setting may also be made
+  on a connection the next statement does not use. Inside a transaction (`TxSetSessionKey`) it holds.
+- **Cause**: `databases/models/database_model.go` (`SetSessionConfig`, `GetSessionConfig` on a `*sql.DB`).
+- **To do**: set the session on a held connection (`*sql.Conn` or a transaction) and run the statements
+  that read it there; the live test reads through a held connection until then.
+
 ## BUG-145: key source Raw writes the key into the statement text
 
 - **Reported**: 2026-12-05, with BUG-133's fix. For `ModelDBKeySourceRaw` `keyExpression` writes the

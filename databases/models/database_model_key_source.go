@@ -98,15 +98,17 @@ func keySourceName(source ModelDBKeySource) string {
 // arguments in the order the statement reads them, which is what MariaDB's ?
 // and Oracle's positional binds need.
 //
-// A key or salt bound on SQL Server is a named argument (@dxlib_key_N) kept
-// apart in named: it goes after every positional argument, the caller's
-// WHERE arguments of Update included, so the @pN a caller numbers after the
-// SET arguments still name the same values.
+// A key or salt bound on SQL Server or PostgreSQL is kept apart in late: it
+// goes after every positional argument, the caller's WHERE arguments of
+// Update included, so the @pN or $N a caller numbers after the SET values
+// still name the same values. On SQL Server it is a named argument
+// (@dxlib_key_N); on PostgreSQL the statement holds a marker until number
+// gives it its $N.
 type modelArgs struct {
 	dbType base.DXDatabaseType
 	next   int
 	args   []any
-	named  []any
+	late   []any
 }
 
 func newModelArgs(dbType base.DXDatabaseType) *modelArgs {
@@ -121,22 +123,47 @@ func (a *modelArgs) bind(v any) string {
 	return ph
 }
 
+// lateMarker stands for the i-th late argument on PostgreSQL until number
+// replaces it; a NUL never occurs in the statement text otherwise.
+func lateMarker(i int) string {
+	return fmt.Sprintf("\x00dxlib_late_%d\x00", i)
+}
+
 // bindSecret adds a key or salt value and returns the expression that reads
 // it. On SQL Server it is an NVARCHAR, the type the model's views decrypt
 // with (CAST(SESSION_CONTEXT(...) AS NVARCHAR(MAX))): ENCRYPTBYPASSPHRASE
 // derives a different key from a VARCHAR passphrase.
 func (a *modelArgs) bindSecret(v string) string {
-	if a.dbType == base.DXDatabaseTypeSQLServer {
-		name := fmt.Sprintf("dxlib_key_%d", len(a.named)+1)
-		a.named = append(a.named, sql.Named(name, v))
+	switch a.dbType {
+	case base.DXDatabaseTypeSQLServer:
+		name := fmt.Sprintf("dxlib_key_%d", len(a.late)+1)
+		a.late = append(a.late, sql.Named(name, v))
 		return "CAST(@" + name + " AS NVARCHAR(MAX))"
+	case base.DXDatabaseTypePostgreSQL:
+		a.late = append(a.late, v)
+		return lateMarker(len(a.late))
+	default:
+		return a.bind(v)
 	}
-	return a.bind(v)
 }
 
-// all returns the positional arguments, then the named ones.
-func (a *modelArgs) all() []any {
-	out := make([]any, 0, len(a.args)+len(a.named))
+// number returns text with each PostgreSQL late marker replaced by its $N,
+// numbered after the positional arguments and whereCount WHERE arguments.
+func (a *modelArgs) number(text string, whereCount int) string {
+	if a.dbType != base.DXDatabaseTypePostgreSQL {
+		return text
+	}
+	for i := range a.late {
+		text = strings.ReplaceAll(text, lateMarker(i+1), fmt.Sprintf("$%d", len(a.args)+whereCount+i+1))
+	}
+	return text
+}
+
+// send returns the arguments in the order number gave them: the positional
+// ones, then whereArgs, then the late ones.
+func (a *modelArgs) send(whereArgs ...any) []any {
+	out := make([]any, 0, len(a.args)+len(whereArgs)+len(a.late))
 	out = append(out, a.args...)
-	return append(out, a.named...)
+	out = append(out, whereArgs...)
+	return append(out, a.late...)
 }

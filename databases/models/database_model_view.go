@@ -526,7 +526,9 @@ func (v *ModelDBView) buildDecryptExpr(placeholder string, dbType base.DXDatabas
 	case base.DXDatabaseTypePostgreSQL:
 		return fmt.Sprintf("pgp_sym_decrypt(%s, %s)", encColumn, keyExpr), nil
 	case base.DXDatabaseTypeSQLServer:
-		return fmt.Sprintf("CONVERT(VARCHAR(MAX), DecryptByPassPhrase(%s, %s))", keyExpr, encColumn), nil
+		// The model encrypts the value as the driver sends a Go string, an
+		// NVARCHAR, so the decrypted bytes are UTF-16 and read back as one.
+		return fmt.Sprintf("CONVERT(NVARCHAR(MAX), DecryptByPassPhrase(%s, %s))", keyExpr, encColumn), nil
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("AES_DECRYPT(%s, %s)", encColumn, keyExpr), nil
 	case base.DXDatabaseTypeOracle:
