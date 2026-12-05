@@ -35,9 +35,6 @@ type itEngine struct {
 	driver  string
 	setup   []string
 	sources []ModelDBKeySource
-	// unsalted: the round trip uses a hash without salt. On PostgreSQL a
-	// salted hash cannot be written at all (BUG-143, SQLSTATE 42P18).
-	unsalted bool
 }
 
 var itEngines = []itEngine{
@@ -48,16 +45,16 @@ var itEngines = []itEngine{
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted BYTEA, name_hash BYTEA)",
 		// Env on PostgreSQL reads current_setting(<name>), a setting of the
 		// session, by design: BUG-133 leaves it as it is.
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceSecureMemory}, true},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceSecureMemory}},
 	{base.DXDatabaseTypeMariaDB, "DXLIB_MODELS_IT_MARIADB_DSN", "mysql", []string{
 		"DROP TABLE IF EXISTS `sales.customers`",
 		"CREATE TABLE `sales.customers` (id BIGINT PRIMARY KEY, name_encrypted LONGBLOB, name_hash LONGBLOB)",
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}, false},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}},
 	{base.DXDatabaseTypeSQLServer, "DXLIB_MODELS_IT_SQLSERVER_DSN", "sqlserver", []string{
 		"IF SCHEMA_ID('sales') IS NULL EXEC('CREATE SCHEMA sales')",
 		"DROP TABLE IF EXISTS sales.customers",
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted VARBINARY(MAX), name_hash VARBINARY(MAX))",
-	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}, false},
+	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}},
 }
 
 const (
@@ -228,7 +225,7 @@ func itConfigure(t *testing.T) {
 	})
 }
 
-// BUG-132 and BUG-133: on every engine a row written through the model
+// BUG-132, BUG-133 and BUG-143: on every engine a row written through the model
 // decrypts back to its value with the configured key, and its hash is the
 // salted hash of the value with the configured salt.
 func TestModelEncryptionRoundTripOnLiveEngines(t *testing.T) {
@@ -246,9 +243,6 @@ func TestModelEncryptionRoundTripOnLiveEngines(t *testing.T) {
 				t.Run(fmt.Sprintf("source%d", source), func(t *testing.T) {
 					keyName, saltName := itSettingNames(source)
 					salt := itSalt
-					if e.unsalted {
-						saltName, salt = "", ""
-					}
 					table := customersTable(source, keyName, source, saltName)
 					if _, err := db.Exec("DELETE FROM " + table.referenceName(e.dbType)); err != nil {
 						t.Fatal(err)
