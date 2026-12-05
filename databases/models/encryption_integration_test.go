@@ -3,6 +3,7 @@
 package models
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -64,10 +65,13 @@ const (
 
 	itKeyEntry  = "dxlib-it-model-db-key"
 	itSaltEntry = "dxlib-it-model-hash-salt"
+
+	itPoolSize = 4
 )
 
-// itOpen opens the engine with one connection, so a session variable set on
-// it is seen by every later statement, and waits up to five minutes for the
+// itOpen opens the engine with a pool of up to itPoolSize connections, so a
+// session setting that reached a statement only because the pool had one
+// connection fails the test (BUG-146), and waits up to five minutes for the
 // engine to accept it: SQL Server refuses logins (error 18456) while it
 // upgrades msdb on first start, which took about 100 seconds on the runner.
 func itOpen(t *testing.T, e itEngine) *sql.DB {
@@ -80,7 +84,7 @@ func itOpen(t *testing.T, e itEngine) *sql.DB {
 	if err != nil {
 		t.Fatalf("%s: sql.Open(%s): %v", e.dbType, e.driver, err)
 	}
-	db.SetMaxOpenConns(1)
+	db.SetMaxOpenConns(itPoolSize)
 	t.Cleanup(func() { _ = db.Close() })
 	deadline := time.Now().Add(5 * time.Minute)
 	for {
@@ -138,7 +142,7 @@ func itPlaceholder(dbType base.DXDatabaseType, n int) string {
 
 // itRead decrypts the row with the expression the model's views use and
 // returns it with the stored hash.
-func itRead(t *testing.T, db *sql.DB, dbType base.DXDatabaseType, table *ModelDBTable, id int64) (sql.NullString, []byte) {
+func itRead(t *testing.T, db SQLExecutor, dbType base.DXDatabaseType, table *ModelDBTable, id int64) (sql.NullString, []byte) {
 	t.Helper()
 	name, hash, err := itReadErr(db, dbType, table, id)
 	if err != nil {
@@ -150,7 +154,7 @@ func itRead(t *testing.T, db *sql.DB, dbType base.DXDatabaseType, table *ModelDB
 // itReadErr is itRead returning the error: PostgreSQL's pgp_sym_decrypt
 // refuses a wrong key ("Wrong key or corrupt data") where the others give
 // NULL.
-func itReadErr(db *sql.DB, dbType base.DXDatabaseType, table *ModelDBTable, id int64) (sql.NullString, []byte, error) {
+func itReadErr(db SQLExecutor, dbType base.DXDatabaseType, table *ModelDBTable, id int64) (sql.NullString, []byte, error) {
 	decrypt, err := (&ModelDBView{}).buildDecryptExpr("DECRYPT(name_encrypted, app.encryption_key)", dbType)
 	if err != nil {
 		return sql.NullString{}, nil, err
@@ -161,18 +165,22 @@ func itReadErr(db *sql.DB, dbType base.DXDatabaseType, table *ModelDBTable, id i
 	q := fmt.Sprintf("SELECT %s, name_hash FROM %s WHERE id = %s", decrypt, table.referenceName(dbType), itPlaceholder(dbType, 1))
 	var name sql.NullString
 	var hash []byte
-	if err := db.QueryRow(q, id).Scan(&name, &hash); err != nil {
+	if err := db.QueryRowContext(context.Background(), q, id).Scan(&name, &hash); err != nil {
 		return name, nil, fmt.Errorf("%s: %s: %w", dbType, q, err)
 	}
 	return name, hash, nil
 }
 
-func itSetSession(t *testing.T, db *sql.DB, dbType base.DXDatabaseType) {
+// itWithSession runs fn on one connection that holds the key and the salt as
+// session settings, the way a consumer reads a model view (BUG-146).
+func itWithSession(t *testing.T, db *sql.DB, dbType base.DXDatabaseType, fn func(conn *sql.Conn)) {
 	t.Helper()
-	for k, v := range map[string]string{"app.encryption_key": itKey, "app.hash_salt": itSalt} {
-		if err := SetSessionConfig(db, dbType, k, v); err != nil {
-			t.Fatalf("%s: SetSessionConfig(%s): %v", dbType, k, err)
-		}
+	settings := map[string]string{"app.encryption_key": itKey, "app.hash_salt": itSalt}
+	if err := WithSessionConfig(context.Background(), db, dbType, settings, func(conn *sql.Conn) error {
+		fn(conn)
+		return nil
+	}); err != nil {
+		t.Fatalf("%s: WithSessionConfig: %v", dbType, err)
 	}
 }
 
@@ -213,41 +221,90 @@ func TestModelEncryptionRoundTripOnLiveEngines(t *testing.T) {
 					t.Fatalf("%s: %s: %v", e.dbType, s, err)
 				}
 			}
-			itSetSession(t, db, e.dbType)
-			for _, source := range e.sources {
-				t.Run(fmt.Sprintf("source%d", source), func(t *testing.T) {
-					keyName, saltName := itSettingNames(source)
-					salt := itSalt
-					table := customersTable(source, keyName, source, saltName)
-					if _, err := db.Exec("DELETE FROM " + table.referenceName(e.dbType)); err != nil {
-						t.Fatal(err)
-					}
-					const first, second = "Ada Lovelace 1815", "Grace Hopper 1906"
-					if err := table.Insert(db, e.dbType, utils.JSON{"id": int64(1), "name": first}); err != nil {
-						t.Fatalf("Insert: %v", err)
-					}
-					name, hash := itRead(t, db, e.dbType, table, 1)
-					if !name.Valid || name.String != first {
-						t.Errorf("after Insert the row decrypts to %q (valid %v); want %q", name.String, name.Valid, first)
-					}
-					if want := itExpectedHash(e.dbType, salt, first); string(hash) != string(want) {
-						t.Errorf("after Insert the hash is %x; want %x, the salted hash with the configured salt", hash, want)
-					}
+			itWithSession(t, db, e.dbType, func(conn *sql.Conn) {
+				// Every statement that reads the session runs on conn; db
+				// would hand out another connection of the pool.
+				for _, source := range e.sources {
+					t.Run(fmt.Sprintf("source%d", source), func(t *testing.T) {
+						itRoundTrip(t, conn, e.dbType, source)
+					})
+				}
+			})
+		})
+	}
+}
 
-					// Update numbers its WHERE placeholders after the SET
-					// arguments, which for this table are two.
-					where := "id = " + itPlaceholder(e.dbType, 3)
-					if err := table.Update(db, e.dbType, utils.JSON{"name": second}, where, int64(1)); err != nil {
-						t.Fatalf("Update: %v", err)
-					}
-					name, hash = itRead(t, db, e.dbType, table, 1)
-					if !name.Valid || name.String != second {
-						t.Errorf("after Update the row decrypts to %q (valid %v); want %q", name.String, name.Valid, second)
-					}
-					if want := itExpectedHash(e.dbType, salt, second); string(hash) != string(want) {
-						t.Errorf("after Update the hash is %x; want %x", hash, want)
-					}
-				})
+// itRoundTrip inserts, updates and reads back a row through the model on
+// conn, the connection that holds the session settings.
+func itRoundTrip(t *testing.T, conn *sql.Conn, dbType base.DXDatabaseType, source ModelDBKeySource) {
+	t.Helper()
+	ctx := context.Background()
+	keyName, saltName := itSettingNames(source)
+	salt := itSalt
+	table := customersTable(source, keyName, source, saltName)
+	if _, err := conn.ExecContext(ctx, "DELETE FROM "+table.referenceName(dbType)); err != nil {
+		t.Fatal(err)
+	}
+	const first, second = "Ada Lovelace 1815", "Grace Hopper 1906"
+	if err := table.Insert(conn, dbType, utils.JSON{"id": int64(1), "name": first}); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	name, hash := itRead(t, conn, dbType, table, 1)
+	if !name.Valid || name.String != first {
+		t.Errorf("after Insert the row decrypts to %q (valid %v); want %q", name.String, name.Valid, first)
+	}
+	if want := itExpectedHash(dbType, salt, first); string(hash) != string(want) {
+		t.Errorf("after Insert the hash is %x; want %x, the salted hash with the configured salt", hash, want)
+	}
+
+	// Update numbers its WHERE placeholders after the SET
+	// arguments, which for this table are two.
+	where := "id = " + itPlaceholder(dbType, 3)
+	if err := table.Update(conn, dbType, utils.JSON{"name": second}, where, int64(1)); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	name, hash = itRead(t, conn, dbType, table, 1)
+	if !name.Valid || name.String != second {
+		t.Errorf("after Update the row decrypts to %q (valid %v); want %q", name.String, name.Valid, second)
+	}
+	if want := itExpectedHash(dbType, salt, second); string(hash) != string(want) {
+		t.Errorf("after Update the hash is %x; want %x", hash, want)
+	}
+}
+
+// BUG-146: WithSessionConfig's settings are read on its connection, and are
+// set to NULL again before the connection goes back to the pool. The pool
+// has one connection here, so the read after it returns is on the same one.
+func TestModelEncryptionSessionConfigOnLiveEngines(t *testing.T) {
+	ctx := context.Background()
+	for _, e := range itEngines {
+		t.Run(e.dbType.String(), func(t *testing.T) {
+			db := itOpen(t, e)
+			db.SetMaxOpenConns(1)
+			err := WithSessionConfig(ctx, db, e.dbType, map[string]string{"app.encryption_key": itKey}, func(conn *sql.Conn) error {
+				got, err := GetSessionConfig(ctx, conn, e.dbType, "app.encryption_key")
+				if err != nil {
+					return err
+				}
+				if got != itKey {
+					t.Errorf("inside WithSessionConfig the setting reads %q; want %q", got, itKey)
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("WithSessionConfig: %v", err)
+			}
+			conn, err := db.Conn(ctx)
+			if err != nil {
+				t.Fatalf("db.Conn: %v", err)
+			}
+			defer func() { _ = conn.Close() }()
+			got, err := GetSessionConfig(ctx, conn, e.dbType, "app.encryption_key")
+			if err != nil {
+				t.Fatalf("GetSessionConfig after WithSessionConfig: %v", err)
+			}
+			if got != "" {
+				t.Errorf("after WithSessionConfig the pooled connection still holds the setting %q; want it cleared", got)
 			}
 		})
 	}

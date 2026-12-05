@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"sort"
@@ -456,7 +457,7 @@ func anyToString(v any) string {
 }
 
 // SelectOne selects a single row from the table
-func (t *ModelDBTable) SelectOne(db *sql.DB, dbType base.DXDatabaseType, where string, args ...any) (utils.JSON, error) {
+func (t *ModelDBTable) SelectOne(db SQLExecutor, dbType base.DXDatabaseType, where string, args ...any) (utils.JSON, error) {
 	columns := t.buildSelectColumns()
 	tableName := t.referenceName(dbType)
 
@@ -472,12 +473,12 @@ func (t *ModelDBTable) SelectOne(db *sql.DB, dbType base.DXDatabaseType, where s
 		// language=text
 		query = fmt.Sprintf("SELECT %s FROM %s WHERE %s LIMIT 1", columns, tableName, where)
 	}
-	row := db.QueryRow(query, args...)
+	row := db.QueryRowContext(context.Background(), query, args...)
 	return t.scanRow(row)
 }
 
 // SelectMany selects multiple rows from the table
-func (t *ModelDBTable) SelectMany(db *sql.DB, dbType base.DXDatabaseType, where string, args ...any) ([]utils.JSON, error) {
+func (t *ModelDBTable) SelectMany(db SQLExecutor, dbType base.DXDatabaseType, where string, args ...any) ([]utils.JSON, error) {
 	columns := t.buildSelectColumns()
 	tableName := t.referenceName(dbType)
 
@@ -487,7 +488,7 @@ func (t *ModelDBTable) SelectMany(db *sql.DB, dbType base.DXDatabaseType, where 
 		query += " WHERE " + where
 	}
 
-	rows, err := db.Query(query, args...)
+	rows, err := db.QueryContext(context.Background(), query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -510,8 +511,10 @@ func (t *ModelDBTable) SelectMany(db *sql.DB, dbType base.DXDatabaseType, where 
 	return results, rows.Err()
 }
 
-// Insert inserts a new row into the table
-func (t *ModelDBTable) Insert(db *sql.DB, dbType base.DXDatabaseType, data utils.JSON) error {
+// Insert inserts a new row into the table. db is a *sql.DB, *sql.Conn or
+// *sql.Tx; when a key source reads a session setting, it is the connection
+// the setting was made on (WithSessionConfig, BUG-146).
+func (t *ModelDBTable) Insert(db SQLExecutor, dbType base.DXDatabaseType, data utils.JSON) error {
 	columns, values, bound, err := t.buildInsert(dbType, data)
 	if err != nil {
 		return err
@@ -522,18 +525,18 @@ func (t *ModelDBTable) Insert(db *sql.DB, dbType base.DXDatabaseType, data utils
 	tableName := t.referenceName(dbType)
 	// language=text
 	query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, values)
-	_, err = db.Exec(query, args...)
+	_, err = db.ExecContext(context.Background(), query, args...)
 	return err
 }
 
-// Update updates existing rows in the table. An empty where is refused before
+// Update updates existing rows in the table, on db as Insert. An empty where is refused before
 // anything is sent: it would write "WHERE " with nothing after it (BUG-141).
-func (t *ModelDBTable) Update(db *sql.DB, dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) error {
+func (t *ModelDBTable) Update(db SQLExecutor, dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) error {
 	query, args, err := t.updateStatement(dbType, data, where, whereArgs...)
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(query, args...)
+	_, err = db.ExecContext(context.Background(), query, args...)
 	return err
 }
 
@@ -559,11 +562,11 @@ func (t *ModelDBTable) updateStatement(dbType base.DXDatabaseType, data utils.JS
 // Delete deletes the rows matching where. dbType names the table as CREATE
 // TABLE made it: on MariaDB a schema table is the one identifier
 // `schema.table` (BUG-135).
-func (t *ModelDBTable) Delete(db *sql.DB, dbType base.DXDatabaseType, where string, args ...any) error {
+func (t *ModelDBTable) Delete(db SQLExecutor, dbType base.DXDatabaseType, where string, args ...any) error {
 	tableName := t.referenceName(dbType)
 	// language=text
 	query := fmt.Sprintf("DELETE FROM %s WHERE %s", tableName, where)
-	_, err := db.Exec(query, args...)
+	_, err := db.ExecContext(context.Background(), query, args...)
 	return err
 }
 

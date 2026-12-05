@@ -22,6 +22,26 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 
 ### Next release after v1.137.0
 
+- **BUG-146: session settings of `databases/models` are made on a held connection. Breaking at compile
+  time.** Before: `SetSessionConfig(db *sql.DB, ...)` set the value on whichever pooled connection
+  `database/sql` handed out, and `GetSessionConfig(db *sql.DB, ...)` read on whichever came next. On SQL
+  Server go-mssqldb resets the session each time the pool hands a connection out again, so the model's views
+  read `SESSION_CONTEXT(...)` as NULL and decrypted every row to NULL; on any engine with more than one open
+  connection the setting could land on a connection the next statement did not use. Now:
+  `models.WithSessionConfig(ctx, db, dbType, settings, func(conn *sql.Conn) error {...})` takes one
+  connection, sets every setting on it, runs the function, and sets them back to NULL before the connection
+  returns to the pool (a connection it cannot clear is closed instead). `SetSessionConfig` and
+  `GetSessionConfig` take `(ctx context.Context, conn *sql.Conn, dbType, ...)`. `ModelDBTable.Insert`,
+  `Update`, `Delete`, `SelectOne` and `SelectMany` take a `models.SQLExecutor`, which `*sql.DB`, `*sql.Conn`
+  and `*sql.Tx` satisfy, so existing calls compile as they are. Affected: code that calls `SetSessionConfig`
+  or `GetSessionConfig` (`not enough arguments in call to models.SetSessionConfig`, `have (*sql.DB, ...)
+  want (context.Context, *sql.Conn, ...)`), and code that reads a model view or uses key source
+  `ModelDBKeySourceDbSessionCurrentSetting` through the pool. `DXDatabaseTx.TxSetSessionKey` held already and
+  does not change. Do: run the statements that read the setting inside `WithSessionConfig`, on its `conn`:
+  `models.WithSessionConfig(ctx, db, dbType, map[string]string{"app.encryption_key": key}, func(conn
+  *sql.Conn) error { return table.Insert(conn, dbType, row) })`, or set it inside a transaction with
+  `TxSetSessionKey`. On PostgreSQL a setting set back to NULL reads as an empty string afterwards, not as an
+  unknown parameter.
 - **BUG-143: on PostgreSQL a salted hash column can be written.** Before: an encrypted column with a hash
   salt wrote `digest(CONCAT(<salt>, $n), 'sha256')`, and PostgreSQL refused every INSERT and UPDATE of it
   with `could not determine data type of parameter $n (SQLSTATE 42P18)`, with every key source. Now: both

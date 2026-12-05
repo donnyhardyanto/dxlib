@@ -2,6 +2,28 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-146: a session setting made through a `*sql.DB` is lost on SQL Server and may land on another connection
+
+- **Reported**: 2026-12-05, by `TestModelEncryptionRoundTripOnLiveEngines` on SQL Server 2022.
+  `SetSessionConfig(db *sql.DB, ...)` runs `sp_set_session_context` on whichever pooled connection
+  `database/sql` hands out. go-mssqldb resets the session (`sp_reset_connection`) each time the pool hands a
+  connection out again, so the next statement reads `SESSION_CONTEXT(...)` as NULL and a model view
+  decrypts every row to NULL. On any engine with more than one open connection the setting may also be made
+  on a connection the next statement does not use. Inside a transaction (`TxSetSessionKey`) it holds.
+- **Cause**: `databases/models/database_model.go` (`SetSessionConfig`, `GetSessionConfig` on a `*sql.DB`).
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-146`. Breaking at compile time.
+  `WithSessionConfig(ctx, db, dbType, settings, fn)` takes one connection from the pool, sets the settings on
+  it, runs `fn(conn *sql.Conn)`, and sets them back to NULL before the connection returns to the pool; a
+  connection whose settings cannot be cleared is closed instead. `SetSessionConfig` and `GetSessionConfig`
+  take `(ctx, *sql.Conn, ...)` instead of a `*sql.DB`. `ModelDBTable.Insert`, `Update`, `Delete`,
+  `SelectOne` and `SelectMany` take a `models.SQLExecutor` (`*sql.DB`, `*sql.Conn` or `*sql.Tx`), so the
+  model's statements run on the held connection. `TestModelEncryptionRoundTripOnLiveEngines` and
+  `TestModelReencryptOnLiveEngines` (integration, `databases/models/testdata/integration/run.sh`) set the key
+  through `WithSessionConfig` and read on its connection, with a pool of four connections;
+  `TestModelEncryptionSessionConfigOnLiveEngines` checks the setting is read inside and cleared after.
+  `TestWithSessionConfigHoldsOneConnection` checks, with a recording driver, that the settings, the
+  statements of `fn` and the clearing run on one connection on every engine.
+
 ## BUG-143: PostgreSQL salted hash failed: CONCAT could not type its bound value
 
 - **Reported**: 2026-12-05, with BUG-133's fix, by `TestModelEncryptionRoundTripOnLiveEngines` on

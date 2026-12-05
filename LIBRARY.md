@@ -644,6 +644,10 @@ A bound key is a positional argument in the order the statement reads it, except
 
 | Identifier | Description |
 |---|---|
+| `SQLExecutor` | What `ModelDBTable.Insert`, `Update`, `Delete`, `SelectOne` and `SelectMany` run on: `ExecContext`, `QueryContext` and `QueryRowContext`, satisfied by `*sql.DB`, `*sql.Conn` and `*sql.Tx` |
+| `WithSessionConfig(ctx context.Context, db *sql.DB, dbType base.DXDatabaseType, settings map[string]string, fn func(conn *sql.Conn) error) error` | Takes one connection from the pool, sets each setting (key to value) on it, runs `fn` with it, and sets them back to NULL before the connection returns to the pool; a connection it cannot clear is closed instead. A statement that reads a setting (a model view, key source `DbSessionCurrentSetting`) runs on `conn`: a setting made on the pool may be on another connection, and on SQL Server is reset when the pool hands the connection out again (BUG-146). An invalid key or unknown engine is refused before a connection is taken |
+| `SetSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabaseType, key, value string) error` | Sets one setting on a connection the caller holds, as `BuildSetSessionConfigSQL` writes it |
+| `GetSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabaseType, key string) (string, error)` | Reads one setting on the connection it was set on; a value not set reads as `""` |
 | `ResolveKeySourceValue(source ModelDBKeySource, name string) (string, error)` | The value a source names: Raw the name itself, Env the environment variable (unset or empty is an error), Config `configName.keyPath` of a loaded configuration (a string), SecureMemory the entry. `DbSessionCurrentSetting` has no value here and is an error. `DXDatabaseTx.TxSetSessionKey` and the model's insert and update use it, so both resolve a key the same way |
 
 ### `databases/export`: rows to CSV or a workbook

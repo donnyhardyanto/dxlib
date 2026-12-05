@@ -1,8 +1,12 @@
 package models
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
@@ -41,7 +45,7 @@ func parseOracleKey(key string) (namespace string, attribute string) {
 
 // mariaDBSessionVariable is db.MariaDBSessionVariable, the one rule for the
 // MariaDB user variable that holds a session config key (BUG-132); functions
-// here whose *sql.DB parameter is named db reach it through this name.
+// here whose parameter named db hides the package reach it through this name.
 func mariaDBSessionVariable(key string) string {
 	return db.MariaDBSessionVariable(key)
 }
@@ -132,81 +136,109 @@ func BuildGetSessionConfigSQL(dbType base.DXDatabaseType, key string) (string, [
 	}
 }
 
-// SetSessionConfig executes the SET command on a databases connection using parameterized queries
-// This is safe from SQL injection as it validates the key and uses parameterized queries for the value
-func SetSessionConfig(db *sql.DB, dbType base.DXDatabaseType, key string, value string) error {
-	// Validate key to prevent SQL injection
-	if err := ValidateSessionConfigKey(key); err != nil {
-		return fmt.Errorf("invalid session config key: %w", err)
-	}
-
-	switch dbType {
-	case base.DXDatabaseTypePostgreSQL:
-		// Use set_config() function which accepts parameters
-		// set_config(setting_name, new_value, is_local) - is_local=false means session-level
-		_, err := db.Exec("SELECT set_config($1, $2, false)", key, value)
-		return err
-	case base.DXDatabaseTypeSQLServer:
-		// sp_set_session_context accepts parameters
-		_, err := db.Exec("EXEC "+"sp_set_session_context @key = @p1, @value = @p2", key, value)
-		return err
-	case base.DXDatabaseTypeOracle:
-		// Oracle: use bind variables in PL/SQL block
-		namespace, attribute := parseOracleKey(key)
-		// Validate namespace and attribute as well (they're derived from a key which is already validated)
-		_, err := db.Exec("BEGIN "+"DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;", namespace, attribute, value)
-		return err
-	case base.DXDatabaseTypeMariaDB:
-		// MySQL/MariaDB: use prepared statement
-		// Note: User variable names cannot be parameterized, but the key is validated
-		varName := mariaDBSessionVariable(key)
-		// Re-validate varName after transformation
-		if err := ValidateSessionConfigKey(varName); err != nil {
-			return fmt.Errorf("invalid transformed variable name: %w", err)
-		}
-		// For MariaDB, we need to use a different approach since SET @var =? doesn't work directly
-		// We use a prepared statement with the value as a parameter
-		query := fmt.Sprintf("SET @%s = ?", varName)
-		_, err := db.Exec(query, value)
-		return err
-	default:
-		return fmt.Errorf("unsupported databases type for SetSessionConfig: %v", dbType)
-	}
+// SQLExecutor is what the model's statements run on: *sql.DB, *sql.Conn and
+// *sql.Tx all satisfy it. A statement that reads a session setting (a model
+// view, or a key source DbSessionCurrentSetting) must run on the *sql.Conn or
+// *sql.Tx the setting was made on: see WithSessionConfig (BUG-146).
+type SQLExecutor interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// GetSessionConfig retrieves a session configuration value from the databases using parameterized queries
-// This is safe from SQL injection as it validates the key and uses parameterized queries
-func GetSessionConfig(db *sql.DB, dbType base.DXDatabaseType, key string) (string, error) {
-	// Validate key to prevent SQL injection
-	if err := ValidateSessionConfigKey(key); err != nil {
-		return "", fmt.Errorf("invalid session config key: %w", err)
+// WithSessionConfig takes one connection from db, sets each of settings (key
+// to value) on it, and runs fn with that connection; every statement that
+// reads the settings must run on conn, not on db. When fn returns, the
+// settings are set to NULL again before the connection goes back to the pool,
+// so no later user of the pool reads them by chance; if that fails (a
+// cancelled ctx, say) the connection is closed instead of being reused.
+//
+// A setting made through a *sql.DB is not reliable (BUG-146): it lands on
+// whichever pooled connection database/sql hands out, which the next
+// statement may not use, and go-mssqldb resets the session
+// (sp_reset_connection) each time the pool hands a connection out again, so
+// SESSION_CONTEXT reads NULL and a model view decrypts every row to NULL.
+//
+// On PostgreSQL a setting set back to NULL reads as an empty string, not as
+// "unrecognized configuration parameter"; on MariaDB, SQL Server and Oracle
+// it reads as NULL, as on a new session.
+func WithSessionConfig(ctx context.Context, db *sql.DB, dbType base.DXDatabaseType, settings map[string]string, fn func(conn *sql.Conn) error) (err error) {
+	keys := make([]string, 0, len(settings))
+	for k := range settings {
+		// Refuses an invalid key or an unknown engine before a connection
+		// is taken.
+		if _, _, err := BuildSetSessionConfigSQL(dbType, k, ""); err != nil {
+			return fmt.Errorf("WithSessionConfig: %w", err)
+		}
+		keys = append(keys, k)
 	}
+	sort.Strings(keys)
 
-	var value sql.NullString
-	var err error
-
-	switch dbType {
-	case base.DXDatabaseTypePostgreSQL:
-		// current_setting() accepts parameter
-		err = db.QueryRow("SELECT current_setting($1)", key).Scan(&value)
-	case base.DXDatabaseTypeSQLServer:
-		// SESSION_CONTEXT accepts parameter
-		err = db.QueryRow("SELECT "+"CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))", key).Scan(&value)
-	case base.DXDatabaseTypeOracle:
-		// SYS_CONTEXT accepts parameters
-		namespace, attribute := parseOracleKey(key)
-		s := "SELECT " + "SYS_CONTEXT(:1, :2) FROM DUAL"
-		err = db.QueryRow(s, namespace, attribute).Scan(&value)
-	case base.DXDatabaseTypeMariaDB:
-		// MySQL/MariaDB user variables - variable name cannot be parameterized but key is validated
-		varName := mariaDBSessionVariable(key)
-		query := fmt.Sprintf("SELECT @%s", varName)
-		err = db.QueryRow(query).Scan(&value)
-	default:
-		return "", fmt.Errorf("unsupported databases type for GetSessionConfig: %v", dbType)
-	}
-
+	conn, err := db.Conn(ctx)
 	if err != nil {
+		return fmt.Errorf("WithSessionConfig: take a connection from the pool: %w", err)
+	}
+	defer func() {
+		if clearErr := clearSessionConfig(ctx, conn, dbType, keys); clearErr != nil {
+			// Never give a connection that may still hold a setting back to
+			// the pool: driver.ErrBadConn from Raw discards it.
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			if err == nil {
+				err = fmt.Errorf("WithSessionConfig: the connection was closed, since its settings could not be cleared: %w", clearErr)
+			}
+		}
+		if closeErr := conn.Close(); closeErr != nil && err == nil && !errors.Is(closeErr, sql.ErrConnDone) {
+			err = fmt.Errorf("WithSessionConfig: give the connection back to the pool: %w", closeErr)
+		}
+	}()
+
+	for _, k := range keys {
+		if err := SetSessionConfig(ctx, conn, dbType, k, settings[k]); err != nil {
+			return fmt.Errorf("WithSessionConfig: set %s: %w", k, err)
+		}
+	}
+	return fn(conn)
+}
+
+// clearSessionConfig sets each key back to NULL on conn.
+func clearSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabaseType, keys []string) error {
+	for _, k := range keys {
+		s, args, err := BuildSetSessionConfigSQL(dbType, k, "")
+		if err != nil {
+			return err
+		}
+		// The value is the last argument on every engine.
+		args[len(args)-1] = nil
+		if _, err := conn.ExecContext(ctx, s, args...); err != nil {
+			return fmt.Errorf("clear %s: %w", k, err)
+		}
+	}
+	return nil
+}
+
+// SetSessionConfig sets a session configuration value on conn, a connection
+// held from the pool: the setting holds only for statements run on conn
+// (BUG-146). WithSessionConfig holds the connection, sets the values and
+// clears them again; use this one only when the caller holds conn itself.
+// The key is validated and the value bound, as BuildSetSessionConfigSQL does.
+func SetSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabaseType, key string, value string) error {
+	s, args, err := BuildSetSessionConfigSQL(dbType, key, value)
+	if err != nil {
+		return fmt.Errorf("SetSessionConfig: %w", err)
+	}
+	_, err = conn.ExecContext(ctx, s, args...)
+	return err
+}
+
+// GetSessionConfig reads a session configuration value on conn, the
+// connection it was set on (BUG-146); a value not set reads as "".
+func GetSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabaseType, key string) (string, error) {
+	s, args, err := BuildGetSessionConfigSQL(dbType, key)
+	if err != nil {
+		return "", fmt.Errorf("GetSessionConfig: %w", err)
+	}
+	var value sql.NullString
+	if err := conn.QueryRowContext(ctx, s, args...).Scan(&value); err != nil {
 		return "", err
 	}
 	if !value.Valid {

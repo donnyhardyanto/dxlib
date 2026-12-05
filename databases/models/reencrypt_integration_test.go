@@ -3,6 +3,8 @@
 package models
 
 import (
+	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,41 +82,43 @@ func TestModelReencryptOnLiveEngines(t *testing.T) {
 					t.Fatalf("%s: %s: %v", e.dbType, s, err)
 				}
 			}
-			itSetSession(t, db, e.dbType)
-			table := customersTable(ModelDBKeySourceDbSessionCurrentSetting, "app.encryption_key", ModelDBKeySourceDbSessionCurrentSetting, "app.hash_salt")
+			itWithSession(t, db, e.dbType, func(conn *sql.Conn) {
+				ctx := context.Background()
+				table := customersTable(ModelDBKeySourceDbSessionCurrentSetting, "app.encryption_key", ModelDBKeySourceDbSessionCurrentSetting, "app.hash_salt")
 
-			const value = "Ada Lovelace 1815"
-			if _, err := db.Exec(old.insert, int64(1), value, value); err != nil {
-				t.Fatalf("old-shape insert: %v", err)
-			}
-			if _, err := db.Exec("INSERT INTO "+table.referenceName(e.dbType)+" (id) VALUES ("+itPlaceholder(e.dbType, 1)+")", int64(2)); err != nil {
-				t.Fatalf("NULL row insert: %v", err)
-			}
-			if name, _, err := itReadErr(db, e.dbType, table, 1); err == nil && name.Valid && name.String == value {
-				t.Fatalf("the old-shape row already decrypts with the configured key; the test proves nothing")
-			}
-
-			for _, s := range itReencryptStatements(t, e.dbType, old.file, old.keyName) {
-				if _, err := db.Exec(s); err != nil {
-					t.Fatalf("%s: %v\n%s", old.file, err, s)
+				const value = "Ada Lovelace 1815"
+				if _, err := conn.ExecContext(ctx, old.insert, int64(1), value, value); err != nil {
+					t.Fatalf("old-shape insert: %v", err)
 				}
-			}
+				if _, err := conn.ExecContext(ctx, "INSERT INTO "+table.referenceName(e.dbType)+" (id) VALUES ("+itPlaceholder(e.dbType, 1)+")", int64(2)); err != nil {
+					t.Fatalf("NULL row insert: %v", err)
+				}
+				if name, _, err := itReadErr(conn, e.dbType, table, 1); err == nil && name.Valid && name.String == value {
+					t.Fatalf("the old-shape row already decrypts with the configured key; the test proves nothing")
+				}
 
-			name, hash := itRead(t, db, e.dbType, table, 1)
-			if !name.Valid || name.String != value {
-				t.Errorf("after %s the row decrypts to %q (valid %v); want %q", old.file, name.String, name.Valid, value)
-			}
-			salt := ""
-			if old.salted {
-				salt = itSalt
-			}
-			if want := itExpectedHash(e.dbType, salt, value); string(hash) != string(want) {
-				t.Errorf("after %s the hash is %x; want %x, the hash with the configured salt %q", old.file, hash, want, salt)
-			}
-			name, hash = itRead(t, db, e.dbType, table, 2)
-			if name.Valid || hash != nil {
-				t.Errorf("after %s the NULL row holds %q / %x; want it left NULL", old.file, name.String, hash)
-			}
+				for _, s := range itReencryptStatements(t, e.dbType, old.file, old.keyName) {
+					if _, err := conn.ExecContext(ctx, s); err != nil {
+						t.Fatalf("%s: %v\n%s", old.file, err, s)
+					}
+				}
+
+				name, hash := itRead(t, conn, e.dbType, table, 1)
+				if !name.Valid || name.String != value {
+					t.Errorf("after %s the row decrypts to %q (valid %v); want %q", old.file, name.String, name.Valid, value)
+				}
+				salt := ""
+				if old.salted {
+					salt = itSalt
+				}
+				if want := itExpectedHash(e.dbType, salt, value); string(hash) != string(want) {
+					t.Errorf("after %s the hash is %x; want %x, the hash with the configured salt %q", old.file, hash, want, salt)
+				}
+				name, hash = itRead(t, conn, e.dbType, table, 2)
+				if name.Valid || hash != nil {
+					t.Errorf("after %s the NULL row holds %q / %x; want it left NULL", old.file, name.String, hash)
+				}
+			})
 		})
 	}
 }
