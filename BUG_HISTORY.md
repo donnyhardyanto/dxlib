@@ -2,6 +2,24 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-147: SQL Server decrypt in `databases` and `databases/db` reads an NVARCHAR value as VARCHAR
+
+- **Reported**: 2026-12-05, with BUG-133's fix. go-mssqldb sends a Go string as an NVARCHAR, so
+  `ENCRYPTBYPASSPHRASE(key, @pN)` encrypts UTF-16 bytes, but `databases` (`decryptExpr`) and `databases/db`
+  (`DecryptExpression`) read the result with `CONVERT(VARCHAR(MAX), DECRYPTBYPASSPHRASE(...))`, which gives
+  every other byte as a NUL (`A\x00d\x00a\x00`). The model's views had the same conversion; BUG-133's fix
+  made theirs `NVARCHAR(MAX)`, proven on a live SQL Server 2022. These two were not run live.
+- **Cause**: `databases/database_encryption.go` (`decryptExpr`), `databases/db/encryption_expression.go`
+  (`DecryptExpression`).
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-147`. Both now read the result with
+  `CONVERT(NVARCHAR(MAX), DECRYPTBYPASSPHRASE(...))`, as the model's views do. A caller of either function, or a
+  query of `tables` that selects through `db.DecryptExpression`, now gets an `NVARCHAR(MAX)` column on SQL
+  Server where it got a `VARCHAR(MAX)`; a Go string scans both alike. PostgreSQL, MariaDB and Oracle are
+  unchanged, and no stored data changes. `TestSQLServerDecryptExpressionsReadBackTheText` (integration,
+  `databases/models/testdata/integration/run.sh` with `ENGINES=sqlserver`) encrypts `Adà Lovelace, Zürich ü`
+  on SQL Server 2022 and reads it back through both; with BUG-148 fixed, it fails on the code before this fix
+  (each character followed by a NUL) and passes after it.
+
 ## BUG-148: SQL Server encrypt and decrypt in `databases` and `databases/db` passed a sql_variant passphrase
 
 - **Reported**: 2026-12-06, by `TestSQLServerDecryptExpressionsReadBackTheText` on SQL Server 2022, while

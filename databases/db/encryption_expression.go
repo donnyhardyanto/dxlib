@@ -68,7 +68,7 @@ func DecryptExpression(dbType base.DXDatabaseType, fieldName string, sessionKey 
 	case base.DXDatabaseTypePostgreSQL:
 		return fmt.Sprintf("pgp_sym_decrypt(%s, %s)", fieldName, keyExpr)
 	case base.DXDatabaseTypeSQLServer:
-		return fmt.Sprintf("CONVERT(VARCHAR(MAX), DECRYPTBYPASSPHRASE(%s, %s))", keyExpr, fieldName)
+		return fmt.Sprintf("CONVERT(NVARCHAR(MAX), DECRYPTBYPASSPHRASE(%s, %s))", keyExpr, fieldName)
 	case base.DXDatabaseTypeOracle:
 		return fmt.Sprintf("UTL_RAW.CAST_TO_VARCHAR2(%s)", fieldName)
 	case base.DXDatabaseTypeMariaDB:

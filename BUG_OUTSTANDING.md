@@ -3,17 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-147: SQL Server decrypt in `databases` and `databases/db` reads an NVARCHAR value as VARCHAR
-
-- **Reported**: 2026-12-05, with BUG-133's fix. go-mssqldb sends a Go string as an NVARCHAR, so
-  `ENCRYPTBYPASSPHRASE(key, @pN)` encrypts UTF-16 bytes, but `databases` (`decryptExpr`) and `databases/db`
-  (`DecryptExpression`) read the result with `CONVERT(VARCHAR(MAX), DECRYPTBYPASSPHRASE(...))`, which gives
-  every other byte as a NUL (`A\x00d\x00a\x00`). The model's views had the same conversion; BUG-133's fix
-  made theirs `NVARCHAR(MAX)`, proven on a live SQL Server 2022. These two were not run live.
-- **Cause**: `databases/database_encryption.go` (`decryptExpr`), `databases/db/encryption_expression.go`
-  (`DecryptExpression`).
-- **To do**: a live test on SQL Server for both, then the same `NVARCHAR(MAX)` conversion.
-
 ## BUG-145: key source Raw writes the key into the statement text
 
 - **Reported**: 2026-12-05, with BUG-133's fix. For `ModelDBKeySourceRaw` `keyExpression` writes the
