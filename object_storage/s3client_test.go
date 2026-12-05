@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -400,6 +401,49 @@ func TestTracingNamesDefaultAndDeprecatedOptIn(t *testing.T) {
 			if strings.HasPrefix(k, other) {
 				t.Fatalf("deprecated=%v: attribute %q of the other naming", tc.deprecated, k)
 			}
+		}
+	}
+}
+
+func TestUploadWithATagS3RefusesIsStoredWithoutTags(t *testing.T) {
+	r, m := newMemStorage(t)
+	for _, tc := range []struct {
+		original string
+		tagging  string
+	}{
+		{"report (1).pdf", ""},
+		{"laporan é&x.pdf", ""},
+		{"report 1+x=y_a.b:c/d@e.pdf", "original-filename=report+1%2Bx%3Dy_a.b%3Ac%2Fd%40e.pdf"},
+	} {
+		if _, err := r.UploadStream(context.Background(), bytes.NewReader([]byte("x")), "t.bin", tc.original, "", false, 1); err != nil {
+			t.Fatalf("%q: UploadStream: %v", tc.original, err)
+		}
+		if got := m.headers["bucket//t.bin"].Get("X-Amz-Tagging"); got != tc.tagging {
+			t.Fatalf("%q: tagging %q, want %q", tc.original, got, tc.tagging)
+		}
+	}
+}
+
+func TestCheckUserTags(t *testing.T) {
+	long := strings.Repeat("a", 257)
+	many := map[string]string{}
+	for i := 0; i < 11; i++ {
+		many[fmt.Sprintf("k%d", i)] = "v"
+	}
+	for _, tc := range []struct {
+		tags map[string]string
+		ok   bool
+	}{
+		{map[string]string{"original-filename": "a b+c-d=e.f_g:h/i@j"}, true},
+		{map[string]string{"k": ""}, true},
+		{map[string]string{"k": "a (1)"}, false},
+		{map[string]string{"k": "é"}, false},
+		{map[string]string{"k": long}, false},
+		{map[string]string{"": "v"}, false},
+		{many, false},
+	} {
+		if err := CheckUserTags(tc.tags); (err == nil) != tc.ok {
+			t.Fatalf("CheckUserTags(%v) = %v, want ok=%v", tc.tags, err, tc.ok)
 		}
 	}
 }

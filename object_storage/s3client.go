@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/log"
@@ -514,12 +516,54 @@ func (c *S3Client) setPutHeaders(req *http.Request, opts PutObjectOptions) {
 		req.Header.Set("Content-Type", opts.ContentType)
 	}
 	if len(opts.UserTags) > 0 {
+		// A tag set S3 would refuse is left off and the object is stored
+		// without it, as minio-go did, so a file name such as "report (1).pdf"
+		// does not fail the upload; the warning names why.
+		if err := CheckUserTags(opts.UserTags); err != nil {
+			log.Log.Warnf("OBJECT_STORAGE_TAGS_SKIPPED: %s %s: stored without tags: %v", req.Method, req.URL.Path, err)
+			return
+		}
 		q := url.Values{}
 		for k, v := range opts.UserTags {
 			q.Set(k, v)
 		}
 		req.Header.Set("X-Amz-Tagging", q.Encode())
 	}
+}
+
+// S3 object tag limits: at most 10 tags, a key of 1 to 128 characters, a value
+// of up to 256, both from letters, digits, space and + - = . _ : / @.
+const (
+	maxObjectTags     = 10
+	maxTagKeyLength   = 128
+	maxTagValueLength = 256
+)
+
+var validTagText = regexp.MustCompile(`^[a-zA-Z0-9+\-._:/@ =]+$`)
+
+// CheckUserTags reports the first tag of tags that S3 would refuse, or nil.
+func CheckUserTags(tags map[string]string) error {
+	if len(tags) > maxObjectTags {
+		return errors.Errorf("INVALID_TAGS: %d tags, at most %d allowed", len(tags), maxObjectTags)
+	}
+	keys := make([]string, 0, len(tags))
+	for k := range tags {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if n := utf8.RuneCountInString(k); n == 0 || n > maxTagKeyLength || !validTagText.MatchString(k) {
+			return errors.Errorf("INVALID_TAG_KEY: %q: 1 to %d of letters, digits, space and + - = . _ : / @", k, maxTagKeyLength)
+		}
+		v := tags[k]
+		if v == "" {
+			continue
+		}
+		if utf8.RuneCountInString(v) > maxTagValueLength || !validTagText.MatchString(v) {
+			return errors.Errorf("INVALID_TAG_VALUE: tag %q value %q: up to %d of letters, digits, space and + - = . _ : / @", k, v, maxTagValueLength)
+		}
+	}
+	return nil
 }
 
 func (c *S3Client) putSingle(ctx context.Context, bucket, key string, body io.Reader, length int64, payloadHash string, opts PutObjectOptions) (UploadInfo, error) {

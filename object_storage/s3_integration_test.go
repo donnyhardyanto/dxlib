@@ -118,12 +118,10 @@ func TestS3Integration(t *testing.T) {
 
 	t.Run("key with spaces, unicode and reserved characters", func(t *testing.T) {
 		name := "dir/laporan é 2026+(1)&x=y.pdf"
-		// The key carries the characters; the original-filename tag keeps to
-		// the S3 tag character set (letters, digits, space, + - = . _ : / @),
-		// which minio-go also enforced on the client before.
-		original := "laporan 2026+1 x=y.pdf"
+		// The original-filename tag holds characters S3 refuses in a tag
+		// (é ( ) &): the object is stored without the tag, as with minio-go.
 		data := randomBytes(t, 4096)
-		if _, err := r.UploadStream(ctx, bytes.NewReader(data), name, original, "application/pdf", false, int64(len(data))); err != nil {
+		if _, err := r.UploadStream(ctx, bytes.NewReader(data), name, name, "application/pdf", false, int64(len(data))); err != nil {
 			t.Fatal(err)
 		}
 		if got := download(t, r, name); !bytes.Equal(got, data) {
