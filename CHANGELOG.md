@@ -48,8 +48,9 @@ Same commit as v1.61.0. No breaking change recorded (checked: release notes empt
 
 - **BREAKING**: `FieldTypeMapping`, `DeformatIdentifier` and `DeformatKeys` move from
   `database/protected/utils` to `database/protected/db`.
-- **BREAKING**: `db.Select`, `database.DXDatabase.Select`, the transaction `Select` and the table `Select` methods
-  take one more argument after `limit`: `forUpdatePart any`.
+- **BREAKING**: `db.Select`, `database.DXDatabase.Select`, `table.DXRawTable.Select` and
+  `table.DXPropertyTable.Select` take one more argument after `limit`: `forUpdatePart any`. `table.DXTable.Select`
+  does not change; `DXDatabaseTx.Select` and `dbtx.TxSelect` have had `forUpdatePart` since v1.35.0.
 - **BREAKING**: `DXTableManager.NewTable`, `NewRawTable` and `NewPropertyTable` take an eighth string,
   `responseEnvelopeObjectName`.
 - Added: packages `database2` (with `database_type`, `db`, `db/raw`, `db/utils`, `sqlchecker`, `utils`,
@@ -67,7 +68,10 @@ Same commit as v1.58.0. No breaking change recorded (checked: release notes empt
   `rateLimitGroupNameId string`.
 - **BREAKING**: `api.DXAPIEndPointRequest.WriteResponseAndNewErrorf` takes a `responseMessage string` between the
   status code and the format string. Behaviour: the caller now gets `responseMessage` (or the upper-case HTTP status
-  text when it is empty); the formatted message goes only to the log and the returned error.
+  text when it is empty); the formatted message goes only to the log and the returned error. dxlib's own calls in
+  `api/` and `table/` almost all pass `""`, so its built-in errors (wrong method, parameter validation, a body over
+  the size limit, which is answered `413` `REQUEST ENTITY TOO LARGE`) reach API clients as the bare upper-case
+  status text.
 - **BREAKING**: `db.RowsInfo.ColumnTypes` is removed; `table.DXRawTable.SelectOne` gains a `fieldNames` argument;
   `vault.DXVaultInterface` gains `ResolveAsBool`, `GetStringOrDefault`, `GetIntOrDefault`, `GetInt64OrDefault` and
   `GetBoolOrDefault` (a consumer type that implements the interface must add them).
@@ -77,7 +81,8 @@ Same commit as v1.58.0. No breaking change recorded (checked: release notes empt
 
 - **BREAKING**: `DXTableManager.NewTable`, `NewRawTable` and `NewPropertyTable` take a seventh string,
   `tableFieldNameForRowUid`.
-- **BREAKING**: `type.TypeCompatibiliyMappingStruct` is renamed `TypeCompatibilityMappingStruct`.
+- **BREAKING**: `_type.TypeCompatibiliyMappingStruct` (package `_type`, directory `type`) is renamed
+  `TypeCompatibilityMappingStruct`.
 - **BREAKING**: `db.ShouldCountQuery` takes its arguments as `[]any` instead of `any`.
 - **BREAKING**: `vault.DXVaultInterface` gains `ResolveAsInt` and `ResolveAsInt64`. In `DXHashicorpVault` both
   panic when the vault value is not a number.
@@ -181,10 +186,11 @@ Same commit as v1.39.0. No breaking change recorded (checked: release notes empt
   argument becomes `db.FieldsOrderBy`.
 - **BREAKING**: removed `database.DXDatabase.PropertyValue`, `DXDatabase.ShouldSelectCount`, `db.SelectOne` and the
   old `QueryPaging`.
-- **BREAKING**: `table.DXTable.SelectOne` and `ShouldSelectOne` gain `joinSQLPart`; `DXTable.Select` takes
-  `fieldNames []string` instead of `*[]string`; `DXTable.SelectCount` is removed.
+- **BREAKING**: `table.DXTable.SelectOne` and `ShouldSelectOne` gain `joinSQLPart`; `DXTable.Select` changes from
+  `(log, fieldNames *[]string, where, orderBy map[string]string, limit)` to `(log, fieldNames []string, where,
+  joinSQLPart any, orderBy db.FieldsOrderBy, limit)`; `DXTable.SelectCount` is removed.
 - **BREAKING**: `db.ExcludeSQLExpression` returns an `error` as well.
-- Added: package `type`.
+- Added: package `_type`, in directory `type`.
 - Checked: release notes empty; exported-API diff against v1.38.0.
 
 ## v1.38.0 (2024-12-19)
@@ -240,10 +246,12 @@ v1.30.0 (no removed or changed declaration).
 
 ## v1.29.0 (2024-11-22)
 
-- **BREAKING**: `api.DXAPIUser.Name` is replaced by `FullName`, `LoginId` and `Uid`.
+- **BREAKING**: `api.DXAPIUser.Name` is replaced by `FullName`, `LoginId` and `Uid`. Its JSON keys change from
+  `id`, `name` to `id`, `uid`, `loginid`, `fullname`.
+- **BREAKING** (behaviour): the `table` request handlers write `CurrentUser.LoginId` (before: `CurrentUser.Name`)
+  into `created_by_user_nameid` and `last_modified_by_user_nameid`; left empty, those columns get `''`.
 - **BREAKING**: `api.DXAPIAuditLogEntry`'s `UserID` and `UserName` are replaced by `UserId`, `UserUid`,
-  `UserLoginId` and
-  `UserFullName`.
+  `UserLoginId` and `UserFullName`.
 - Added: package `database/protected/export`.
 - Checked: release notes empty; exported-API diff against v1.28.0.
 
@@ -261,8 +269,10 @@ v1.30.0 (no removed or changed declaration).
 ## v1.27.0 (2024-11-08)
 
 - **BREAKING**: `database/protected/sqlfile` goes back to the v1.22.0 API (`SqlFile`, `New`, `Exec`,
-  `Directory`); the v1.23.0 names (`SQLFile`, `NewSQLFile`, `Execute`) stay only in the `sqlfile/sqlparser`
-  package.
+  `Directory`). It drops `SQLFile`, `NewSQLFile`, `Execute`, `GetQueries`, `GetFiles`, `Clear` and the function
+  `ExecuteSQL(db, sqlContent)`. The `sqlfile/sqlparser` package still has `SQLFile` with `NewSQLFile`, `File`,
+  `Execute`, `GetQueries`, `GetFiles` and `Clear` (until v1.28.0), but no `ExecuteSQL`: nothing replaces running
+  SQL given as a string.
 - Checked: release notes empty; exported-API diff against v1.26.0.
 
 ## v1.26.0 (2024-11-03)
@@ -271,7 +281,8 @@ No breaking change recorded (checked: release notes empty, no file differs from 
 
 ## v1.25.0 (2024-11-03)
 
-- **BREAKING**: `database.DXDatabase.TxUpdateOne` and `DXDatabaseTx.UpdateOne` are removed.
+- **BREAKING**: the function `dbtx.TxUpdateOne` (`database/protected/dbtx`) and the method
+  `database.DXDatabaseTx.UpdateOne` are removed.
 - Checked: release notes empty; exported-API diff against v1.24.0.
 
 ## v1.24.0 (2024-11-03)
@@ -337,7 +348,10 @@ against v1.17.0 (no removed or changed declaration).
 
 - **BREAKING**: the database and table `Must*` functions are renamed `Should*` (same arguments, same body):
   `DXDatabase.MustSelectOne`, `DXDatabaseTx.MustSelectOne`, and in `db` `MustNamedQueryRow`, `MustNamedQueryId`,
-  `MustSelectWhereId`, `MustSelectOne`, and `DXTable.MustGetById`, `MustGetByNameId`, `MustSelectOne`.
+  `MustSelectWhereId`, `MustSelectOne`, and `DXTable.MustGetById`, `MustGetByNameId`, `MustSelectOne`. The `Tx`
+  forms too: `dbtx.TxMustNamedQueryIdBig`, `TxMustNamedQueryRow`, `TxMustSelectOne` become `TxShould...`;
+  `DXTable.TxMustGetById`, `TxMustGetByNameId` become `TxShouldGetById`, `TxShouldGetByNameId`; and
+  `DXTable.TxMustSelectOne` becomes `TShouldSelectOne` (no `x`; v1.17.0 renames it `TxShouldSelectOne`).
   `redis.DXRedis.MustGet` and the `utils` helpers `MustGetInt64` and `MustConvertToInterfaceStringFromAny` keep
   their names.
 - Behaviour: a time request parameter is also accepted with a space instead of the `T` between date and time.

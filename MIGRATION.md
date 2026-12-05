@@ -139,10 +139,16 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 - **What changed**: the database and table `Must*` functions are renamed `Should*`, same arguments.
 - **Who is affected**: callers of `DXDatabase.MustSelectOne`, `DXDatabaseTx.MustSelectOne`, `db.MustNamedQueryRow`,
   `db.MustNamedQueryId`, `db.MustSelectWhereId`, `db.MustSelectOne`, `DXTable.MustGetById`,
-  `DXTable.MustGetByNameId`, `DXTable.MustSelectOne`.
-- **How to detect it**: compile error `... has no field or method MustSelectOne` (or `undefined: db.Must...`).
-- **Before**: `t.MustGetById(log, id)`.
-- **After**: `t.ShouldGetById(log, id)`. `redis.DXRedis.MustGet`, `utils.MustGetInt64` and
+  `DXTable.MustGetByNameId`, `DXTable.MustSelectOne`, and the `Tx` forms `dbtx.TxMustNamedQueryIdBig`,
+  `dbtx.TxMustNamedQueryRow`, `dbtx.TxMustSelectOne`, `DXTable.TxMustGetById`, `DXTable.TxMustGetByNameId`,
+  `DXTable.TxMustSelectOne`.
+- **How to detect it**: compile error `... has no field or method MustSelectOne` (or `undefined: db.Must...`,
+  `undefined: dbtx.TxMust...`); `grep -rnE '\b(Tx)?Must[A-Z]' --include='*.go' .` lists the call sites.
+- **Before**: `t.MustGetById(log, id)`, `dbtx.TxMustSelectOne(...)`, `t.TxMustGetById(tx, id)`,
+  `t.TxMustSelectOne(tx, ...)`.
+- **After**: `t.ShouldGetById(log, id)`, `dbtx.TxShouldSelectOne(...)`, `t.TxShouldGetById(tx, id)`, and
+  `t.TShouldSelectOne(tx, ...)`: in v1.15.0 and v1.16.0 the table method is spelled `TShouldSelectOne` (no `x`);
+  v1.17.0 renames it `TxShouldSelectOne`. `redis.DXRedis.MustGet`, `utils.MustGetInt64` and
   `utils.MustConvertToInterfaceStringFromAny` keep their names: rename only what fails to build.
 - **Data or deployment steps**: none.
 
@@ -230,22 +236,28 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 
 ## v1.25.0
 
-- **What changed**: `database.DXDatabase.TxUpdateOne` and `DXDatabaseTx.UpdateOne` are removed.
-- **Who is affected**: callers of those two methods.
-- **How to detect it**: compile error `... has no field or method UpdateOne` (or `TxUpdateOne`).
-- **Before**: `dtx.UpdateOne(table, set, where)`.
-- **After**: `dtx.Update(table, set, where)`, which returns `sql.Result`; check `RowsAffected()` if exactly one row
-  must change.
+- **What changed**: the function `dbtx.TxUpdateOne` (`database/protected/dbtx`) and the method
+  `database.DXDatabaseTx.UpdateOne` are removed.
+- **Who is affected**: callers of those two.
+- **How to detect it**: compile errors `undefined: dbtx.TxUpdateOne` and `dtx.UpdateOne undefined (type
+  *database.DXDatabaseTx has no field or method UpdateOne)`.
+- **Before**: `dbtx.TxUpdateOne(log, autoRollback, tx, table, set, where)` and `dtx.UpdateOne(table, set, where)`.
+- **After**: `dbtx.TxUpdate(log, autoRollback, tx, table, set, where)` and `dtx.Update(table, set, where)`, which return
+  `sql.Result`; check `RowsAffected()` if exactly one row must change.
 - **Data or deployment steps**: none.
 
 ## v1.27.0
 
 - **What changed**: `database/protected/sqlfile` goes back to its v1.22.0 API (`SqlFile`, `New`, `Exec`,
   `Directory`).
-- **Who is affected**: consumers that moved to the v1.23.0 names.
-- **How to detect it**: compile errors `undefined: sqlfile.NewSQLFile`, `undefined: sqlfile.SQLFile`.
-- **Before**: `f := sqlfile.NewSQLFile(); err := f.Execute(db)`.
-- **After**: `f := sqlfile.New(); _, err := f.Exec(db)`.
+- **Who is affected**: consumers that moved to the v1.23.0 names, and callers of `sqlfile.ExecuteSQL`,
+  `GetQueries`, `GetFiles` or `Clear`, which `sqlfile` drops.
+- **How to detect it**: compile errors `undefined: sqlfile.NewSQLFile`, `undefined: sqlfile.SQLFile`,
+  `undefined: sqlfile.ExecuteSQL`.
+- **Before**: `f := sqlfile.NewSQLFile(); err := f.Execute(db)`; `err := sqlfile.ExecuteSQL(db, sqlContent)`.
+- **After**: `f := sqlfile.New(); _, err := f.Exec(db)`. `ExecuteSQL` has no replacement: the `sqlfile/sqlparser`
+  package keeps `SQLFile` with `GetQueries`, `GetFiles` and `Clear`, but not `ExecuteSQL`, and is itself removed in
+  v1.28.0. Write the SQL to a file and load it with `f.File(path)`, or run the statements yourself.
 - **Data or deployment steps**: none.
 
 ## v1.28.0
@@ -272,7 +284,11 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 - **Before**: `aepr.CurrentUser.Name`, `entry.UserID`, `entry.UserName`.
 - **After**: `aepr.CurrentUser.FullName` (or `LoginId`), `entry.UserId`, `entry.UserFullName`; fill `Uid` and
   `UserUid` where the user has one.
-- **Data or deployment steps**: the audit entry's JSON changes: `user_id` stays, `user_name` is gone, and
+- **Data or deployment steps**: fill `aepr.CurrentUser.LoginId`: the `table` request handlers now write it (no
+  longer `CurrentUser.Name`) into `created_by_user_nameid` and `last_modified_by_user_nameid`, so a consumer that
+  fills only `FullName` writes `''` into those columns. `DXAPIUser`'s own JSON keys change from `id`, `name` to
+  `id`, `uid`, `loginid`, `fullname`: anything that stores or decodes the user as JSON reads `fullname` or
+  `loginid` instead of `name`. The audit entry's JSON changes too: `user_id` stays, `user_name` is gone, and
   `user_uid`, `user_loginid`, `user_fullname` are new. A store that reads `user_name` reads one of the new keys.
 
 ## v1.30.0
@@ -337,7 +353,9 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
   `d.Select(tableName, nil, showFieldNames, where, nil, orderBy, limit)` (field type mapping, then the join part)
   and `db.QueryRows(conn, nil, query, []any{arg})`. Pass `nil` as the `FieldTypeMapping` unless columns need type
   conversion; the order-by is a `db.FieldsOrderBy`. `t.SelectOne(log, where, joinSQLPart, orderBy)` gains the join
-  part, `t.Select(..., fieldNames []string, ...)` takes the slice itself. Replace `SelectCount` and
+  part. `DXTable.Select` changes from `t.Select(log, &fieldNames, where, orderBy, limit)` (order-by a
+  `map[string]string`) to `t.Select(log, fieldNames, where, nil, orderBy, limit)`: the slice itself, then a
+  `joinSQLPart` (`nil` for none) before an order-by that is now a `db.FieldsOrderBy`. Replace `SelectCount` and
   `DXDatabase.ShouldSelectCount` with `db.SelectCount` or `db.ShouldSelectCount` on `d.Connection` (renamed
   `Count` and `ShouldCount` in v1.48.0). `DXDatabase.PropertyValue(key)` read the `value` column of the row with
   that `key` in the `properties` table; it has no replacement in `DXDatabase`, so select that row yourself.
@@ -396,14 +414,14 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 ## v1.57.0
 
 - **What changed**: `NewTable`, `NewRawTable`, `NewPropertyTable` take a seventh string (the row uid field name);
-  `type.TypeCompatibiliyMappingStruct` is spelled `TypeCompatibilityMappingStruct`; `db.ShouldCountQuery` takes
+  `_type.TypeCompatibiliyMappingStruct` is spelled `TypeCompatibilityMappingStruct`; `db.ShouldCountQuery` takes
   `[]any`; `vault.DXVaultInterface` gains `ResolveAsInt` and `ResolveAsInt64`.
 - **Who is affected**: every table declaration; users of the misspelled type; callers of `ShouldCountQuery`;
   consumer types that implement `DXVaultInterface`.
 - **How to detect it**: compile errors `not enough arguments in call to tm.NewTable`, `undefined:
-  type.TypeCompatibiliyMappingStruct`, `... does not implement vault.DXVaultInterface (missing method
-  ResolveAsInt)`. At run time, `DXHashicorpVault.ResolveAsInt` panics with a `strconv.ParseInt` error when the vault
-  value is not a number.
+  _type.TypeCompatibiliyMappingStruct` (the package in directory `type` is named `_type`), `... does not implement
+  vault.DXVaultInterface (missing method ResolveAsInt)`. At run time, `DXHashicorpVault.ResolveAsInt` panics with a
+  `strconv.ParseInt` error when the vault value is not a number.
 - **Before**: `tm.NewTable(dbNameId, tableNameId, resultObjectName, listViewNameId, fieldNameForRowNameId,
   fieldNameForRowId)`.
 - **After**: `tm.NewTable(dbNameId, tableNameId, resultObjectName, listViewNameId, fieldNameForRowNameId,
@@ -415,7 +433,10 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 - **What changed**: `NewEndPoint` takes `requestMaxContentLength int64, rateLimitGroupNameId string`;
   `WriteResponseAndNewErrorf` takes a `responseMessage`; `rate_limiter` becomes `endpoint_rate_limiter`;
   `db.RowsInfo.ColumnTypes` goes; `DXRawTable.SelectOne` takes `fieldNames`; `DXVaultInterface` gains five methods.
-- **Who is affected**: every endpoint declaration; code that writes error responses; users of `rate_limiter` or
+- **Who is affected**: every endpoint declaration; code that writes error responses; API clients of every
+  dxlib-served endpoint that read the error message, since dxlib's own error responses (wrong method, parameter
+  validation, table handlers, a body over the size limit) almost all pass `""` and so now carry only the
+  upper-case HTTP status text; users of `rate_limiter` or
   `RowsInfo.ColumnTypes`; callers of `DXRawTable.SelectOne`; consumer types that implement `DXVaultInterface`.
 - **How to detect it**: compile errors `not enough arguments in call to a.NewEndPoint`, `not enough arguments in
   call to aepr.WriteResponseAndNewErrorf`, `undefined: rate_limiter`, `rowsInfo.ColumnTypes undefined`, `missing
@@ -423,10 +444,13 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 - **Before**: `a.NewEndPoint(..., middlewares, privileges)`;
   `aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "BAD_INPUT:%s", x)`.
 - **After**: `a.NewEndPoint(..., middlewares, privileges, 0, "")`: `0` sets no size limit (a positive value answers
-  a larger request `413` with `REQUEST_MAX_CONTENT_LENGTH_EXCEEDED`), and the group name is stored on the endpoint
+  a larger request `413` with the text `REQUEST ENTITY TOO LARGE`; `REQUEST_MAX_CONTENT_LENGTH_EXCEEDED` goes only to
+  the log), and the group name is stored on the endpoint
   only; `aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "BAD_INPUT:%s",
   x)`: the new string is the message written in the response, and `""` writes the HTTP status text in upper case
-  (`BAD REQUEST`). The formatted message goes only to the log and the returned error, no longer to the caller. `t.SelectOne(log, nil, where, joinSQLPart, orderBy)`
+  (`BAD REQUEST`). The formatted message goes only to the log and the returned error, no longer to the caller. An
+  API client that matched dxlib's error codes in the response body (`METHOD_NOT_ALLOWED:...`,
+  parameter validation codes) matches the HTTP status instead. `t.SelectOne(log, nil, where, joinSQLPart, orderBy)`
   on a `DXRawTable`. Vault implementations add `ResolveAsBool`, `GetStringOrDefault`, `GetIntOrDefault`,
   `GetInt64OrDefault`, `GetBoolOrDefault`.
 - **Data or deployment steps**: none. A consumer that used `rate_limiter` registers its limits with
@@ -434,11 +458,13 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 
 ## v1.60.0
 
-- **What changed**: `FieldTypeMapping`, `DeformatIdentifier`, `DeformatKeys` move to `database/protected/db`; the
-  select functions take `forUpdatePart any` after `limit`; `NewTable`, `NewRawTable`, `NewPropertyTable` take an
-  eighth string (`responseEnvelopeObjectName`).
+- **What changed**: `FieldTypeMapping`, `DeformatIdentifier`, `DeformatKeys` move to `database/protected/db`;
+  `db.Select`, `DXDatabase.Select`, `DXRawTable.Select` and `DXPropertyTable.Select` take `forUpdatePart any` after
+  `limit`; `NewTable`, `NewRawTable`, `NewPropertyTable` take an eighth string (`responseEnvelopeObjectName`).
 - **Who is affected**: importers of `database/protected/utils` for those names; callers of `db.Select`,
-  `DXDatabase.Select`, the transaction and table `Select`; every table declaration.
+  `DXDatabase.Select`, `DXRawTable.Select` and `DXPropertyTable.Select`; every table declaration. `DXTable.Select`
+  does not change, and `DXDatabaseTx.Select` and `dbtx.TxSelect` have had `forUpdatePart` since v1.35.0: adding an
+  argument to those fails with `too many arguments`.
 - **How to detect it**: compile errors `undefined: utils.FieldTypeMapping`, `not enough arguments in call to
   d.Select`, `not enough arguments in call to tm.NewTable`.
 - **Before**: `d.Select(tableName, fieldTypeMapping, fields, where, join, orderBy, limit)`; `tm.NewTable(...,
