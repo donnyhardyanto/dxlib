@@ -34,9 +34,11 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   - Error strings: `MINIO_CLIENT_CONNECT_ERROR`, `MINIO_ERROR` and `MINIO_OBJECT_STAT_ERROR` are
     `OBJECT_STORAGE_CLIENT_CONNECT_ERROR`, `OBJECT_STORAGE_ERROR` and `OBJECT_STORAGE_OBJECT_STAT_ERROR`. Change any
     log alert or test that matches the old text.
-  - Traces and metrics are named `dxlib.object_storage` / `object_storage.*`; set
-    `object_storage.UseDeprecatedMinioTracingNames = true` to keep the old `dxlib.minio` names for now.
-  - Configuration is unchanged; `type` and `region` are new optional keys. See
+  - Traces and metrics are named `dxlib.object_storage` / `object_storage.*` (were `dxlib.minio` / `minio.*`), with
+    `peer.service` `s3` (was `minio`); there is no option to keep the old names. Move dashboards and alerts.
+  - The storage type const `Minio` is `S3` (the same value, 1), and `DXObjectStorageType.String()` gives `"s3"`.
+  - Configuration is unchanged; `type` (`"s3"`) and `region` are new optional keys. A `type` of `"minio"` is
+    not known: it is logged as `OBJECT_STORAGE_TYPE_UNKNOWN` and the storage is used as S3. See
     [Deprecations and migrations](#deprecations-and-migrations).
 
 - **BUG-024 follow-up: `SQLBuildWhereInClauseStrings` and `SQLBuildWhereInClauseInt64` removed
@@ -711,11 +713,11 @@ entry expires Trivy reports the finding again, which is the prompt to review it.
 - MINIO_* error strings: last in v1.137.0; from the release after v1.137.0 they are OBJECT_STORAGE_*:
   `MINIO_CLIENT_CONNECT_ERROR` -> `OBJECT_STORAGE_CLIENT_CONNECT_ERROR`, `MINIO_ERROR` -> `OBJECT_STORAGE_ERROR`,
   `MINIO_OBJECT_STAT_ERROR` -> `OBJECT_STORAGE_OBJECT_STAT_ERROR`. There is no alias.
-- Deprecated, deleted in December 2028: the `"minio"` configuration value (it parses to `S3` and logs one
-  deprecation line), the `Minio` const (equal to `S3`) and the `dxlib.minio` tracing names, which are opt-in only
-  through `object_storage.UseDeprecatedMinioTracingNames`.
-- The full list and the API: [LIBRARY.md, `object_storage`](LIBRARY.md#object_storage) and
-  [LIBRARY.md, Deprecated](LIBRARY.md#deprecated).
+- Done in the release after v1.137.0, with no deprecation period: the `Minio` const, the `"minio"` storage type
+  name and the `dxlib.minio` tracing names (tracer `dxlib.minio`, spans `minio.<operation>`, attributes
+  `minio.operation` and `minio.bucket`, `peer.service` `minio`) are gone. Use `S3`, `"s3"` and the
+  `dxlib.object_storage` names.
+- The API: [LIBRARY.md, `object_storage`](LIBRARY.md#object_storage).
 
 ## Releasing
 

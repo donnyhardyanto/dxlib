@@ -1154,12 +1154,12 @@ MINIO_* error strings: last in v1.137.0; from the release after it they are OBJE
 
 One entry per storage under the `object_storage` configuration: `address` (host or host:port, no scheme),
 `user_name`, `password`, `bucket_name`, `base_path`, `use_ssl`, `is_connect_at_start`, `must_connected`, and,
-optional, `type` (`"s3"`, the default; `"minio"` is deprecated, see [Deprecated](#deprecated)) and `region`
+optional, `type` (`"s3"`, the default and the only value) and `region`
 (signing region, default `us-east-1`). An unknown `type` is logged as `OBJECT_STORAGE_TYPE_UNKNOWN` and used as S3.
 
 ### Types
 
-**`DXObjectStorageType`** — `UnknownObjectStorageType`, `S3` (and the deprecated `Minio`, equal to `S3`).
+**`DXObjectStorageType`** — `UnknownObjectStorageType`, `S3` (1, the value of `Minio` up to v1.137.0).
 
 **`DXObjectStorage`** — One storage connection.
 | Field | Description |
@@ -1207,7 +1207,7 @@ failed multipart upload is aborted. `PutObjectOptions{ContentType, UserTags, Dis
 
 | Function | Description |
 |---|---|
-| `StringToDXObjectStorageType(v string) DXObjectStorageType` | Parses `"s3"` (any case) to `S3`; the deprecated `"minio"` also to `S3`, with one deprecation line per process. |
+| `StringToDXObjectStorageType(v string) DXObjectStorageType` | Parses `"s3"` (any case) to `S3`; anything else, `"minio"` included, is `UnknownObjectStorageType`. |
 | `NewS3Client(endpoint string, opts S3ClientOptions) (*S3Client, error)` | Refuses an empty endpoint or one with a scheme or a path. |
 
 ### Constants and variables
@@ -1218,7 +1218,6 @@ failed multipart upload is aborted. `PutObjectOptions{ContentType, UserTags, Dis
 | `Manager` | `var DXObjectStorageManager` — Global instance. |
 | `UnknownSizePartSizeBytes` | `var uint64` — Part size of an upload (16 MiB by default): the memory one upload holds, and the largest object sent in one PUT. A known size that would need more than 10000 parts gets a larger part. |
 | `ObjectStorageMaxFileSizeBytes` | `var int`. |
-| `UseDeprecatedMinioTracingNames` | `var bool` — Deprecated, see [Deprecated](#deprecated). |
 
 ### Integration tests
 
@@ -1715,17 +1714,3 @@ HTTP test helpers for integration tests. Not for production code.
 | Identifier | Description |
 |---|---|
 | `Counter` | `var int` — Incrementing test counter for generating unique test data. |
-
----
-
-## Deprecated
-
-Kept for backward compatibility only. Each is marked `Deprecated:` in the code and will be removed in December
-2028.
-
-| Package | Identifier | Use instead |
-|---|---|---|
-| `object_storage` | configuration value `"minio"` for `type` (and in `StringToDXObjectStorageType`) | `"s3"`. It parses to `S3` and logs one deprecation line per process. |
-| `object_storage` | `const Minio` | `S3` (the same value, 1). |
-| `object_storage` | `var UseDeprecatedMinioTracingNames` (opt-in, false by default) | the default names. Set to true, object_storage traces and measures under its old names: tracer `dxlib.minio`, spans `minio.<operation>`, attributes `minio.operation` and `minio.bucket`, `peer.service` `minio`. Each operation is one span under one set of names, never both. |
-| `object_storage` | `minioOtelStart` (unexported; used by the opt-in) | `dxlib.object_storage` names. |

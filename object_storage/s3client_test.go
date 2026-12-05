@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -328,10 +327,10 @@ func TestBucketExistsAndErrors(t *testing.T) {
 }
 
 func TestStorageTypeNames(t *testing.T) {
-	if Minio != S3 || S3 != DXObjectStorageType(1) {
-		t.Fatalf("Minio = %d, S3 = %d; both must be 1, Minio's old value", Minio, S3)
+	if S3 != DXObjectStorageType(1) {
+		t.Fatalf("S3 = %d; must be 1, the value the old Minio const had", S3)
 	}
-	for in, want := range map[string]DXObjectStorageType{"s3": S3, "S3": S3, "minio": S3, "MinIO": S3, "gcs": UnknownObjectStorageType, "": UnknownObjectStorageType} {
+	for in, want := range map[string]DXObjectStorageType{"s3": S3, "S3": S3, " s3 ": S3, "minio": UnknownObjectStorageType, "MinIO": UnknownObjectStorageType, "gcs": UnknownObjectStorageType, "": UnknownObjectStorageType} {
 		if got := StringToDXObjectStorageType(in); got != want {
 			t.Errorf("StringToDXObjectStorageType(%q) = %v, want %v", in, got, want)
 		}
@@ -341,7 +340,7 @@ func TestStorageTypeNames(t *testing.T) {
 	}
 }
 
-func TestTracingNamesDefaultAndDeprecatedOptIn(t *testing.T) {
+func TestTracingNames(t *testing.T) {
 	rec := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
 	savedTP := otel.GetTracerProvider()
@@ -356,52 +355,32 @@ func TestTracingNamesDefaultAndDeprecatedOptIn(t *testing.T) {
 	t.Cleanup(func() {
 		otel.SetTracerProvider(savedTP)
 		core.IsOtelEnabled = savedEnabled
-		UseDeprecatedMinioTracingNames = false
 	})
 
 	r, m := newMemStorage(t)
 	m.objects["bucket//o"] = []byte("x")
-	for _, tc := range []struct {
-		deprecated                     bool
-		tracer, span, attrPrefix, peer string
-	}{
-		{false, "dxlib.object_storage", "object_storage.GetObject", "object_storage", "s3"},
-		{true, "dxlib.minio", "minio.GetObject", "minio", "minio"},
-	} {
-		UseDeprecatedMinioTracingNames = tc.deprecated
-		before := len(rec.Ended())
-		o, err := r.DownloadStream(context.Background(), "o")
-		if err != nil {
-			t.Fatal(err)
+	o, err := r.DownloadStream(context.Background(), "o")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = o.Close()
+	spans := rec.Ended()
+	if len(spans) != 1 {
+		t.Fatalf("%d spans, want exactly 1", len(spans))
+	}
+	s := spans[0]
+	if s.Name() != "object_storage.GetObject" || s.InstrumentationScope().Name != "dxlib.object_storage" {
+		t.Fatalf("span %q from %q, want %q from %q", s.Name(), s.InstrumentationScope().Name, "object_storage.GetObject", "dxlib.object_storage")
+	}
+	got := map[string]string{}
+	for _, a := range s.Attributes() {
+		if strings.HasPrefix(string(a.Key), "minio.") {
+			t.Fatalf("attribute %q under the removed minio names", a.Key)
 		}
-		_ = o.Close()
-		spans := rec.Ended()[before:]
-		if len(spans) != 1 {
-			t.Fatalf("deprecated=%v: %d spans, want exactly 1", tc.deprecated, len(spans))
-		}
-		s := spans[0]
-		if s.Name() != tc.span || s.InstrumentationScope().Name != tc.tracer {
-			t.Fatalf("deprecated=%v: span %q from %q, want %q from %q", tc.deprecated, s.Name(), s.InstrumentationScope().Name, tc.span, tc.tracer)
-		}
-		var keys []string
-		got := map[string]string{}
-		for _, a := range s.Attributes() {
-			keys = append(keys, string(a.Key))
-			got[string(a.Key)] = a.Value.Emit()
-		}
-		sort.Strings(keys)
-		if got[tc.attrPrefix+".operation"] != "GetObject" || got[tc.attrPrefix+".bucket"] != "bucket" || got["peer.service"] != tc.peer {
-			t.Fatalf("deprecated=%v: attributes %v", tc.deprecated, got)
-		}
-		other := "minio."
-		if tc.deprecated {
-			other = "object_storage."
-		}
-		for _, k := range keys {
-			if strings.HasPrefix(k, other) {
-				t.Fatalf("deprecated=%v: attribute %q of the other naming", tc.deprecated, k)
-			}
-		}
+		got[string(a.Key)] = a.Value.Emit()
+	}
+	if got["object_storage.operation"] != "GetObject" || got["object_storage.bucket"] != "bucket" || got["peer.service"] != "s3" {
+		t.Fatalf("attributes %v", got)
 	}
 }
 

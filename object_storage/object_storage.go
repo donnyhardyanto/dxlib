@@ -7,7 +7,6 @@ import (
 	"mime"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 	_ "time/tzdata"
 
@@ -35,11 +34,6 @@ const (
 	S3
 )
 
-// Minio is the old name of S3, kept for backward compatibility only.
-//
-// Deprecated: use S3. Minio will be removed in December 2028.
-const Minio = S3
-
 func (t DXObjectStorageType) String() string {
 	switch t {
 	case S3:
@@ -49,19 +43,11 @@ func (t DXObjectStorageType) String() string {
 	}
 }
 
-var minioTypeDeprecationOnce sync.Once
-
-// StringToDXObjectStorageType parses a configuration value: "s3" is S3. The
-// old value "minio" also parses to S3 and logs one deprecation line per
-// process; it will be refused from December 2028.
+// StringToDXObjectStorageType parses a configuration value: "s3" (any case)
+// is S3; anything else is UnknownObjectStorageType.
 func StringToDXObjectStorageType(v string) DXObjectStorageType {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "s3":
-		return S3
-	case "minio":
-		minioTypeDeprecationOnce.Do(func() {
-			log.Log.Warn(`object_storage: the storage type "minio" is deprecated and will be removed in December 2028; write "s3" instead (it means the same: any S3-compatible server)`)
-		})
 		return S3
 	default:
 		return UnknownObjectStorageType
@@ -275,35 +261,12 @@ func (r *DXObjectStorage) ApplyFromConfiguration() (err error) {
 	return nil
 }
 
-// UseDeprecatedMinioTracingNames makes object_storage trace and measure under
-// the names it used while it was built on the MinIO client: tracer
-// "dxlib.minio", spans "minio.<operation>", attributes "minio.operation" and
-// "minio.bucket", peer.service "minio". By default (false) the names are
-// tracer "dxlib.object_storage", spans "object_storage.<operation>",
-// attributes "object_storage.operation" and "object_storage.bucket", and
-// peer.service "s3". Each operation is one span under one set of names,
-// never both.
-//
-// Deprecated: move dashboards and alerts to the dxlib.object_storage names.
-// This option will be removed in December 2028.
-var UseDeprecatedMinioTracingNames = false
-
-// otelStart starts the span and the measurement of one storage operation,
-// under the names UseDeprecatedMinioTracingNames selects.
+// otelStart starts the span and the measurement of one storage operation:
+// tracer "dxlib.object_storage", span "object_storage.<operation>",
+// attributes "object_storage.operation" and "object_storage.bucket",
+// peer.service "s3".
 func (r *DXObjectStorage) otelStart(ctx context.Context, opName string) (context.Context, func(err error)) {
-	if UseDeprecatedMinioTracingNames {
-		return r.minioOtelStart(ctx, opName)
-	}
 	return r.otelStartNamed(ctx, opName, "dxlib.object_storage", "object_storage", "s3")
-}
-
-// minioOtelStart traces an operation under the old MinIO names.
-//
-// Deprecated: used only when UseDeprecatedMinioTracingNames is set; the
-// replacement is otelStart with the dxlib.object_storage names. It will be
-// removed in December 2028.
-func (r *DXObjectStorage) minioOtelStart(ctx context.Context, opName string) (context.Context, func(err error)) {
-	return r.otelStartNamed(ctx, opName, "dxlib.minio", "minio", "minio")
 }
 
 func (r *DXObjectStorage) otelStartNamed(ctx context.Context, opName, tracerName, prefix, peerService string) (context.Context, func(err error)) {
