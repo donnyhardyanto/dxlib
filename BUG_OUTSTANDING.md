@@ -59,17 +59,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: cast the bound value (`$n::text`), with a live test; no stored data changes, since no such row
   could be written.
 
-## BUG-136: MariaDB views and materialized views of a schema are created in a database named after it
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. `FullViewName` and
-  `FullMaterializedViewName` give `sales.orders_v`, which MariaDB reads as view `orders_v` of database
-  `sales`; under the virtual schema of `qualifiedTableName` that database does not exist, so CREATE VIEW
-  fails although its FROM names the table correctly since BUG-126. The same names are used by
-  `ModelDBViewRef`, DROP and the runtime queries of consumers, so they have to change together.
-- **Cause**: `databases/models/database_model_view.go`, `databases/models/database_model_materialized_view.go`.
-- **To do**: rename views on MariaDB everywhere the name is written (DDL, view references, consumers' list
-  views), in an item of its own.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

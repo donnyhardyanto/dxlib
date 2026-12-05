@@ -2,6 +2,32 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-136: MariaDB views and materialized views of a schema were created in a database named after it
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `FullViewName` and
+  `FullMaterializedViewName` give `sales.orders_v`, which MariaDB reads as view `orders_v` of database
+  `sales`; under the virtual schema of `qualifiedTableName` that database does not exist, so CREATE VIEW
+  failed (`Error 1049 (42000): Unknown database 'sales'`) although its FROM named the table correctly since
+  BUG-126. The same names were written by `ModelDBViewRef`, a join to a view, the materialized view's index,
+  refresh and DROP.
+- **Cause**: `databases/models/database_model_view.go`, `database_model_materialized_view.go`,
+  `database_model_entity.go` (a view entity fell back to `FullName`), `database_model_index.go` (the owner of
+  an index on a materialized view).
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-136`, on the owner's decision of 2026-12-05: on
+  MariaDB a schema's view and materialized view are the single identifier `` `sales.orders_v` `` in the
+  current database, as its tables are, in every statement the model writes: CREATE VIEW (structured,
+  `RawSQL`, `RawSQLFunc`, `ViewBuilderFunc`), CREATE OR REPLACE, DROP, a join to a view entity, a
+  `ModelDBViewRef` in FROM or a join by name, the materialized view's CREATE TABLE, unique index, refresh and
+  drop, and an index owned by a materialized view. A private `schemaObjectName` makes the name. The public
+  names (`FullViewName`, `FullMaterializedViewName`, `ModelDBViewRef.FullName`) stay the logical
+  `schema.name`: a consumer's list view (`ListViewNameId`) carries it, and `databases/db` already turns it
+  into `` `schema.name` `` on MariaDB for every select and count (`QualifyTableNameForExec`), so the runtime
+  reads the view CREATE VIEW now makes. PostgreSQL, SQL Server and Oracle write what they wrote before, and a
+  view without a schema keeps its name on every engine. `TestViewsAreNamedAsCreated` pins every statement on
+  the four engines (`testdata/view_names/`); `TestModelViewsOnLiveEngines` (integration, `run.sh`) creates,
+  selects through `db.Select` and `db.Count`, refreshes and drops the views on a live MariaDB and PostgreSQL;
+  on the code before the fix it failed on MariaDB with the error above.
+
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declared `SetState` and
@@ -281,7 +307,8 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   joined table and its columns written with the entity's `schema.name` (`ModelDBEntity.FullName`), wrong on
   MariaDB and, on every engine, without the table suffix or physical name. A private
   `ModelDBEntity.referenceName` resolves a table entity to its `ModelDBTable` and names it as CREATE TABLE
-  made it; a view entity keeps `FullName` (BUG-136). `TestJoinedTableIsNamedAsCreated` covers views and
+  made it; a view entity kept `FullName` until BUG-136 named it as CREATE VIEW makes it.
+  `TestJoinedTableIsNamedAsCreated` covers views and
   materialized views on MariaDB and PostgreSQL.
 
 ## BUG-125: an export with an unknown Timezone ignored it without a word

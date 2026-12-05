@@ -221,12 +221,22 @@ func (mv *ModelDBMaterializedView) AddJoinByNameWithCondition(joinType ModelDBJo
 
 // ================== DDL GENERATION ==================
 
-// FullMaterializedViewName returns the materialized view name with schema prefix
+// FullMaterializedViewName returns the materialized view name with schema
+// prefix: the logical name a consumer reads it by. databases/db turns it into
+// the name the engine holds; DDL writes referenceName.
 func (mv *ModelDBMaterializedView) FullMaterializedViewName() string {
 	if mv.Schema != nil && mv.Schema.Name != "" {
 		return mv.Schema.Name + "." + mv.Name
 	}
 	return mv.Name
+}
+
+// referenceName is the name its DDL (create, index, refresh, drop) writes: on
+// MariaDB, where it is a table, a schema's materialized view is the single
+// identifier `schema.name` in the current database; elsewhere
+// FullMaterializedViewName (BUG-136).
+func (mv *ModelDBMaterializedView) referenceName(dbType base.DXDatabaseType) string {
+	return schemaObjectName(dbType, mv.Schema, mv.Name)
 }
 
 // CreateDDL generates the CREATE MATERIALIZED VIEW DDL statement
@@ -242,7 +252,7 @@ func (mv *ModelDBMaterializedView) CreateDDL(dbType base.DXDatabaseType) (string
 	switch dbType {
 	case base.DXDatabaseTypePostgreSQL:
 		// CREATE MATERIALIZED VIEW schema.name [USING tde_heap] AS SELECT...
-		fmt.Fprintf(&sb, "CREATE MATERIALIZED VIEW %s", mv.FullMaterializedViewName())
+		fmt.Fprintf(&sb, "CREATE MATERIALIZED VIEW %s", mv.referenceName(dbType))
 		if mv.UseTDE {
 			sb.WriteString(" USING tde_heap")
 		}
@@ -255,48 +265,48 @@ func (mv *ModelDBMaterializedView) CreateDDL(dbType base.DXDatabaseType) (string
 			indexName := fmt.Sprintf("idx_%s_pk", mv.Name)
 			fmt.Fprintf(&sb, "\nCREATE UNIQUE INDEX %s ON %s (%s);\n",
 				indexName,
-				mv.FullMaterializedViewName(),
+				mv.referenceName(dbType),
 				strings.Join(mv.UniqueIndexColumns, ", "))
 		}
 
 	case base.DXDatabaseTypeSQLServer:
 		// SQL Server uses indexed views instead of materialized views
-		fmt.Fprintf(&sb, "-- SQL Server: Create indexed view %s\n", mv.FullMaterializedViewName())
-		fmt.Fprintf(&sb, "CREATE VIEW %s WITH SCHEMABINDING AS\n", mv.FullMaterializedViewName())
+		fmt.Fprintf(&sb, "-- SQL Server: Create indexed view %s\n", mv.referenceName(dbType))
+		fmt.Fprintf(&sb, "CREATE VIEW %s WITH SCHEMABINDING AS\n", mv.referenceName(dbType))
 		sb.WriteString(selectSQL)
 		sb.WriteString(";\n")
 		if len(mv.UniqueIndexColumns) > 0 {
 			indexName := fmt.Sprintf("idx_%s_pk", mv.Name)
 			fmt.Fprintf(&sb, "\nCREATE UNIQUE CLUSTERED INDEX %s ON %s (%s);\n",
 				indexName,
-				mv.FullMaterializedViewName(),
+				mv.referenceName(dbType),
 				strings.Join(mv.UniqueIndexColumns, ", "))
 		}
 
 	case base.DXDatabaseTypeOracle:
 		// Oracle uses materialized views
-		fmt.Fprintf(&sb, "CREATE MATERIALIZED VIEW %s AS\n", mv.FullMaterializedViewName())
+		fmt.Fprintf(&sb, "CREATE MATERIALIZED VIEW %s AS\n", mv.referenceName(dbType))
 		sb.WriteString(selectSQL)
 		sb.WriteString(";\n")
 		if len(mv.UniqueIndexColumns) > 0 {
 			indexName := fmt.Sprintf("idx_%s_pk", mv.Name)
 			fmt.Fprintf(&sb, "\nCREATE UNIQUE INDEX %s ON %s (%s);\n",
 				indexName,
-				mv.FullMaterializedViewName(),
+				mv.referenceName(dbType),
 				strings.Join(mv.UniqueIndexColumns, ", "))
 		}
 
 	case base.DXDatabaseTypeMariaDB:
 		// MariaDB doesn't have native materialized views, use a table with a view
-		fmt.Fprintf(&sb, "-- MariaDB: Materialized view emulated as table %s\n", mv.FullMaterializedViewName())
-		fmt.Fprintf(&sb, "CREATE TABLE %s AS\n", mv.FullMaterializedViewName())
+		fmt.Fprintf(&sb, "-- MariaDB: Materialized view emulated as table %s\n", mv.referenceName(dbType))
+		fmt.Fprintf(&sb, "CREATE TABLE %s AS\n", mv.referenceName(dbType))
 		sb.WriteString(selectSQL)
 		sb.WriteString(";\n")
 		if len(mv.UniqueIndexColumns) > 0 {
 			indexName := fmt.Sprintf("idx_%s_pk", mv.Name)
 			fmt.Fprintf(&sb, "\nCREATE UNIQUE INDEX %s ON %s (%s);\n",
 				indexName,
-				mv.FullMaterializedViewName(),
+				mv.referenceName(dbType),
 				strings.Join(mv.UniqueIndexColumns, ", "))
 		}
 
@@ -356,7 +366,7 @@ func (mv *ModelDBMaterializedView) buildSelectSQL(dbType base.DXDatabaseType) (s
 	// FROM
 	if hasFromViewRef {
 		// Using view reference
-		fromClause := mv.FromViewRef.FullName()
+		fromClause := mv.FromViewRef.referenceName(dbType)
 		if mv.FromViewRef.Alias != "" {
 			fromClause += " " + mv.FromViewRef.Alias
 		}
@@ -377,7 +387,7 @@ func (mv *ModelDBMaterializedView) buildSelectSQL(dbType base.DXDatabaseType) (s
 	}
 
 	for _, join := range mv.JoinsByName {
-		joinClause := mv.buildJoinByNameClause(join)
+		joinClause := mv.buildJoinByNameClause(join, dbType)
 		sb.WriteString("\n")
 		sb.WriteString(joinClause)
 	}
@@ -501,9 +511,9 @@ func (mv *ModelDBMaterializedView) buildJoinClause(join ModelDBJoin, dbType base
 }
 
 // buildJoinByNameClause builds a JOIN clause using view/table name references
-func (mv *ModelDBMaterializedView) buildJoinByNameClause(join ModelDBJoinByName) string {
+func (mv *ModelDBMaterializedView) buildJoinByNameClause(join ModelDBJoinByName, dbType base.DXDatabaseType) string {
 	// Build target reference with optional alias
-	targetRef := join.TargetViewRef.FullName()
+	targetRef := join.TargetViewRef.referenceName(dbType)
 	if join.TargetViewRef.Alias != "" {
 		targetRef += " " + join.TargetViewRef.Alias
 	}
@@ -525,15 +535,15 @@ func (mv *ModelDBMaterializedView) buildJoinByNameClause(join ModelDBJoinByName)
 func (mv *ModelDBMaterializedView) DropDDL(dbType base.DXDatabaseType) string {
 	switch dbType {
 	case base.DXDatabaseTypePostgreSQL:
-		return fmt.Sprintf("DROP MATERIALIZED VIEW IF EXISTS %s;\n", mv.FullMaterializedViewName())
+		return fmt.Sprintf("DROP MATERIALIZED VIEW IF EXISTS %s;\n", mv.referenceName(dbType))
 	case base.DXDatabaseTypeSQLServer:
-		return fmt.Sprintf("IF OBJECT_ID('%s', 'V') IS NOT NULL DROP VIEW %s;\n", mv.FullMaterializedViewName(), mv.FullMaterializedViewName())
+		return fmt.Sprintf("IF OBJECT_ID('%s', 'V') IS NOT NULL DROP VIEW %s;\n", mv.referenceName(dbType), mv.referenceName(dbType))
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("DROP MATERIALIZED VIEW %s;\n", mv.FullMaterializedViewName())
+		return fmt.Sprintf("DROP MATERIALIZED VIEW %s;\n", mv.referenceName(dbType))
 	case base.DXDatabaseTypeMariaDB:
-		return fmt.Sprintf("DROP TABLE IF EXISTS %s;\n", mv.FullMaterializedViewName())
+		return fmt.Sprintf("DROP TABLE IF EXISTS %s;\n", mv.referenceName(dbType))
 	default:
-		return fmt.Sprintf("DROP MATERIALIZED VIEW IF EXISTS %s;\n", mv.FullMaterializedViewName())
+		return fmt.Sprintf("DROP MATERIALIZED VIEW IF EXISTS %s;\n", mv.referenceName(dbType))
 	}
 }
 
@@ -542,19 +552,19 @@ func (mv *ModelDBMaterializedView) RefreshDDL(dbType base.DXDatabaseType, concur
 	switch dbType {
 	case base.DXDatabaseTypePostgreSQL:
 		if concurrently && len(mv.UniqueIndexColumns) > 0 {
-			return fmt.Sprintf("REFRESH MATERIALIZED VIEW CONCURRENTLY %s;\n", mv.FullMaterializedViewName()), nil
+			return fmt.Sprintf("REFRESH MATERIALIZED VIEW CONCURRENTLY %s;\n", mv.referenceName(dbType)), nil
 		}
-		return fmt.Sprintf("REFRESH MATERIALIZED VIEW %s;\n", mv.FullMaterializedViewName()), nil
+		return fmt.Sprintf("REFRESH MATERIALIZED VIEW %s;\n", mv.referenceName(dbType)), nil
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("BEGIN\n    DBMS_MVIEW.REFRESH('%s');\nEND;\n/\n", mv.FullMaterializedViewName()), nil
+		return fmt.Sprintf("BEGIN\n    DBMS_MVIEW.REFRESH('%s');\nEND;\n/\n", mv.referenceName(dbType)), nil
 	case base.DXDatabaseTypeMariaDB:
 		// MariaDB: truncate and repopulate - need SELECT SQL
 		selectSQL, err := mv.buildSelectSQL(dbType)
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("TRUNCATE TABLE %s;\nINSERT INTO %s %s;\n", mv.FullMaterializedViewName(), mv.FullMaterializedViewName(), selectSQL), nil
+		return fmt.Sprintf("TRUNCATE TABLE %s;\nINSERT INTO %s %s;\n", mv.referenceName(dbType), mv.referenceName(dbType), selectSQL), nil
 	default:
-		return fmt.Sprintf("-- Refresh materialized view %s\n", mv.FullMaterializedViewName()), nil
+		return fmt.Sprintf("-- Refresh materialized view %s\n", mv.referenceName(dbType)), nil
 	}
 }

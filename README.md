@@ -22,6 +22,21 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 
 ### Next release after v1.137.0
 
+- **BUG-136: on MariaDB a view or materialized view of a schema is named `` `schema.name` `` in the current
+  database. Breaking for MariaDB databases that hold such a view under its old name.** Before: CREATE VIEW,
+  DROP, refresh, the materialized view's table and index, a join to a view and a `ModelDBViewRef` wrote
+  `sales.orders_v`, which MariaDB reads as view `orders_v` of database `sales`; with the virtual schema that
+  database does not exist, so CREATE VIEW failed with `Error 1049 (42000): Unknown database 'sales'`. Now:
+  every statement the model writes names it `` `sales.orders_v` ``, one identifier in the current database,
+  as its tables have been named since BUG-126. That is the name `databases/db` already looks up when a list
+  view is read by its logical name (`ListViewNameId` `sales.orders_v`), so list views need no change.
+  `FullViewName`, `FullMaterializedViewName` and `ModelDBViewRef.FullName` still return the logical
+  `schema.name`. PostgreSQL, SQL Server and Oracle are unchanged, and so is a view without a schema.
+  Affected: MariaDB models with a schema; a server where a database named after the schema was created so
+  the old DDL would run (the old views and materialized views are in that database); raw SQL on MariaDB
+  that writes a view's `FullViewName`, or `ModelDBViewRef.RefName()` without an alias, into a statement. Do: run the model's DDL for the views and materialized views (create, then refresh), and drop the
+  old ones from the database named after the schema; in raw SQL on MariaDB write the view as
+  `` `schema.name` `` or give the reference an alias.
 - **BUG-096: `state_diagram.StateDiagramInterface` matches `*StateDiagram`, which gains `ActionTo`. Breaking at
   compile time for a type of your own that implements the interface.** Before: the interface declared
   `SetState` and `Action` with no return value, and `ActionTo`; `*StateDiagram` returned `error` from both and
@@ -601,7 +616,7 @@ WHERE name_encrypted IS NOT NULL;
   named as CREATE TABLE made it (`` `schema.table` `` on MariaDB, the suffix or physical name everywhere); a
   joined view keeps its own name. Affected: MariaDB models with a schema; on any engine, views joining a
   table that has a suffix or a physical name. Do: re-create those triggers, views and materialized views;
-  on MariaDB the views' own names are still wrong (BUG-136, open).
+  on MariaDB the views' own names were still wrong until BUG-136 (next release after v1.137.0).
 - **BUG-127, `databases/models` generated columns.** Before: the column name was unquoted. Now: quoted like
   every other column, except a PostgreSQL name with capitals (unchanged). Affected: none for plain lower-case
   names. Do: nothing.

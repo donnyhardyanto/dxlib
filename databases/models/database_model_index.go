@@ -123,7 +123,7 @@ func (i *ModelDBIndex) qualifiedOwnerName(dbType base.DXDatabaseType) string {
 		return qualifiedTableName(dbType, schema, i.OwnerTable.TableName())
 	}
 	if i.OwnerMaterializedView != nil {
-		return i.OwnerMaterializedView.FullName()
+		return i.OwnerMaterializedView.referenceName(dbType)
 	}
 	return ""
 }

@@ -55,7 +55,16 @@ func (v *ModelDBViewRef) FullName() string {
 	return v.Name
 }
 
-// RefName returns the alias if set, otherwise the full name (for use in SELECT/JOIN ON)
+// referenceName is the name DDL writes for the referenced view or table: on
+// MariaDB a schema's object is the single identifier `schema.name`
+// (schemaObjectName; BUG-136). FullName stays the logical name.
+func (v *ModelDBViewRef) referenceName(dbType base.DXDatabaseType) string {
+	return schemaObjectName(dbType, v.Schema, v.Name)
+}
+
+// RefName returns the alias if set, otherwise the full name (for use in SELECT/JOIN ON).
+// On MariaDB give a view of a schema an alias: its full name written in an
+// expression is view "name" of database "schema" (BUG-136).
 func (v *ModelDBViewRef) RefName() string {
 	if v.Alias != "" {
 		return v.Alias
@@ -360,12 +369,21 @@ func (v *ModelDBView) AddDecryptedColumn(encryptedColumn string, alias string, k
 
 // ================== DDL GENERATION ==================
 
-// FullViewName returns the view name with a schema prefix
+// FullViewName returns the view name with a schema prefix: the logical name a
+// consumer reads the view by (a list view's name). databases/db turns it into
+// the name the engine holds; DDL writes referenceName.
 func (v *ModelDBView) FullViewName() string {
 	if v.Schema != nil && v.Schema.Name != "" {
 		return v.Schema.Name + "." + v.Name
 	}
 	return v.Name
+}
+
+// referenceName is the name CREATE VIEW and DROP VIEW write: on MariaDB a
+// schema's view is the single identifier `schema.name` in the current
+// database, as its tables are; elsewhere FullViewName (BUG-136).
+func (v *ModelDBView) referenceName(dbType base.DXDatabaseType) string {
+	return schemaObjectName(dbType, v.Schema, v.Name)
 }
 
 // CreateDDL generates the CREATE VIEW DDL statement
@@ -378,17 +396,17 @@ func (v *ModelDBView) CreateDDL(dbType base.DXDatabaseType) (string, error) {
 	}
 	// RawSQLFunc — DB-specific raw SQL generator
 	if v.RawSQLFunc != nil {
-		return fmt.Sprintf("CREATE VIEW %s AS\n%s;\n", v.FullViewName(), v.RawSQLFunc(dbType)), nil
+		return fmt.Sprintf("CREATE VIEW %s AS\n%s;\n", v.referenceName(dbType), v.RawSQLFunc(dbType)), nil
 	}
 	// If RawSQL is set, use it directly
 	if v.RawSQL != "" {
-		return fmt.Sprintf("CREATE VIEW %s AS\n%s;\n", v.FullViewName(), v.RawSQL), nil
+		return fmt.Sprintf("CREATE VIEW %s AS\n%s;\n", v.referenceName(dbType), v.RawSQL), nil
 	}
 
 	var sb strings.Builder
 
 	// CREATE VIEW
-	sb.WriteString(fmt.Sprintf("CREATE VIEW %s AS\n", v.FullViewName()))
+	sb.WriteString(fmt.Sprintf("CREATE VIEW %s AS\n", v.referenceName(dbType)))
 
 	// SELECT
 	if v.Distinct {
@@ -583,11 +601,11 @@ func (v *ModelDBView) buildJoinClause(join ModelDBJoin, dbType base.DXDatabaseTy
 func (v *ModelDBView) DropDDL(dbType base.DXDatabaseType) string {
 	switch dbType {
 	case base.DXDatabaseTypeSQLServer:
-		return fmt.Sprintf("IF OBJECT_ID('%s', 'V') IS NOT NULL DROP VIEW %s;\n", v.FullViewName(), v.FullViewName())
+		return fmt.Sprintf("IF OBJECT_ID('%s', 'V') IS NOT NULL DROP VIEW %s;\n", v.referenceName(dbType), v.referenceName(dbType))
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("DROP VIEW %s;\n", v.FullViewName())
+		return fmt.Sprintf("DROP VIEW %s;\n", v.referenceName(dbType))
 	default: // PostgreSQL, MariaDB
-		return fmt.Sprintf("DROP VIEW IF EXISTS %s;\n", v.FullViewName())
+		return fmt.Sprintf("DROP VIEW IF EXISTS %s;\n", v.referenceName(dbType))
 	}
 }
 

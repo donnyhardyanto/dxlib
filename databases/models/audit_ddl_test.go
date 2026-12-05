@@ -104,17 +104,23 @@ func TestJoinedTableIsNamedAsCreated(t *testing.T) {
 		}
 	}
 
-	// A view as the join target keeps its own name (BUG-136 is open for it).
+	// A view as the join target is named as CREATE VIEW made it: on MariaDB
+	// the single identifier `sales.orders_v` (BUG-136).
 	ordersView := NewModelDBView(sales, "orders_v", orders).AddColumn(orders.Fields["id"], "id")
 	view := NewModelDBView(sales, "customers_v", customers).
 		AddColumn(customers.Fields["id"], "id").
 		AddJoin(ModelDBJoinTypeLeft, &ordersView.ModelDBEntity, customers.Fields["id"], orders.Fields["id"])
-	ddl, err := view.CreateDDL(base.DXDatabaseTypePostgreSQL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(ddl, "JOIN sales.orders_v ON ") {
-		t.Errorf("a view join target lost its name:\n%s", ddl)
+	for dbType, want := range map[base.DXDatabaseType]string{
+		base.DXDatabaseTypePostgreSQL: "JOIN sales.orders_v ON ",
+		base.DXDatabaseTypeMariaDB:    "JOIN `sales.orders_v` ON ",
+	} {
+		ddl, err := view.CreateDDL(dbType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(ddl, want) {
+			t.Errorf("%s: want %q for the view join target in:\n%s", dbType, want, ddl)
+		}
 	}
 }
 
