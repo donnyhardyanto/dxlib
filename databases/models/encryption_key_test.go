@@ -58,8 +58,14 @@ var mariaDBSetVariable = regexp.MustCompile(`^SET (@[A-Za-z0-9_.]+) = \?$`)
 // so the key was NULL and AES_ENCRYPT stored NULL. Every writer and reader
 // must name the same variable.
 func TestMariaDBModelReadsTheVariableTheSessionSets(t *testing.T) {
-	setKey, _ := BuildSetSessionConfigSQL(base.DXDatabaseTypeMariaDB, "app.encryption_key", "k")
-	setSalt, _ := BuildSetSessionConfigSQL(base.DXDatabaseTypeMariaDB, "app.hash_salt", "s")
+	setKey, _, err := BuildSetSessionConfigSQL(base.DXDatabaseTypeMariaDB, "app.encryption_key", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setSalt, _, err := BuildSetSessionConfigSQL(base.DXDatabaseTypeMariaDB, "app.hash_salt", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
 	keyVar := mariaDBSetVariable.FindStringSubmatch(setKey)
 	saltVar := mariaDBSetVariable.FindStringSubmatch(setSalt)
 	if keyVar == nil || saltVar == nil {

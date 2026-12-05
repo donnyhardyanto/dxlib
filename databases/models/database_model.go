@@ -51,22 +51,28 @@ func mariaDBSessionVariable(key string) string {
 // PostgreSQL: SELECT set_config($1, $2, false)
 // SQL Server: EXEC sp_set_session_context @key = @p1, @value = @p2
 // Oracle: BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;
-// MariaDB/MySQL: SET @varName = ? (varName is derived from validated key, not user data)
-func BuildSetSessionConfigSQL(dbType base.DXDatabaseType, key string, value string) (string, []any) {
+// MariaDB/MySQL: SET @varName = ?
+// The key is checked with ValidateSessionConfigKey on every engine, since
+// MariaDB writes it into the statement as the variable name (BUG-134); an
+// invalid key or an unknown database type returns an error and no statement.
+func BuildSetSessionConfigSQL(dbType base.DXDatabaseType, key string, value string) (string, []any, error) {
+	if err := ValidateSessionConfigKey(key); err != nil {
+		return "", nil, fmt.Errorf("BuildSetSessionConfigSQL: %w", err)
+	}
 	switch dbType {
 	case base.DXDatabaseTypePostgreSQL:
-		return "SELECT set_config($1, $2, false)", []any{key, value}
+		return "SELECT set_config($1, $2, false)", []any{key, value}, nil
 	case base.DXDatabaseTypeSQLServer:
-		return "EXEC sp_set_session_context @key = @p1, @value = @p2", []any{key, value}
+		return "EXEC sp_set_session_context @key = @p1, @value = @p2", []any{key, value}, nil
 	case base.DXDatabaseTypeOracle:
 		namespace, attribute := parseOracleKey(key)
-		return "BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;", []any{namespace, attribute, value}
+		return "BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;", []any{namespace, attribute, value}, nil
 	case base.DXDatabaseTypeMariaDB:
-		// MySQL/MariaDB user variable names cannot be parameterized; varName is derived from validated key
+		// A user variable name cannot be bound; the key was validated above.
 		varName := mariaDBSessionVariable(key)
-		return fmt.Sprintf("SET @%s = ?", varName), []any{value}
+		return fmt.Sprintf("SET @%s = ?", varName), []any{value}, nil
 	default:
-		return "-- Unknown databases type for setting", nil
+		return "", nil, fmt.Errorf("BuildSetSessionConfigSQL: unsupported database type %v for key %s", dbType, key)
 	}
 }
 
@@ -101,22 +107,28 @@ func BuildGetSessionConfigExpr(dbType base.DXDatabaseType, key string) (string, 
 // PostgreSQL: SELECT current_setting($1)
 // SQL Server: SELECT CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))
 // Oracle: SELECT SYS_CONTEXT(:1, :2) FROM DUAL
-// MariaDB/MySQL: SELECT @varName (varName is derived from validated key, not user data)
-func BuildGetSessionConfigSQL(dbType base.DXDatabaseType, key string) (string, []any) {
+// MariaDB/MySQL: SELECT @varName
+// The key is checked with ValidateSessionConfigKey on every engine, since
+// MariaDB writes it into the statement as the variable name (BUG-134); an
+// invalid key or an unknown database type returns an error and no statement.
+func BuildGetSessionConfigSQL(dbType base.DXDatabaseType, key string) (string, []any, error) {
+	if err := ValidateSessionConfigKey(key); err != nil {
+		return "", nil, fmt.Errorf("BuildGetSessionConfigSQL: %w", err)
+	}
 	switch dbType {
 	case base.DXDatabaseTypePostgreSQL:
-		return "SELECT current_setting($1)", []any{key}
+		return "SELECT current_setting($1)", []any{key}, nil
 	case base.DXDatabaseTypeSQLServer:
-		return "SELECT CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))", []any{key}
+		return "SELECT CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))", []any{key}, nil
 	case base.DXDatabaseTypeOracle:
 		namespace, attribute := parseOracleKey(key)
-		return "SELECT SYS_CONTEXT(:1, :2) FROM DUAL", []any{namespace, attribute}
+		return "SELECT SYS_CONTEXT(:1, :2) FROM DUAL", []any{namespace, attribute}, nil
 	case base.DXDatabaseTypeMariaDB:
-		// MySQL/MariaDB user variable names cannot be parameterized; varName is derived from validated key
+		// A user variable name cannot be bound; the key was validated above.
 		varName := mariaDBSessionVariable(key)
-		return fmt.Sprintf("SELECT @%s", varName), nil
+		return fmt.Sprintf("SELECT @%s", varName), nil, nil
 	default:
-		return "-- Unknown databases type for getting", nil
+		return "", nil, fmt.Errorf("BuildGetSessionConfigSQL: unsupported database type %v for key %s", dbType, key)
 	}
 }
 

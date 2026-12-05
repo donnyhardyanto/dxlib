@@ -176,7 +176,10 @@ func itReadErr(db *sql.DB, dbType base.DXDatabaseType, table *ModelDBTable, id i
 		}
 		defer func() { _ = conn.Close() }()
 		for k, v := range map[string]string{"app.encryption_key": itKey, "app.hash_salt": itSalt} {
-			s, args := BuildSetSessionConfigSQL(dbType, k, v)
+			s, args, err := BuildSetSessionConfigSQL(dbType, k, v)
+			if err != nil {
+				return name, nil, fmt.Errorf("%s: %w", dbType, err)
+			}
 			if _, err := conn.ExecContext(ctx, s, args...); err != nil {
 				return name, nil, fmt.Errorf("%s: %s: %w", dbType, s, err)
 			}

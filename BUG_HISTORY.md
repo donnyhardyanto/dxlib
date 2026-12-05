@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-134: BuildSetSessionConfigSQL and BuildGetSessionConfigSQL put an unchecked key into SQL on MariaDB
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. On MariaDB both write the key into the
+  statement text as a user variable name (`SET @<key> = ?`, `SELECT @<key>`); the comment said the key was
+  validated, but neither called `ValidateSessionConfigKey`, so a key with a space or `;` became SQL.
+- **Cause**: `databases/models/database_model.go`.
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-134`, on the owner's decision of 2026-12-05. Both
+  return `(string, []any, error)` and check the key with `ValidateSessionConfigKey` first, on every engine; an
+  invalid key, or an unknown database type (which gave a statement that was only an SQL comment), returns an
+  error and no statement. A breaking signature change, in README "Behaviour changes". The callers in dxlib
+  (two tests in `databases/models`) take the error; `dxlib_module` has none.
+  `TestSessionConfigSQLKeepsAnInvalidKeyOutOfTheStatement` fails on the old code (as its first version, on the
+  old signature, in the commit before the fix); `TestSessionConfigSQLForAValidKey` holds each engine's
+  statement for a valid key.
+
 ## BUG-133: key sources Env, Config and SecureMemory encrypted with the setting's name
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` wrote the configured

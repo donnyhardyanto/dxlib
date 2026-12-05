@@ -49,6 +49,18 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   builder's `Args`, or a where map value `db.SQLExpression{Expression: clause, Arguments: args}`); an empty
   list now gives `1=0`, which matches no row. `SelectQueryBuilder.BuildInClause` and
   `TableSelectQueryBuilder.In` bind the same way.
+- **BUG-134: `models.BuildSetSessionConfigSQL` and `models.BuildGetSessionConfigSQL` check the key and return
+  an error (`databases/models`). Breaking at compile time.** Before: both returned `(string, []any)` and did
+  not check the key. On MariaDB the key is written into the statement as the user variable name, so a key with
+  a space or `;` became SQL (`SET @app_key; DROP TABLE t = ?`). An unknown database type gave a statement that
+  was only an SQL comment. Now: both return `(string, []any, error)`. A key that `ValidateSessionConfigKey`
+  refuses (empty, starting with a digit, anything but letters, digits, `.` and `_`) gives an error and no
+  statement on every engine, and so does an unknown database type (`postgres_v2` included). A valid key gives
+  the same statement as before. Affected: code that calls either function (`assignment mismatch: 2 variables
+  but models.BuildSetSessionConfigSQL returns 3 values`). No consumer we know of calls them. Do: take the
+  third value and stop on its error, for example `s, args, err := models.BuildSetSessionConfigSQL(dbType,
+  key, value); if err != nil { return err }`. `SetSessionConfig`, `GetSessionConfig` and `TxSetSessionKey`
+  already checked the key and do not change.
 - **BUG-132, MariaDB encrypted columns of `databases/models` (`ModelDBTable.Insert`, `Update`). Breaking for
   stored data.** Before: with key source `ModelDBKeySourceDbSessionCurrentSetting` or `ModelDBKeySourceConfig`
   the model's insert and update read the key from `@app.encryption_key`, while `SetSessionConfig`,

@@ -70,15 +70,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: rename views on MariaDB everywhere the name is written (DDL, view references, consumers' list
   views), in an item of its own.
 
-## BUG-134: BuildSetSessionConfigSQL and BuildGetSessionConfigSQL put an unchecked key into SQL on MariaDB
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. On MariaDB both write the key into the
-  statement text as a user variable name (`SET @<key> = ?`, `SELECT @<key>`); the comment says the key is
-  validated, but neither calls `ValidateSessionConfigKey`, so a key with a space or `;` becomes SQL.
-- **Cause**: `databases/models/database_model.go`.
-- **To do**: the owner's decision (asked 2026-12-04): validating needs an error return, which changes both
-  public signatures.
-
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and
