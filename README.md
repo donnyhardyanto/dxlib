@@ -22,6 +22,13 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 
 ### Next release after v1.137.0
 
+- **BUG-143: on PostgreSQL a salted hash column can be written.** Before: an encrypted column with a hash
+  salt wrote `digest(CONCAT(<salt>, $n), 'sha256')`, and PostgreSQL refused every INSERT and UPDATE of it
+  with `could not determine data type of parameter $n (SQLSTATE 42P18)`, with every key source. Now: both
+  operands are cast to text, `digest(CONCAT(<salt>::text, $n::text), 'sha256')`, and the hash is SHA-256 of
+  the salt followed by the value. MariaDB, SQL Server, Oracle and an unsalted hash are unchanged. Affected:
+  PostgreSQL models with `HashSaltKeyValue` set; no stored row changes, since none could be written. Do:
+  nothing.
 - **BUG-136: on MariaDB a view or materialized view of a schema is named `` `schema.name` `` in the current
   database. Breaking for MariaDB databases that hold such a view under its old name.** Before: CREATE VIEW,
   DROP, refresh, the materialized view's table and index, a join to a view and a `ModelDBViewRef` wrote
@@ -165,7 +172,7 @@ WHERE DECRYPTBYPASSPHRASE(@dxlib_old_key, name_encrypted) IS NOT NULL;
 ```
 
 PostgreSQL, key source SecureMemory only (Env and Config read `current_setting` there and are not affected; a
-salted hash could not be written, BUG-143, so the hash is left as it is):
+salted hash could not be written before BUG-143's fix, so the hash is left as it is):
 
 ```sql
 UPDATE sales.customers

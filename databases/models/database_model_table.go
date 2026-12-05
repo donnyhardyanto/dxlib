@@ -792,10 +792,16 @@ func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, bound *modelArg
 	}
 }
 
-// concatExpression returns the databases-specific string concatenation expression
+// concatExpression returns the databases-specific string concatenation
+// expression. PostgreSQL's CONCAT takes "any", so it cannot give a bound
+// $n a type and refuses the statement (SQLSTATE 42P18); both operands are
+// cast to text there, since a salt from SecureMemory is a bound $n too
+// (BUG-143).
 func (t *ModelDBTable) concatExpression(dbType base.DXDatabaseType, expr1, expr2 string) string {
 	switch dbType {
-	case base.DXDatabaseTypePostgreSQL, base.DXDatabaseTypeMariaDB:
+	case base.DXDatabaseTypePostgreSQL:
+		return fmt.Sprintf("CONCAT(%s::text, %s::text)", expr1, expr2)
+	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("CONCAT(%s, %s)", expr1, expr2)
 	case base.DXDatabaseTypeSQLServer:
 		return fmt.Sprintf("CONCAT(%s, %s)", expr1, expr2)

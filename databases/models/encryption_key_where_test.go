@@ -35,7 +35,7 @@ func TestModelUpdateKeepsTheCallersWherePlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"pgp_sym_encrypt($1, $4)", "CONCAT($5, $2)", "WHERE id = $3"} {
+	for _, want := range []string{"pgp_sym_encrypt($1, $4)", "CONCAT($5::text, $2::text)", "WHERE id = $3"} {
 		if !strings.Contains(query, want) {
 			t.Errorf("postgres: query %q lacks %q", query, want)
 		}
@@ -52,7 +52,7 @@ func TestModelUpdateKeepsTheCallersWherePlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "$1, pgp_sym_encrypt($2, $4), digest(CONCAT($5, $3), 'sha256')"; values != want {
+	if want := "$1, pgp_sym_encrypt($2, $4), digest(CONCAT($5::text, $3::text), 'sha256')"; values != want {
 		t.Errorf("postgres insert: VALUES %q; want %q", values, want)
 	}
 	if want := []any{id, "Ada", "Ada", keyValue, saltValue}; !sameArgs(insertArgs, want) {

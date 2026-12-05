@@ -2,6 +2,24 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-143: PostgreSQL salted hash failed: CONCAT could not type its bound value
+
+- **Reported**: 2026-12-05, with BUG-133's fix, by `TestModelEncryptionRoundTripOnLiveEngines` on
+  PostgreSQL 17. An encrypted column with a hash salt wrote `digest(CONCAT(<salt>, $n), 'sha256')`;
+  `CONCAT` takes `"any"`, so PostgreSQL could not type `$n` and refused the INSERT and UPDATE with `could not
+  determine data type of parameter $n (SQLSTATE 42P18)`. Before and after BUG-133's fix alike, with every
+  key source.
+- **Cause**: `databases/models/database_model_table.go` (`concatExpression`, `hashExpression`).
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-143`. On PostgreSQL `concatExpression` casts both
+  operands to text: `digest(CONCAT(<salt>::text, $n::text), 'sha256')`. The salt is cast as well, since a
+  salt from SecureMemory is a bound `$n` too (`CONCAT($5, $3)` failed the same way). MariaDB, SQL Server and
+  Oracle write what they wrote before, and an unsalted hash is unchanged. No stored data changes, since no
+  such row could be written. `TestModelEncryptionRoundTripOnLiveEngines` (integration,
+  `databases/models/testdata/integration/run.sh`) now salts the PostgreSQL hash for key sources
+  DbSessionCurrentSetting, Config and SecureMemory; on the code before the fix each failed at Insert with the
+  error above, and after it each inserts, updates and reads back the salted hash.
+  `TestSaltedHashCastsOnPostgreSQLOnly` pins the text on PostgreSQL, MariaDB and SQL Server.
+
 ## BUG-136: MariaDB views and materialized views of a schema were created in a database named after it
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `FullViewName` and

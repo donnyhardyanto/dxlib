@@ -48,17 +48,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: the owner's decision: encrypting changes what is stored on Oracle, and rows written so far need
   a one-time encrypt step.
 
-## BUG-143: PostgreSQL salted hash fails: CONCAT cannot type its bound value
-
-- **Reported**: 2026-12-05, with BUG-133's fix, by `TestModelEncryptionRoundTripOnLiveEngines` on
-  PostgreSQL 17. An encrypted column with a hash salt writes `digest(CONCAT(<salt>, $n), 'sha256')`;
-  `CONCAT` takes `"any"`, so PostgreSQL cannot type `$n` and refuses the INSERT and UPDATE with `could not
-  determine data type of parameter $n (SQLSTATE 42P18)`. Before and after BUG-133's fix alike, with every
-  key source.
-- **Cause**: `databases/models/database_model_table.go` (`concatExpression`, `hashExpression`).
-- **To do**: cast the bound value (`$n::text`), with a live test; no stored data changes, since no such row
-  could be written.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
