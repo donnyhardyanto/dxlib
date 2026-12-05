@@ -22,6 +22,19 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 
 ### Next release after v1.137.0
 
+- **BUG-096: `state_diagram.StateDiagramInterface` matches `*StateDiagram`, which gains `ActionTo`. Breaking at
+  compile time for a type of your own that implements the interface.** Before: the interface declared
+  `SetState` and `Action` with no return value, and `ActionTo`; `*StateDiagram` returned `error` from both and
+  had no `ActionTo`, so a diagram could not be held through the interface. Now: the interface declares
+  `SetState(stateNameId string) error`, `Action(actionNameId, actorNameId string) error` and
+  `ActionTo(actionNameId, actorNameId, toStateNameId string) error`, and `*StateDiagram` implements it (a
+  compile-time assertion in the package keeps it so). `ActionTo` takes the connection that leaves the current
+  state with that action and leads to `toStateNameId`, for an action with more than one target (`Action` takes
+  the first one listed); it runs the same hooks and records the same history. It fails with
+  `CURRENT_STATE_NOT_SET`, `STATE_NAME_ID_NOT_FOUND` (the target is not a state) or `ACTION_NOT_FOUND`, and
+  then changes nothing. Affected: a type of your own that implements `StateDiagramInterface` (`missing method
+  ActionTo` or `wrong type for method Action`). Code that uses `*StateDiagram` directly does not change. Do:
+  give your type's `SetState` and `Action` an `error` return and add `ActionTo`.
 - **`object_storage` without minio-go. Breaking at compile time for code that used the MinIO types.** Before: the
   package was built on minio-go, which brought an MD5 implementation (minio/md5-simd) into every consumer's build.
   Now: a small S3 client of its own (SigV4 with SHA-256 payload hashes, no `Content-MD5`), working with any

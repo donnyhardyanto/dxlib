@@ -1364,7 +1364,7 @@ Finite state machine. States connected by named actions. Records full action his
 |---|---|
 | `SetState(stateNameId string) error` | Sets current state without recording history. |
 | `Action(actionNameId string, actorNameId string) error` | Executes named action from current state. Fails if transition is not defined. Records history. |
-| `ActionTo(actionNameId string, actorNameId string, toStateNameId string) error` | Like `Action` but explicitly names the target state. |
+| `ActionTo(actionNameId string, actorNameId string, toStateNameId string) error` | Like `Action` but explicitly names the target state: takes the connection from the current state with that action that leads to `toStateNameId`, for an action with more than one target. Fails with `CURRENT_STATE_NOT_SET`, `STATE_NAME_ID_NOT_FOUND` or `ACTION_NOT_FOUND`. Same hooks and history as `Action`. |
 | `GetState() string` | Returns current state name. |
 | `GetStateAsStrings() []string` | Returns all state names as string slice. |
 | `IsStateNameIdExist(s string) bool` | Returns true if state name is registered. |
@@ -1374,6 +1374,8 @@ Finite state machine. States connected by named actions. Records full action his
 | Function | Description |
 |---|---|
 | `NewStateDiagram() *StateDiagram` | Creates empty state machine. |
+
+**`StateDiagramInterface`** — The methods above (`SetState`, `Action`, `ActionTo`, `GetState`, `GetStateAsStrings`, `IsStateNameIdExist`), with the same signatures; `*StateDiagram` implements it.
 
 ---
 

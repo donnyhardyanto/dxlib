@@ -70,16 +70,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: rename views on MariaDB everywhere the name is written (DDL, view references, consumers' list
   views), in an item of its own.
 
-## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
-
-- **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and
-  `Action` with no return value, and `ActionTo`; `*StateDiagram` returns `error` from `SetState` and `Action`
-  and has no `ActionTo`. The type does not satisfy its own interface, so a diagram cannot be held through
-  it.
-- **To do**: the owner's decision, since aligning them changes a public signature (a consumer type that
-  implements the interface would need the `error` returns): align the interface with the type and add
-  `ActionTo`, or leave both and document the gap. Asked on 2026-12-04.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

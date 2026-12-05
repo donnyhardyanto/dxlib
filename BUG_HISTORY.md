@@ -2,6 +2,24 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
+
+- **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declared `SetState` and
+  `Action` with no return value, and `ActionTo`; `*StateDiagram` returned `error` from `SetState` and `Action`
+  and had no `ActionTo`. The type did not satisfy its own interface, so a diagram could not be held through
+  it.
+- **Cause**: `state_diagram/state_diagram.go`.
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-096`, on the owner's decision of 2026-12-05: the
+  interface is aligned with the type. `SetState`, `Action` and `ActionTo` return `error` in the interface, and
+  `*StateDiagram` gains `ActionTo`, read from its `LIBRARY.md` line ("like `Action` but explicitly names the
+  target state"): it takes the connection that leaves the current state with the action and leads to the named
+  state, with the hooks and history of `Action` (one shared step now does both). A compile-time assertion
+  `var _ StateDiagramInterface = (*StateDiagram)(nil)` keeps them aligned. Breaking for a consumer type that
+  implements the interface, in README "Behaviour changes"; nothing in dxlib or `dxlib_module` implements or
+  uses it. The tests in `state_diagram/state_diagram_test.go` did not build on the old code (in the commit
+  before the fix); `TestStateDiagramHeldThroughTheInterface` drives a diagram through the interface,
+  `TestActionToTakesTheNamedTarget` and `TestActionToRefusals` cover `ActionTo`.
+
 ## BUG-134: BuildSetSessionConfigSQL and BuildGetSessionConfigSQL put an unchecked key into SQL on MariaDB
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. On MariaDB both write the key into the
