@@ -81,12 +81,18 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   and `name_hash` with the table and its columns; `KEY_SETTING_NAME` with the name the field's
   `EncryptionKeyValue` holds (the environment variable, `config.key` or secure memory entry: it was the
   passphrase); `KEY_VALUE` and `SALT_VALUE` with the values the key's and the salt's settings hold now. Do not
-  save the filled-in script. A NULL column, or one the old passphrase does not decrypt, is left as it is
-  (except on PostgreSQL, where one such row makes the statement fail and nothing changes). The files are in
+  save the filled-in script. On SQL Server a NULL column, or one the old passphrase does not decrypt, is left
+  as it is (`DECRYPTBYPASSPHRASE` checks its header and gives NULL); on PostgreSQL one such row makes the
+  statement fail and nothing changes. On MariaDB the step is not safe to repeat, nor to run after the upgraded
+  application has written to the table: `AES_DECRYPT` has no integrity check, so about 1 row in 256 read with
+  the wrong passphrase passes its padding check and decrypts to bytes that are not the value instead of NULL,
+  and the step encrypts those bytes over the row, which loses its value for good. On MariaDB run it exactly
+  once per table, after a backup, before the upgraded application writes to it. The files are in
   `databases/models/testdata/reencrypt/`, and `TestModelReencryptOnLiveEngines` and
   `TestModelReencryptOnLiveOracle` run them on live engines.
 
-MariaDB, key source Env (the hash is set first: MariaDB's `SET` reads a column already assigned in it):
+MariaDB, key source Env or SecureMemory (the hash is set first: MariaDB's `SET` reads a column already
+assigned in it):
 
 ```sql
 SET @dxlib_old_key = 'KEY_SETTING_NAME';
@@ -98,8 +104,8 @@ SET name_hash = SHA2(CONCAT(@dxlib_new_salt, AES_DECRYPT(name_encrypted, @dxlib_
 WHERE AES_DECRYPT(name_encrypted, @dxlib_old_key) IS NOT NULL;
 ```
 
-SQL Server, key source Config or Env (the old passphrase was a `VARCHAR`, the new one is an `NVARCHAR`, and
-they derive different keys):
+SQL Server, key source Config, Env or SecureMemory (the old passphrase was a `VARCHAR`, the new one is an
+`NVARCHAR`, and they derive different keys):
 
 ```sql
 DECLARE @dxlib_old_key VARCHAR(8000) = 'KEY_SETTING_NAME';

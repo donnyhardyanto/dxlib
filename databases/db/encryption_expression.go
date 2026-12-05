@@ -25,8 +25,10 @@ func OracleSessionContext(key string) (namespace string, attribute string) {
 
 // MariaDBSessionVariable maps a session config key such as
 // "app.encryption_key" to the MariaDB user variable that holds it,
-// "app_encryption_key" (written @app_encryption_key): a dot would end the
-// variable's name in an unquoted @name. Every writer (TxSetSessionKey,
+// "app_encryption_key" (written @app_encryption_key). An unquoted @name may
+// hold a dot, so @app.encryption_key and @app_encryption_key are two
+// different variables, and reading one while the other is set gives NULL;
+// this rule picks the one every writer sets. Every writer (TxSetSessionKey,
 // models.SetSessionConfig, models.BuildSetSessionConfigSQL) and every reader
 // (SessionKeyExpression, the databases package's encrypted statements, the
 // model's views and its encrypted insert and update) use this one rule
