@@ -711,7 +711,7 @@ func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, source ModelDBK
 		case base.DXDatabaseTypeOracle:
 			return fmt.Sprintf("SYS_CONTEXT('USERENV', '%s')", value)
 		case base.DXDatabaseTypeMariaDB:
-			return fmt.Sprintf("@%s", value)
+			return "@" + mariaDBSessionVariable(value)
 		default:
 			return fmt.Sprintf("'%s'", value)
 		}
@@ -724,7 +724,7 @@ func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, source ModelDBK
 		case base.DXDatabaseTypeOracle:
 			return db.OracleSessionKeyExpression(value)
 		case base.DXDatabaseTypeMariaDB:
-			return fmt.Sprintf("@%s", value)
+			return "@" + mariaDBSessionVariable(value)
 		default:
 			return fmt.Sprintf("'%s'", value)
 		}

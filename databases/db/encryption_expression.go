@@ -23,6 +23,18 @@ func OracleSessionContext(key string) (namespace string, attribute string) {
 	return "APP_CTX", key
 }
 
+// MariaDBSessionVariable maps a session config key such as
+// "app.encryption_key" to the MariaDB user variable that holds it,
+// "app_encryption_key" (written @app_encryption_key): a dot would end the
+// variable's name in an unquoted @name. Every writer (TxSetSessionKey,
+// models.SetSessionConfig, models.BuildSetSessionConfigSQL) and every reader
+// (SessionKeyExpression, the databases package's encrypted statements, the
+// model's views and its encrypted insert and update) use this one rule
+// (BUG-132).
+func MariaDBSessionVariable(key string) string {
+	return strings.ReplaceAll(key, ".", "_")
+}
+
 // OracleSessionKeyExpression is the SYS_CONTEXT read of key, in the context
 // OracleSessionContext names.
 func OracleSessionKeyExpression(key string) string {
@@ -40,7 +52,7 @@ func SessionKeyExpression(dbType base.DXDatabaseType, sessionKey string) string 
 	case base.DXDatabaseTypeOracle:
 		return OracleSessionKeyExpression(sessionKey)
 	case base.DXDatabaseTypeMariaDB:
-		return fmt.Sprintf("@%s", strings.ReplaceAll(sessionKey, ".", "_"))
+		return "@" + MariaDBSessionVariable(sessionKey)
 	default:
 		return fmt.Sprintf("'%s'", sessionKey)
 	}

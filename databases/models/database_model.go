@@ -39,6 +39,13 @@ func parseOracleKey(key string) (namespace string, attribute string) {
 	return db.OracleSessionContext(key)
 }
 
+// mariaDBSessionVariable is db.MariaDBSessionVariable, the one rule for the
+// MariaDB user variable that holds a session config key (BUG-132); functions
+// here whose *sql.DB parameter is named db reach it through this name.
+func mariaDBSessionVariable(key string) string {
+	return db.MariaDBSessionVariable(key)
+}
+
 // BuildSetSessionConfigSQL generates a parameterized SQL query to set a session-level configuration variable.
 // Returns the SQL string with placeholders and the corresponding args slice.
 // PostgreSQL: SELECT set_config($1, $2, false)
@@ -56,7 +63,7 @@ func BuildSetSessionConfigSQL(dbType base.DXDatabaseType, key string, value stri
 		return "BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;", []any{namespace, attribute, value}
 	case base.DXDatabaseTypeMariaDB:
 		// MySQL/MariaDB user variable names cannot be parameterized; varName is derived from validated key
-		varName := strings.ReplaceAll(key, ".", "_")
+		varName := mariaDBSessionVariable(key)
 		return fmt.Sprintf("SET @%s = ?", varName), []any{value}
 	default:
 		return "-- Unknown databases type for setting", nil
@@ -82,7 +89,7 @@ func BuildGetSessionConfigExpr(dbType base.DXDatabaseType, key string) (string, 
 		namespace, attribute := parseOracleKey(key)
 		return fmt.Sprintf("SYS_CONTEXT('%s', '%s')", namespace, attribute), nil
 	case base.DXDatabaseTypeMariaDB:
-		varName := strings.ReplaceAll(key, ".", "_")
+		varName := mariaDBSessionVariable(key)
 		return fmt.Sprintf("@%s", varName), nil
 	default:
 		return fmt.Sprintf("'%s'", key), nil
@@ -106,7 +113,7 @@ func BuildGetSessionConfigSQL(dbType base.DXDatabaseType, key string) (string, [
 		return "SELECT SYS_CONTEXT(:1, :2) FROM DUAL", []any{namespace, attribute}
 	case base.DXDatabaseTypeMariaDB:
 		// MySQL/MariaDB user variable names cannot be parameterized; varName is derived from validated key
-		varName := strings.ReplaceAll(key, ".", "_")
+		varName := mariaDBSessionVariable(key)
 		return fmt.Sprintf("SELECT @%s", varName), nil
 	default:
 		return "-- Unknown databases type for getting", nil
@@ -140,7 +147,7 @@ func SetSessionConfig(db *sql.DB, dbType base.DXDatabaseType, key string, value 
 	case base.DXDatabaseTypeMariaDB:
 		// MySQL/MariaDB: use prepared statement
 		// Note: User variable names cannot be parameterized, but the key is validated
-		varName := strings.ReplaceAll(key, ".", "_")
+		varName := mariaDBSessionVariable(key)
 		// Re-validate varName after transformation
 		if err := ValidateSessionConfigKey(varName); err != nil {
 			return fmt.Errorf("invalid transformed variable name: %w", err)
@@ -180,7 +187,7 @@ func GetSessionConfig(db *sql.DB, dbType base.DXDatabaseType, key string) (strin
 		err = db.QueryRow(s, namespace, attribute).Scan(&value)
 	case base.DXDatabaseTypeMariaDB:
 		// MySQL/MariaDB user variables - variable name cannot be parameterized but key is validated
-		varName := strings.ReplaceAll(key, ".", "_")
+		varName := mariaDBSessionVariable(key)
 		query := fmt.Sprintf("SELECT @%s", varName)
 		err = db.QueryRow(query).Scan(&value)
 	default:

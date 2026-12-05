@@ -590,7 +590,7 @@ func sessionKeyExpr(dbType base.DXDatabaseType, sessionKey string) string {
 	case base.DXDatabaseTypeOracle:
 		return db.OracleSessionKeyExpression(sessionKey)
 	case base.DXDatabaseTypeMariaDB:
-		return fmt.Sprintf("@%s", strings.ReplaceAll(sessionKey, ".", "_"))
+		return "@" + db.MariaDBSessionVariable(sessionKey)
 	default:
 		return fmt.Sprintf("'%s'", sessionKey)
 	}

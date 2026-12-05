@@ -74,7 +74,7 @@ func txSetSessionConfig(dtx *DXDatabaseTx, dbType base.DXDatabaseType, key strin
 		return err
 	case base.DXDatabaseTypeMariaDB:
 		// MySQL/MariaDB: use prepared statement
-		varName := strings.ReplaceAll(key, ".", "_")
+		varName := db.MariaDBSessionVariable(key)
 		if err := models.ValidateSessionConfigKey(varName); err != nil {
 			return fmt.Errorf("invalid transformed variable name: %w", err)
 		}

@@ -32,14 +32,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: the owner's decision (asked 2026-12-04): any change touches data already stored with that
   passphrase.
 
-## BUG-132: MariaDB encrypted columns read the key from a variable nothing sets
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` writes `@app.encryption_key`
-  for MariaDB; `BuildSetSessionConfigSQL` sets `@app_encryption_key` (dots replaced). MariaDB keeps them as
-  two variables, so the key is NULL and `AES_ENCRYPT` stores NULL.
-- **Cause**: `databases/models/database_model_table.go` (`keyExpression`), `databases/models/database_model.go`.
-- **To do**: the owner's decision (asked 2026-12-04): the fix changes what is stored from then on.
-
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 
 - **Reported**: 2026-12-04, in the audit of `state_diagram/`. `StateDiagramInterface` declares `SetState` and

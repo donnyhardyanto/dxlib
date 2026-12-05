@@ -49,6 +49,17 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   builder's `Args`, or a where map value `db.SQLExpression{Expression: clause, Arguments: args}`); an empty
   list now gives `1=0`, which matches no row. `SelectQueryBuilder.BuildInClause` and
   `TableSelectQueryBuilder.In` bind the same way.
+- **BUG-132, MariaDB encrypted columns of `databases/models` (`ModelDBTable.Insert`, `Update`). Breaking for
+  stored data.** Before: with key source `ModelDBKeySourceDbSessionCurrentSetting` or `ModelDBKeySourceConfig`
+  the model's insert and update read the key from `@app.encryption_key`, while `SetSessionConfig`,
+  `BuildSetSessionConfigSQL` and `TxSetSessionKey` set `@app_encryption_key`. MariaDB keeps them as two
+  variables, so the key was NULL and `AES_ENCRYPT` stored NULL; a salt from those sources was NULL too, and the
+  hash column got NULL. Now: one rule names the variable everywhere, `db.MariaDBSessionVariable`
+  (`app.encryption_key` is `@app_encryption_key`), so the row is encrypted with the key the session holds and
+  the model's views decrypt it. Affected: consumers on MariaDB with those key sources. Rows written before the
+  fix hold NULL; the value is not in the database and cannot be recovered from it. Do: after upgrading,
+  re-enter those values from their source through `Insert` or `Update`. PostgreSQL, SQL Server and Oracle are
+  not affected.
 ### Next release after v1.136.0
 
 - **BUG-142, `db.Count` HAVING (`databases/db`). Breaking at compile time.** Before: `db.Count` took

@@ -2,6 +2,26 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-132: MariaDB encrypted columns read the key from a variable nothing sets
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` wrote `@app.encryption_key`
+  for MariaDB; `BuildSetSessionConfigSQL` sets `@app_encryption_key` (dots replaced). MariaDB keeps them as
+  two variables, so the key was NULL and `AES_ENCRYPT` stored NULL; a salt read the same way was NULL, and
+  `SHA2(CONCAT(NULL, value))` stored NULL in the hash column.
+- **Cause**: `databases/models/database_model_table.go` (`keyExpression`, key sources
+  `DbSessionCurrentSetting` and `Config`), `databases/models/database_model.go`: the dot-to-underscore rule
+  was written by hand in each writer and missing from the model's encrypt and hash.
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-132`, on the owner's decision of 2026-12-05.
+  `db.MariaDBSessionVariable` is the one rule (`app.encryption_key` is `@app_encryption_key`); the model's
+  encrypt and hash, `BuildSetSessionConfigSQL`, `BuildGetSessionConfigExpr`, `BuildGetSessionConfigSQL`,
+  `SetSessionConfig`, `GetSessionConfig`, `TxSetSessionKey`, `db.SessionKeyExpression` and the `databases`
+  package's encrypted statements use it. `TestMariaDBModelReadsTheVariableTheSessionSets` fails on the old
+  code; `TestModelEncryptionRoundTripOnLiveEngines` (`-tags integration`,
+  `databases/models/testdata/integration/run.sh`) writes and decrypts rows on a live MariaDB.
+- **Rows written before the fix** hold NULL in the encrypted column, and in its hash column when the salt
+  came from the same sources. The value is not in the database and cannot be recovered from it: re-enter it
+  from its source through `Insert` or `Update` after upgrading. Other engines are not affected.
+
 ## BUG-142: db.Count ignored its HAVING clause
 
 - **Reported**: 2026-12-03, from an audit of the `databases` package.
