@@ -3,7 +3,8 @@
 dxlib is a Go library for building backend services. It provides an HTTP API server with typed endpoint
 parameters, OpenAPI reading and writing and end-to-end encryption; connections to PostgreSQL, MySQL and
 MariaDB, Oracle and SQL Server behind one table abstraction; structured logging; configuration files with
-sensitive-value masking; Redis with rate limiting, sessions and single sign-on; a TLS policy for servers and
+sensitive-value masking; Redis with rate limiting, sessions and single sign-on; an OpenID Connect sign-in
+client (authorization code with PKCE, for web and native apps, package `auth/oidc`); a TLS policy for servers and
 clients; a streaming writer and a hardened reader of `.xlsx` files; OpenTelemetry metrics; object storage;
 and the small utilities those share. [LIBRARY.md](LIBRARY.md) lists every package and exported identifier,
 and <https://pkg.go.dev/github.com/donnyhardyanto/dxlib> renders the reference documentation. Consumers

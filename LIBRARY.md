@@ -40,6 +40,7 @@ This document lists every exported identifier in dxlib — types, constants, var
 | `endpoint_rate_limiter` | `github.com/donnyhardyanto/dxlib/endpoint_rate_limiter` | Redis-backed per-endpoint rate limiting |
 | `login_system` | `github.com/donnyhardyanto/dxlib/login_system` | Session and token management (Redis + DB) |
 | `captcha` | `github.com/donnyhardyanto/dxlib/captcha` | CAPTCHA image generation |
+| `auth/oidc` | `github.com/donnyhardyanto/dxlib/auth/oidc` | OpenID Connect relying party: authorization code with PKCE (S256) for web and native apps, discovery, JWKS with rotation, ID token checks, userinfo, refresh, a failure hook |
 | `sso` | `github.com/donnyhardyanto/dxlib/sso` | Single Sign-On organization and JWT/API key generation |
 | `assets` | `github.com/donnyhardyanto/dxlib/assets` | Embedded static assets (CAPTCHA font) |
 | `testing` | `github.com/donnyhardyanto/dxlib/testing` | HTTP test helpers |
@@ -1633,6 +1634,65 @@ CAPTCHA image generation. Font embedded from `assets.CaptchaFontBytes`.
 | Function | Description |
 |---|---|
 | `NewCaptcha() ICaptcha` | Creates and returns a `Captcha` instance. |
+
+---
+
+## `auth/oidc`
+
+**Import:** `github.com/donnyhardyanto/dxlib/auth/oidc`
+
+OpenID Connect relying party for one issuer per `Client`: the authorization code flow with PKCE (S256), for a web application and for a native one that signs in through the system browser and a loopback redirect (RFC 8252). It uses only `golang-jwt/jwt/v5` and the standard library. The client keeps no per-sign-in state: `NewAuthRequest` returns the state, nonce and PKCE verifier, and the caller keeps them (server side, or in a signed and encrypted cookie) until the callback.
+
+### Configuration
+
+**`Config`** — one issuer.
+| Field | Description |
+|---|---|
+| `Name` | Label of the issuer in failures (the issuer URL when empty) |
+| `Issuer` | Issuer identifier, an https URL, exactly as its discovery document names it (a trailing slash counts) |
+| `ClientID` | The client id at the issuer |
+| `Secrets`, `ClientSecretKey` | Where the client secret is read, at each token request: any `SecretSource` (`GetString(ctx, key) (string, error)`), which `*vault.DXHashicorpVault` satisfies. Both empty for a public client (a native app), which authenticates by PKCE alone |
+| `RedirectURL` | Where the issuer sends the browser back (web flow) |
+| `Scopes` | Scopes asked for; `openid` is added when missing |
+| `AllowedAlgorithms` | ID token algorithms accepted. Default `RS256`. Only `RS256/384/512`, `PS256/384/512`, `ES256/384/512` and `EdDSA`; `New` refuses `none` and every `HS*` |
+| `HTTPClient` | For discovery, JWKS, token and userinfo. Default: 15 second timeout |
+| `ClockSkew` | Leeway on `exp`, `nbf` and `iat`. Default one minute |
+| `JWKSRefreshInterval` | Least time between two key-set fetches caused by an unknown key id. Default 30 seconds; negative turns the limit off |
+| `OnFailure` | `func(ctx, *Error)`, called with every refusal and failure before it is returned, once per failure |
+| `Now` | Clock; `time.Now` when nil |
+
+### Functions and methods
+
+| Identifier | Description |
+|---|---|
+| `New(cfg Config) (*Client, error)` | Checks the configuration (https issuer, client id, algorithms, secret source and key together). Makes no call to the issuer |
+| `(*Client).Discover(ctx) (*Discovery, error)` | Fetches `/.well-known/openid-configuration` once and keeps it (a failed fetch is tried again next time). The issuer it names must equal `Config.Issuer`; the authorization, token, JWKS and userinfo endpoints must be https; a `code_challenge_methods_supported` without `S256` is refused. Called by every step that needs it |
+| `(*Client).NewAuthRequest(ctx, opts ...AuthOption) (*AuthRequest, error)` | A new `State`, `Nonce` and `CodeVerifier` (32 random bytes each, base64url) and the authorization `URL` with `code_challenge_method=S256`. `WithAuthParam(name, value)` adds `prompt`, `login_hint` and the like; it cannot replace the flow's own parameters |
+| `(*Client).HandleCallback(ctx, query url.Values, ar *AuthRequest) (*Tokens, error)` | Compares `state` first, in constant time, so a forged callback cannot pass an `error` or a `code` off as this sign-in's; then the `error` parameter, then exchanges the code with the verifier and verifies the ID token against the nonce |
+| `(*Client).Exchange(ctx, code, codeVerifier, redirectURL, nonce string) (*Tokens, error)` | The token request alone, for a callback read some other way. Client authentication is `client_secret_basic` (id and secret form-encoded first, RFC 6749 section 2.3.1), or `client_secret_post` when the issuer lists only that; a public client sends its `client_id` alone. A refusal keeps only `error` and `error_description` of the issuer's answer |
+| `(*Client).VerifyIDToken(ctx, raw, nonce string) (*IDToken, error)` | Algorithm against `AllowedAlgorithms` (read from the header before anything else), the key by `kid` whose type (and EC curve) fits the algorithm, the signature, `iss`, `aud` containing the client, `azp` (required with several audiences, and equal to the client when present), `exp` required, `iat` required and not in the future, `nbf` when present, and `nonce` in constant time; an empty `nonce` argument means the token must carry none. A token naming an unknown `kid` makes the key set be fetched again, at most once per `JWKSRefreshInterval`, so a key rotation needs no restart. Keys whose `use` is not `sig`, and kinds the client does not use, are skipped |
+| `(*Client).UserInfo(ctx, accessToken string, idToken *IDToken) (map[string]any, error)` | Calls the userinfo endpoint; its `sub` must equal the ID token's, or the answer is refused. A signed userinfo answer (`application/jwt`) is not supported and is refused |
+| `(*Client).Refresh(ctx, refreshToken string, previous *IDToken) (*Tokens, error)` | `grant_type=refresh_token`. A returned ID token is verified and must keep `previous`'s `iss`, `sub` and `aud`; its `nonce` must be absent or equal to the original's (OpenID Connect Core 1.0, section 12.2). A refresh token the issuer does not rotate is kept |
+| `(*Client).SignInNative(ctx, NativeOptions) (*Tokens, error)` | Listens on `127.0.0.1` at a port the system picks, opens the system browser with that loopback redirect URI, and waits for the callback. A request whose `state` does not match is answered 400, reported and ignored, so a stray local request cannot end the sign-in; only `Timeout` (default five minutes) or `ctx` does. `NativeOptions` carries `OpenBrowser` (default `DefaultBrowserOpener`), `Timeout`, `CallbackPath` (default `/callback`), `SuccessPage`, `FailurePage` and `AuthOptions`. The issuer must accept a loopback redirect URI with any port |
+| `DefaultBrowserOpener(ctx, url string) error` | `open` on macOS, `xdg-open` on Linux and the BSDs, `rundll32` on Windows, the URL as one argument and never through a shell; any URL that is not absolute https is refused |
+| `ReasonOf(err) Reason` | The `Reason` of an `*Error` in the chain |
+
+### Types
+
+**`Tokens`** — `AccessToken`, `TokenType`, `RefreshToken`, `Expiry` (zero without `expires_in`), `Scope`, `IDToken *IDToken` (nil only on a refresh that returned none).
+
+**`IDToken`** — `Issuer`, `Subject`, `Audience`, `AuthorizedParty`, `Expiry`, `IssuedAt`, `NotBefore`, `Nonce`, `Claims map[string]any` (every claim), `Raw` (for an `id_token_hint`; keep it out of logs).
+
+**`Error`** — every failure the client returns and hands to `OnFailure`: `Stage` (`config`, `discovery`, `jwks`, `authorize`, `callback`, `token_exchange`, `id_token`, `userinfo`, `refresh`, `native`), `Issuer`, `Reason`, `HTTPStatus` (the issuer's status when it answered one), `Endpoint` (the URL called, without its query) and `Err` (the cause). Its text never holds a token, an authorization code, a verifier, the state, the nonce or the client secret. `Reason` tells a refusal that points at an attack from an outage, so the application can raise its own warning on the first one:
+
+| Reason | Meaning |
+|---|---|
+| `STATE_MISMATCH`, `NONCE_MISMATCH`, `ALG_NOT_ALLOWED`, `SIGNATURE_INVALID`, `KEY_TYPE_MISMATCH`, `ISSUER_INVALID`, `AUDIENCE_INVALID`, `AZP_INVALID`, `SUBJECT_MISMATCH`, `UNKNOWN_KEY_ID` | A callback or token that is not this sign-in's or this issuer's: forged, replayed or misrouted |
+| `TOKEN_EXPIRED`, `TOKEN_NOT_YET_VALID`, `IAT_INVALID`, `CLAIM_MISSING`, `TOKEN_MALFORMED`, `ID_TOKEN_MISSING` | A token outside its validity, or not a complete ID token |
+| `AUTHORIZATION_ERROR`, `CODE_MISSING`, `EXCHANGE_REFUSED` | The issuer refused the sign-in or the code (a wrong PKCE verifier is `EXCHANGE_REFUSED` with HTTP 400) |
+| `ISSUER_MISMATCH`, `INSECURE_URL`, `PKCE_S256_UNSUPPORTED`, `RESPONSE_INVALID` | The issuer's metadata or answer breaks what the client requires |
+| `HTTP_FAILED`, `HTTP_STATUS` | The issuer could not be reached, or answered a non-2xx status |
+| `CONFIG_INVALID`, `CLIENT_SECRET_UNAVAILABLE`, `LISTEN_FAILED`, `BROWSER_OPEN_FAILED`, `TIMEOUT` | Local: configuration, the secret source, the loopback listener, the browser, the native sign-in's time limit |
 
 ---
 
