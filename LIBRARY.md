@@ -29,7 +29,7 @@ This document lists every exported identifier in dxlib — types, constants, var
 | `task` | `github.com/donnyhardyanto/dxlib/task` | Background task scheduler (once / always / none) |
 | `app` | `github.com/donnyhardyanto/dxlib/app` | Application lifecycle — wires all subsystems, handles start/stop |
 | `module` | `github.com/donnyhardyanto/dxlib/module` | Base type for extensible components |
-| `object_storage` | `github.com/donnyhardyanto/dxlib/object_storage` | MinIO-based object storage client |
+| `object_storage` | `github.com/donnyhardyanto/dxlib/object_storage` | Object storage on any S3-compatible server (own SigV4 client, no MD5) |
 | `language` | `github.com/donnyhardyanto/dxlib/language` | Multi-language translation (id/en) |
 | `time` | `github.com/donnyhardyanto/dxlib/time` | Timezone-aware day boundary calculations |
 | `types` | `github.com/donnyhardyanto/dxlib/types` | API parameter type constants shared across packages |
@@ -1113,40 +1113,101 @@ Base type for extensible components (handlers, domain modules). Embed `DXModule`
 
 **Import:** `github.com/donnyhardyanto/dxlib/object_storage`
 
-MinIO object storage client. Manages bucket connections. Integrates with `configuration.Manager`.
+Object storage on any S3-compatible server (SeaweedFS, which we run; the last MinIO Community Edition release; AWS
+S3 and the like). Manages bucket connections and integrates with `configuration.Manager`. It carries its own small
+S3 client: `net/http`, AWS Signature Version 4 (HMAC-SHA256), every payload hashed with SHA-256
+(`x-amz-content-sha256`), never a `Content-MD5` header, and no MD5 code in the build. Addressing is path-style
+(`<scheme>://<address>/<bucket>/<key>`) and the key is sent as given, so objects written by releases built on
+minio-go keep their names.
+
+`dxlib.object_storage` is the universal name: tracer `dxlib.object_storage`, spans `object_storage.<operation>`
+(`PutObject`, `GetObject`), attributes `object_storage.operation` and `object_storage.bucket`, `peer.service` `s3`,
+and error strings `OBJECT_STORAGE_*`.
+
+MINIO_* error strings: last in v1.137.0; from the release after it they are OBJECT_STORAGE_*:
+
+| Until v1.137.0 | From the next release |
+|---|---|
+| `MINIO_CLIENT_CONNECT_ERROR` | `OBJECT_STORAGE_CLIENT_CONNECT_ERROR` |
+| `MINIO_ERROR` | `OBJECT_STORAGE_ERROR` (now also names the HTTP status) |
+| `MINIO_OBJECT_STAT_ERROR` | `OBJECT_STORAGE_OBJECT_STAT_ERROR` |
+
+### Configuration
+
+One entry per storage under the `object_storage` configuration: `address` (host or host:port, no scheme),
+`user_name`, `password`, `bucket_name`, `base_path`, `use_ssl`, `is_connect_at_start`, `must_connected`, and,
+optional, `type` (`"s3"`, the default; `"minio"` is deprecated, see [Deprecated](#deprecated)) and `region`
+(signing region, default `us-east-1`). An unknown `type` is logged as `OBJECT_STORAGE_TYPE_UNKNOWN` and used as S3.
 
 ### Types
 
-**`DXObjectStorageType`** — `UnknownObjectStorageType`, `Minio`.
+**`DXObjectStorageType`** — `UnknownObjectStorageType`, `S3` (and the deprecated `Minio`, equal to `S3`).
 
 **`DXObjectStorage`** — One storage connection.
 | Field | Description |
 |---|---|
 | `NameId` | Logical name |
-| `ObjectStorageType` | Storage backend type |
-| `Address` | MinIO server address |
-| `UserName`, `Password` | Auth credentials |
+| `ObjectStorageType` | Storage protocol; `S3` |
+| `Address` | S3 server address, host or host:port |
+| `UserName`, `Password` | Access key and secret key |
 | `BasePath` | Path prefix for all operations |
-| `UseSSL` | TLS connection |
+| `UseSSL` | https when true |
+| `Region` | Signing region; `us-east-1` when empty |
 | `BucketName` | Target bucket |
 | `IsConnectAtStart`, `MustConnected` | Connection behavior |
 | `Connected` | Current state |
-| `Client *minio.Client` | Active MinIO client |
+| `Client *S3Client` | Active S3 client (was `*minio.Client` up to v1.137.0) |
 
-**`DXObjectStorageManager`** — Manages multiple storage instances. Methods parallel `DXDatabaseManager`: `NewObjectStorage`, `LoadFromConfiguration`, `ConnectAllAtStart`, `ConnectAll`, `DisconnectAll`.
+**`DXObjectStorageManager`** — Manages multiple storage instances. Methods parallel `DXDatabaseManager`: `NewObjectStorage`, `LoadFromConfiguration`, `ConnectAllAtStart`, `ConnectAll`, `DisconnectAll`, `FindObjectStorageAndReceiveObject`, `FindObjectStorageAndSendObject`.
+
+**`DXObjectStorage` methods** — `Connect`, `Disconnect`, `ApplyFromConfiguration`;
+`UploadStream(ctx, reader, objectName, originalFilename, contentType, disableMultipart, objectSize) (*UploadInfo, error)`
+creates the bucket when missing and stores the object (`objectSize` -1 when unknown; tag `original-filename`);
+`DownloadStream(ctx, objectName) (*Object, error)` fetches it, a missing one being an `*ErrorResponse` with `Code`
+`NoSuchKey`; `ReceiveStreamObject` and `SendStreamObject` do the same for an API request, the latter answering 404
+`OBJECT_NOT_FOUND` for a missing object.
+
+**`S3Client`** — The S3 client. `NewS3Client(endpoint string, opts S3ClientOptions) (*S3Client, error)`;
+`S3ClientOptions{AccessKey, SecretKey, Secure, Region, HTTPClient}`. Methods: `BucketExists(ctx, bucket) (bool,
+error)` (a 404 is false with no error), `MakeBucket(ctx, bucket) error`, `GetObject(ctx, bucket, key) (*Object,
+error)`, `PutObject(ctx, bucket, key, reader, size, PutObjectOptions) (UploadInfo, error)`. An object up to one part
+goes in one PUT; a longer one in parts, each hashed before it is sent, so an upload holds one part in memory; a
+failed multipart upload is aborted. `PutObjectOptions{ContentType, UserTags, DisableMultipart, PartSize}`; with
+`DisableMultipart` a body longer than one part is spooled to a temporary file so its SHA-256 can be signed.
+
+**`UploadInfo`** — `Bucket`, `Key`, `ETag`, `Size`, `UploadID`, `Parts` (0 for a single PUT).
+
+**`Object`** — `io.ReadCloser` over the object; `Stat() (ObjectInfo, error)`.
+
+**`ObjectInfo`** — `Key`, `Size` (-1 when unknown), `ContentType`, `ETag`, `LastModified`, `UserMetadata`
+(`x-amz-meta-*` keyed in lower case without the prefix, RFC 2047 values decoded).
+
+**`ErrorResponse`** — An S3 error answer: `StatusCode`, `Code` (`NoSuchKey`, `NoSuchBucket`,
+`SignatureDoesNotMatch`, ...), `Message`, `BucketName`, `Key`, `Resource`, `RequestID`, `Operation`.
 
 ### Functions
 
 | Function | Description |
 |---|---|
-| `StringToDXObjectStorageType(v string) DXObjectStorageType` | Parses `"minio"` to enum. |
+| `StringToDXObjectStorageType(v string) DXObjectStorageType` | Parses `"s3"` (any case) to `S3`; the deprecated `"minio"` also to `S3`, with one deprecation line per process. |
+| `NewS3Client(endpoint string, opts S3ClientOptions) (*S3Client, error)` | Refuses an empty endpoint or one with a scheme or a path. |
 
-### Variables
+### Constants and variables
 
 | Identifier | Description |
 |---|---|
+| `DefaultRegion` | `"us-east-1"`. |
 | `Manager` | `var DXObjectStorageManager` — Global instance. |
-| `UnknownSizePartSizeBytes` | `var uint64` — Part size of an upload whose length is not known (a chunked body); 16 MiB by default. It is the memory one such upload holds; an object of unknown length can reach 10000 parts of it. |
+| `UnknownSizePartSizeBytes` | `var uint64` — Part size of an upload (16 MiB by default): the memory one upload holds, and the largest object sent in one PUT. A known size that would need more than 10000 parts gets a larger part. |
+| `ObjectStorageMaxFileSizeBytes` | `var int`. |
+| `UseDeprecatedMinioTracingNames` | `var bool` — Deprecated, see [Deprecated](#deprecated). |
+
+### Integration tests
+
+`go test -tags integration ./object_storage` against the server named by `DXLIB_S3_ENDPOINT`,
+`DXLIB_S3_ACCESS_KEY` and `DXLIB_S3_SECRET_KEY`. `object_storage/testdata/integration/run.sh` (bash, Podman) starts
+SeaweedFS 4.56, pinned by digest, with signed access only, and runs them against it. MinIO CE is not tested: it
+publishes no image any more.
 
 ---
 
@@ -1636,3 +1697,17 @@ HTTP test helpers for integration tests. Not for production code.
 | Identifier | Description |
 |---|---|
 | `Counter` | `var int` — Incrementing test counter for generating unique test data. |
+
+---
+
+## Deprecated
+
+Kept for backward compatibility only. Each is marked `Deprecated:` in the code and will be removed in December
+2028.
+
+| Package | Identifier | Use instead |
+|---|---|---|
+| `object_storage` | configuration value `"minio"` for `type` (and in `StringToDXObjectStorageType`) | `"s3"`. It parses to `S3` and logs one deprecation line per process. |
+| `object_storage` | `const Minio` | `S3` (the same value, 1). |
+| `object_storage` | `var UseDeprecatedMinioTracingNames` (opt-in, false by default) | the default names. Set to true, object_storage traces and measures under its old names: tracer `dxlib.minio`, spans `minio.<operation>`, attributes `minio.operation` and `minio.bucket`, `peer.service` `minio`. Each operation is one span under one set of names, never both. |
+| `object_storage` | `minioOtelStart` (unexported; used by the opt-in) | `dxlib.object_storage` names. |

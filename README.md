@@ -19,6 +19,26 @@ Released under the MIT License; see [LICENSE](LICENSE). Third-party credits are 
 Every change a consumer can notice, newest release first: what it did before, what it does now, who is
 affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.md) hold the detail.
 
+### Next release after v1.137.0
+
+- **`object_storage` without minio-go. Breaking at compile time for code that used the MinIO types.** Before: the
+  package was built on minio-go, which brought an MD5 implementation (minio/md5-simd) into every consumer's build.
+  Now: a small S3 client of its own (SigV4 with SHA-256 payload hashes, no `Content-MD5`), working with any
+  S3-compatible server. Affected, and what to do:
+  - `DXObjectStorage.Client` is `*object_storage.S3Client` (was `*minio.Client`): build one with
+    `object_storage.NewS3Client(address, object_storage.S3ClientOptions{AccessKey, SecretKey, Secure, Region})`.
+  - `UploadStream` returns `*object_storage.UploadInfo` (was `*minio.UploadInfo`); `Size` is still there.
+  - `DownloadStream` returns `*object_storage.Object` (was `*minio.Object`): read and close it as before;
+    `Stat()` gives `ObjectInfo`. A missing object is now an error from `DownloadStream` itself
+    (`*object_storage.ErrorResponse`, `Code` `NoSuchKey`); `SendStreamObject` still answers 404 `OBJECT_NOT_FOUND`.
+  - Error strings: `MINIO_CLIENT_CONNECT_ERROR`, `MINIO_ERROR` and `MINIO_OBJECT_STAT_ERROR` are
+    `OBJECT_STORAGE_CLIENT_CONNECT_ERROR`, `OBJECT_STORAGE_ERROR` and `OBJECT_STORAGE_OBJECT_STAT_ERROR`. Change any
+    log alert or test that matches the old text.
+  - Traces and metrics are named `dxlib.object_storage` / `object_storage.*`; set
+    `object_storage.UseDeprecatedMinioTracingNames = true` to keep the old `dxlib.minio` names for now.
+  - Configuration is unchanged; `type` and `region` are new optional keys. See
+    [Deprecations and migrations](#deprecations-and-migrations).
+
 ### Next release after v1.136.0
 
 - **BUG-142, `db.Count` HAVING (`databases/db`). Breaking at compile time.** Before: `db.Count` took
@@ -568,6 +588,24 @@ same way, citing this entry, provided its own govulncheck run shows the same: op
 Trivy has no reachability filter and does not read the allowlist, so an accepted finding is also
 listed in `.trivyignore` with its review date as the expiry (`GO-2026-5932 exp:2027-04-05`). When the
 entry expires Trivy reports the finding again, which is the prompt to review it.
+
+## Deprecations and migrations
+
+### `object_storage`: from MinIO to any S3-compatible server
+
+- `object_storage` works with any S3-compatible server: SeaweedFS is what we run, and the last MinIO Community
+  Edition release is expected to work (it is no longer tested here: it publishes no image any more). It sends no `Content-MD5` and has no MD5 code in its build.
+- `dxlib.object_storage` is the universal name: tracer `dxlib.object_storage`, spans `object_storage.<operation>`,
+  attributes `object_storage.operation` and `object_storage.bucket`, error strings `OBJECT_STORAGE_*`, storage
+  type `S3` and configuration value `"s3"`.
+- MINIO_* error strings: last in v1.137.0; from the release after v1.137.0 they are OBJECT_STORAGE_*:
+  `MINIO_CLIENT_CONNECT_ERROR` -> `OBJECT_STORAGE_CLIENT_CONNECT_ERROR`, `MINIO_ERROR` -> `OBJECT_STORAGE_ERROR`,
+  `MINIO_OBJECT_STAT_ERROR` -> `OBJECT_STORAGE_OBJECT_STAT_ERROR`. There is no alias.
+- Deprecated, deleted in December 2028: the `"minio"` configuration value (it parses to `S3` and logs one
+  deprecation line), the `Minio` const (equal to `S3`) and the `dxlib.minio` tracing names, which are opt-in only
+  through `object_storage.UseDeprecatedMinioTracingNames`.
+- The full list and the API: [LIBRARY.md, `object_storage`](LIBRARY.md#object_storage) and
+  [LIBRARY.md, Deprecated](LIBRARY.md#deprecated).
 
 ## Releasing
 

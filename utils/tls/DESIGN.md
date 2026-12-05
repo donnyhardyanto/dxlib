@@ -1371,7 +1371,7 @@ which produces the same error).
   `BuildClientConfig` from a `tls` block in the redis configuration.
 - PostgreSQL: pgx `sslmode=verify-full` with `sslrootcert`/`sslcert`/`sslkey`
   in the connection string, or `pgx.ConnConfig.TLSConfig` from the same builder.
-- MinIO / `object_storage`: `minio.Options.Transport` from
+- `object_storage`: `S3ClientOptions.HTTPClient` (its `Transport`) from
   `utilsHttpClient.Transport()`.
 - Vault API client: `vault/api.Config.ConfigureTLS` from the same block.
 - OTLP exporters: `otlptracehttp.WithTLSClientConfig` / `otlpmetrichttp`
