@@ -2,8 +2,9 @@
 # Runs the object_storage integration tests (go test -tags integration)
 # against SeaweedFS's S3 gateway, signed access only, in a container pinned
 # by digest. (MinIO CE publishes no image any more and is not tested here.)
-# Containers run through `agentq podman` (set PODMAN_CMD to override, e.g.
-# "podman") and are removed on exit.
+# Containers run through `agentq podman` on macOS and the host's own podman
+# on Linux, where podman needs no VM (set PODMAN_CMD to override); they are
+# removed on exit.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -11,7 +12,14 @@ root=$(cd "$here/../../.." && pwd)
 
 SEAWEEDFS_IMAGE="docker.io/chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d"
 
-read -r -a podman_cmd <<<"${PODMAN_CMD:-agentq podman}"
+if [[ -z "${PODMAN_CMD:-}" ]]; then
+  if [[ "$(uname -s)" == Linux ]]; then
+    PODMAN_CMD=podman
+  else
+    PODMAN_CMD="agentq podman"
+  fi
+fi
+read -r -a podman_cmd <<<"$PODMAN_CMD"
 pm() { "${podman_cmd[@]}" "$@"; }
 
 access_key="dxlibtest"
