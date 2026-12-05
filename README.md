@@ -36,7 +36,9 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
     log alert or test that matches the old text.
   - Traces and metrics are named `dxlib.object_storage` / `object_storage.*` (were `dxlib.minio` / `minio.*`), with
     `peer.service` `s3` (was `minio`); there is no option to keep the old names. Move dashboards and alerts.
-  - The storage type const `Minio` is `S3` (the same value, 1), and `DXObjectStorageType.String()` gives `"s3"`.
+  - The storage type const `object_storage.Minio` is removed (code that names it no longer compiles): use `S3`,
+    which has the same value, 1. `DXObjectStorageType.String()` gives `"s3"` (was `"minio"`), and
+    `StringToDXObjectStorageType("minio")` returns `UnknownObjectStorageType` (was `Minio`, 1).
   - Configuration is unchanged; `type` (`"s3"`) and `region` are new optional keys. A `type` of `"minio"` is
     not known: it is logged as `OBJECT_STORAGE_TYPE_UNKNOWN` and the storage is used as S3. See
     [Deprecations and migrations](#deprecations-and-migrations).
