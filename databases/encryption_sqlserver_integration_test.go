@@ -1,0 +1,99 @@
+//go:build integration
+
+package databases
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/donnyhardyanto/dxlib/base"
+	"github.com/donnyhardyanto/dxlib/databases/db"
+	_ "github.com/microsoft/go-mssqldb"
+)
+
+// TestSQLServerDecryptExpressionsReadBackTheText encrypts a text with a
+// non-ASCII character through encryptExpr on a live SQL Server and reads it
+// back through both decrypt expressions: decryptExpr (this package) and
+// db.DecryptExpression. go-mssqldb sends a Go string as NVARCHAR, so the
+// encrypted bytes are UTF-16; each expression must return the text as it was
+// written (BUG-147).
+//
+// It runs when DXLIB_MODELS_IT_SQLSERVER_DSN is set, as
+// databases/models/testdata/integration/run.sh sets it.
+func TestSQLServerDecryptExpressionsReadBackTheText(t *testing.T) {
+	dsn := os.Getenv("DXLIB_MODELS_IT_SQLSERVER_DSN")
+	if dsn == "" {
+		t.Skip("DXLIB_MODELS_IT_SQLSERVER_DSN not set")
+	}
+	sqlDB, err := sql.Open("sqlserver", dsn)
+	if err != nil {
+		t.Fatalf("sql.Open(sqlserver): %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	// SQL Server refuses logins (error 18456) while it upgrades msdb on
+	// first start: wait up to five minutes, as the models tests do.
+	deadline := time.Now().Add(5 * time.Minute)
+	for {
+		if err = sqlDB.Ping(); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("SQL Server: no answer within 5 minutes: %v", err)
+		}
+		time.Sleep(2 * time.Second)
+	}
+
+	// SESSION_CONTEXT and a #temp table belong to one session: hold one
+	// connection for every statement (go-mssqldb resets a pooled one).
+	ctx := context.Background()
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		t.Fatalf("db.Conn: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	const (
+		sessionKey = "app.encryption_key"
+		key        = "test key one"
+		text       = "Adà Lovelace, Zürich ü"
+	)
+	dbType := base.DXDatabaseTypeSQLServer
+
+	if _, err := conn.ExecContext(ctx, "EXEC sp_set_session_context @key = @p1, @value = @p2", sessionKey, key); err != nil {
+		t.Fatalf("sp_set_session_context: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, "CREATE TABLE #bug147 (id INT PRIMARY KEY, name_encrypted VARBINARY(MAX))"); err != nil {
+		t.Fatalf("CREATE TABLE #bug147: %v", err)
+	}
+	insert := fmt.Sprintf("INSERT INTO #bug147 (id, name_encrypted) VALUES (1, %s)", encryptExpr(dbType, 1, sessionKey))
+	if _, err := conn.ExecContext(ctx, insert, text); err != nil {
+		t.Fatalf("%s: %v", insert, err)
+	}
+
+	for _, c := range []struct {
+		name string
+		expr string
+	}{
+		{"databases.decryptExpr", decryptExpr(dbType, "name_encrypted", sessionKey)},
+		{"db.DecryptExpression", db.DecryptExpression(dbType, "name_encrypted", sessionKey)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			q := fmt.Sprintf("SELECT %s FROM #bug147 WHERE id = 1", c.expr)
+			var got sql.NullString
+			if err := conn.QueryRowContext(ctx, q).Scan(&got); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+			if !got.Valid {
+				t.Fatalf("%s: got NULL, want %q", q, text)
+			}
+			if got.String != text {
+				t.Errorf("%s:\n got  %q\n want %q", q, got.String, text)
+			}
+		})
+	}
+}
