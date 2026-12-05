@@ -3,7 +3,6 @@
 package models
 
 import (
-	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -162,30 +161,6 @@ func itReadErr(db *sql.DB, dbType base.DXDatabaseType, table *ModelDBTable, id i
 	q := fmt.Sprintf("SELECT %s, name_hash FROM %s WHERE id = %s", decrypt, table.referenceName(dbType), itPlaceholder(dbType, 1))
 	var name sql.NullString
 	var hash []byte
-	if dbType == base.DXDatabaseTypeSQLServer {
-		// go-mssqldb resets the session (sp_reset_connection) each time the
-		// pool hands a connection out again, which clears SESSION_CONTEXT
-		// (BUG-146): set the key on one held connection and read on it.
-		ctx := context.Background()
-		conn, err := db.Conn(ctx)
-		if err != nil {
-			return name, nil, fmt.Errorf("%s: db.Conn: %w", dbType, err)
-		}
-		defer func() { _ = conn.Close() }()
-		for k, v := range map[string]string{"app.encryption_key": itKey, "app.hash_salt": itSalt} {
-			s, args, err := BuildSetSessionConfigSQL(dbType, k, v)
-			if err != nil {
-				return name, nil, fmt.Errorf("%s: %w", dbType, err)
-			}
-			if _, err := conn.ExecContext(ctx, s, args...); err != nil {
-				return name, nil, fmt.Errorf("%s: %s: %w", dbType, s, err)
-			}
-		}
-		if err := conn.QueryRowContext(ctx, q, id).Scan(&name, &hash); err != nil {
-			return name, nil, fmt.Errorf("%s: %s: %w", dbType, q, err)
-		}
-		return name, hash, nil
-	}
 	if err := db.QueryRow(q, id).Scan(&name, &hash); err != nil {
 		return name, nil, fmt.Errorf("%s: %s: %w", dbType, q, err)
 	}
