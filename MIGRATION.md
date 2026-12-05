@@ -4,8 +4,9 @@ How to move a consumer of dxlib from an old version to a newer one, one release 
 release that changed the exported API or what a running consumer does. Releases not listed changed neither (see
 [CHANGELOG.md](CHANGELOG.md), which also names the sources and how tags are ordered).
 
-**Covered so far: v1.3.0 to v1.63.0.** Sections for v1.64.0 and later are not written yet; past v1.63.0, follow
-README.md ("Behaviour changes", "Deprecations and migrations") and the tag messages until they are.
+**Covered so far: v1.3.0 to v1.102.0**, including the v1.27.2 to v1.27.12 maintenance tags. Sections for
+v1.103.0 and later are not written yet; past v1.102.0, follow README.md ("Behaviour changes", "Deprecations and
+migrations") and the tag messages until they are.
 
 Every section has the same parts, so it can be followed mechanically:
 
@@ -39,6 +40,8 @@ Signatures below are copied from the tags' own source; `...` stands for argument
 | v1.24.0 | v1.25.0 | [v1.25.0](#v1250) |
 | v1.25.0 to v1.26.0 | v1.27.0 | [v1.27.0](#v1270) |
 | v1.27.0 | v1.28.0 | [v1.28.0](#v1280) |
+| v1.27.0 | v1.27.2 to v1.27.12 | [v1.27.2](#v1272) |
+| v1.27.2 to v1.27.12 | v1.28.0 | [v1.28.0](#v1280), then onward from there |
 | v1.28.0 | v1.29.0 | [v1.29.0](#v1290) |
 | v1.29.0 | v1.30.0 | [v1.30.0](#v1300) |
 | v1.30.0 to v1.31.0 | v1.32.0 | [v1.32.0](#v1320) |
@@ -53,6 +56,28 @@ Signatures below are copied from the tags' own source; `...` stands for argument
 | v1.57.0 | v1.58.0 | [v1.58.0](#v1580) |
 | v1.58.0 to v1.59.0 | v1.60.0 | [v1.60.0](#v1600) |
 | v1.60.0 | v1.61.0 | [v1.61.0](#v1610) |
+| v1.61.0 to v1.64.0 | v1.65.0 | [v1.65.0](#v1650) |
+| v1.65.0 | v1.66.0 to v1.72.0: do not stop there if the consumer imports `database/protected/utils`, `database2*`, `sso` or `table2`; go to v1.73.0 directly | [v1.66.0](#v1660), then [v1.68.0](#v1680), [v1.72.0](#v1720), [v1.73.0](#v1730) together |
+| v1.65.0 to v1.67.0 | v1.68.0 | [v1.68.0](#v1680) |
+| v1.68.0 to v1.71.0 | v1.72.0 | [v1.72.0](#v1720) |
+| v1.72.0 | v1.73.0 | [v1.73.0](#v1730) |
+| v1.73.0 | v1.74.0 | [v1.74.0](#v1740) |
+| v1.74.0 | v1.75.0 | [v1.75.0](#v1750) |
+| v1.75.0 to v1.77.4 | v1.77.5 | [v1.77.5](#v1775) |
+| v1.77.5 to v1.77.7 | v1.78.0 | [v1.78.0](#v1780) |
+| v1.78.0 | v1.79.0 | [v1.79.0](#v1790) |
+| v1.79.0 | v1.80.0 | [v1.80.0](#v1800) |
+| v1.80.0 to v1.81.0 | v1.82.0 | [v1.82.0](#v1820) |
+| v1.82.0 | v1.90.0 | [v1.90.0](#v1900) |
+| v1.90.0 | v1.91.0 | [v1.91.0](#v1910) |
+| v1.91.0 | v1.92.0 | [v1.92.0](#v1920) |
+| v1.92.0 | v1.92.2 | [v1.92.2](#v1922) |
+| v1.92.2 to v1.93.0 | v1.93.1 | [v1.93.1](#v1931) |
+| v1.93.1 | v1.94.0 | [v1.94.0](#v1940) |
+| v1.94.0 to v1.95.0 | v1.96.0 | [v1.96.0](#v1960) |
+| v1.96.0 to v1.97.0 | v1.98.0 | [v1.98.0](#v1980) |
+| v1.98.0 to v1.100.1 | v1.101.0 | [v1.101.0](#v11010) |
+| v1.101.0 | v1.102.0 | none: no breaking change recorded |
 
 The pre-releases v1.45.0-dev to v1.47.0-dev sit on the path from v1.44.0 to v1.48.0; a consumer on v1.44.0 can go
 straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
@@ -259,6 +284,22 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
   package keeps `SQLFile` with `GetQueries`, `GetFiles` and `Clear`, but not `ExecuteSQL`, and is itself removed in
   v1.28.0. Write the SQL to a file and load it with `f.File(path)`, or run the statements yourself.
 - **Data or deployment steps**: none.
+
+## v1.27.2
+
+- **What changed**: maintenance tags v1.27.2 to v1.27.12, branched from v1.27.0, build the SQL Server connection
+  string as a URL, `sqlserver://user:password@address?database=name&<connection options>`, and no longer add
+  `encrypt=disable`. v1.27.5 to v1.27.11 also write the database password to the log.
+- **Who is affected**: consumers pinned to the v1.27 line that connect to SQL Server; anyone who ran v1.27.5 to
+  v1.27.11 with any database and kept its logs.
+- **How to detect it**: connecting to a SQL Server that does not support TLS fails at start, since the driver
+  encrypts at least the login unless `encrypt=disable` is set; `grep -n 'password=\|:.*@' <log files>` on logs from those tags shows the connection string.
+- **Before**: database configuration with no `connection_options`, relying on the added `encrypt=disable`.
+- **After**: put the options in the database's configuration, for example `connection_options: encrypt=disable`;
+  use v1.27.12, which no longer logs the connection string. The exported API is identical to v1.27.0.
+- **Data or deployment steps**: if logs from v1.27.5 to v1.27.11 were kept or shipped anywhere, change the database
+  passwords they contain and remove those logs. To rejoin the main line, go from any v1.27.x tag to v1.28.0 and
+  follow the sections from v1.28.0 on: v1.28.0 has the SQL Server string in its `server=...;port=...` form again.
 
 ## v1.28.0
 
@@ -485,9 +526,319 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
   check the response already written and the dxlib log.
 - **Before**: `if err := t.RequestCreate(aepr); err != nil { ... }` caught a failed insert.
 - **After**: the same check never fires on these releases; call `t.DoCreate(aepr, values)` or `t.DoEdit(aepr, id,
-  values)` directly where the error is needed. Later releases return the error again.
+  values)` directly where the error is needed. From v1.68.0 `RequestCreate` returns its errors again, except a
+  failed insert, which it answers `409` and returns `nil` (see v1.68.0); from v1.72.0 `RequestEdit` and
+  `RequestEditByUid` return theirs (see v1.72.0).
 - **Data or deployment steps**: none. New request parameter types `int64p`, `float64p`, `float32p` (above 0) and
   `float64zp`, `float32zp` (0 or above) are available.
+
+## v1.65.0
+
+- **What changed**: `log.DXLog.Error`, `Errorf` and `LogText` take the error; the `log.OnError` hook gains a first
+  parameter, `errPrev error`; package `table2` is reshaped.
+- **Who is affected**: callers of `Error`, `Errorf`, `LogText`; consumers that set `log.OnError`; users of `table2`
+  (`DXProperyTable2` is spelled `DXPropertyTable2` there).
+- **How to detect it**: compile errors `not enough arguments in call to log.Log.Error`, `cannot use "..." (untyped
+  string constant) as error value in argument to log.Log.Errorf`, `cannot use func(...) as func(errPrev error, ...)
+  value in assignment`.
+- **Before**: `log.Log.Error("text")`; `log.Log.Errorf("failed %s", x)`; `l.LogText(severity, location, text)`;
+  `log.OnError = func(severity log.DXLogLevel, location, text, stack string) error { ... }`.
+- **After**: `log.Log.Error("text", err)`; `log.Log.Errorf(err, "failed %s", x)` (`nil` when there is no error);
+  `l.LogText(err, severity, location, text)`; `log.OnError = func(errPrev error, severity log.DXLogLevel, location,
+  text, stack string) error { ... }`.
+- **Data or deployment steps**: none.
+
+## v1.66.0
+
+- **What changed**: from v1.66.0 to v1.72.0 several packages do not compile (syntax errors):
+  `database/protected/utils`, `database2` and its `db`, `db/raw`, `db/utils` (and `sqlchecker` in v1.66.0 and
+  v1.67.0), `sso`, `table2`; in v1.72.0 still `database/protected/utils` and `sso`. v1.73.0 compiles again.
+- **Who is affected**: consumers that import any of these, directly or through another dxlib package.
+- **How to detect it**: `go build` fails inside the dxlib module with `syntax error` in a file of those packages.
+- **Before**: a consumer on v1.65.0 that imports them.
+- **After**: do not stop on v1.66.0 to v1.72.0: go from v1.65.0 straight to v1.73.0 and apply the v1.68.0, v1.72.0
+  and v1.73.0 sections together. Consumers that import none of them can take each tag.
+- **Data or deployment steps**: none.
+
+## v1.68.0
+
+- **What changed**: `db.IsConnectionError` (package `database/protected/db`) is removed; a failed insert in
+  `table.DXTable.DoCreate` and `table.DXRawTable.RequestDoCreate` is answered `409` and the handler returns `nil`;
+  `RequestCreate`'s other errors are returned again.
+- **Who is affected**: callers of `db.IsConnectionError`; clients and handlers that expect a failed create to come
+  back as an error (status `500` from the framework) instead of `409`.
+- **How to detect it**: compile error `undefined: db.IsConnectionError`; at run time a duplicate or refused insert
+  answers `409` with the database error text in `reason` and `reason_message`.
+- **Before**: `if db.IsConnectionError(err) { ... }`.
+- **After**: `if e := db.CheckDatabaseError(err); e != nil && e.Error() == "ERROR_DB_NOT_CONNECTED" { ... }`;
+  `db.IsDuplicateKeyError(err)` tells a unique-key violation. Clients that handled a failed create treat `409` as
+  that failure.
+- **Data or deployment steps**: none.
+
+## v1.72.0
+
+- **What changed**: `table.DXRawTable.RequestEdit` and `RequestEditByUid` return the edit error again (dropped from
+  v1.61.0 to v1.71.0).
+- **Who is affected**: consumers that worked around the v1.61.0 change and now get the error twice, or that treat
+  any returned error as fatal.
+- **How to detect it**: at run time, a failed edit is returned by the handler again (and answered by the framework
+  as an error).
+- **Before**: `t.RequestEdit` returned `nil` on a failed edit; a consumer called `t.DoEdit` itself to see the error.
+- **After**: `if err := t.RequestEdit(aepr); err != nil { ... }` catches it; the direct `DoEdit` call can go.
+- **Data or deployment steps**: none.
+
+## v1.73.0
+
+- **What changed**: renames: `database_type.MySQL` to `MariaDB` (`String()` is `"mariadb"`), two request getters,
+  one property-table getter and nine `utils` helpers.
+- **Who is affected**: callers of the old names; code that compares `DatabaseType.String()` with `"mysql"`.
+- **How to detect it**: compile errors `undefined: database_type.MySQL`, `aepr.GetParameterValueAsArrayOfInt64
+  undefined`, `undefined: utils.ArrayStringToJSON` and the like; at run time a `String() == "mysql"` check is false.
+- **Before** and **After** (old name, then new name):
+  `database_type.MySQL` → `database_type.MariaDB`;
+  `GetParameterValueAsArrayOfInt64` → `GetParameterValueAsInt64s`;
+  `GetParameterValueAsArrayOfString` → `GetParameterValueAsStrings`;
+  `DXPropertyTable.GetAsStringDefault` → `GetAsStringOrDefault`;
+  `utils.ArrayFloat64ToJSON` → `Float64sToJSON`; `ArrayInt64ToArrayString` → `Int64sToStrings`;
+  `ArrayInt64ToJSON` → `Int64sToJSON`; `ArrayIntToJSON` → `IntsToJSON`; `ArrayOfStringIsContains` →
+  `StringsIsContain`; `ArrayStringToJSON` → `StringsToJSON`; `GetMapValueFromArrayOfJSON` → `GetMapValueFromJSONs`;
+  `IfStringInSlice` → `StringIsInSlice`; `StringArrayHasCommonItem` → `StringsHasCommonItem`.
+- **Data or deployment steps**: none. Configuration accepts both `mysql` and `mariadb` as the database type; the
+  driver name stays `mysql`.
+
+## v1.74.0
+
+- **What changed**: `go.mod` declares `go 1.25.1` (was `go 1.24.5`).
+- **Who is affected**: consumers built with a Go toolchain older than 1.25.1.
+- **How to detect it**: `go: module github.com/donnyhardyanto/dxlib@v1.74.0 requires go >= 1.25.1`, or Go
+  downloading a newer toolchain when `GOTOOLCHAIN` allows it.
+- **Before**: `go 1.24.x` in the consumer's `go.mod` and build images.
+- **After**: `go 1.25.1` or later in the consumer's `go.mod` (`go mod tidy` raises it) and its build images.
+- **Data or deployment steps**: update the Go version of CI and container builds.
+
+## v1.75.0
+
+- **What changed**: `WriteResponseAsErrorMessage` takes a third string, `reasonMsg`; `WriteResponseAndNewErrorf`
+  sends its message to the client in `reason_message`; `table.DXTable2`, `DXRawTable2`, `DXProperyTable2` leave
+  package `table`; the app also connects the `database2` databases at start.
+- **Who is affected**: callers of `WriteResponseAsErrorMessage`; endpoints whose `WriteResponseAndNewErrorf` text
+  must not reach the client; users of the `*2` table types from package `table`; deployments sized for one set of
+  database connections.
+- **How to detect it**: compile errors `not enough arguments in call to aepr.WriteResponseAsErrorMessage`,
+  `undefined: table.DXTable2`; at run time the formatted error text appears in responses, and the database sees
+  about twice the connections per process.
+- **Before**: `aepr.WriteResponseAsErrorMessage(http.StatusBadRequest, "INVALID")`; `var t *table.DXTable2`.
+- **After**: `aepr.WriteResponseAsErrorMessage(http.StatusBadRequest, "INVALID", "")`; `var t *table2.DXTable2`,
+  created with `table.Manager.NewTable2` (likewise `NewRawTable2`, `NewPropertyTable2`). Keep internal detail out
+  of `WriteResponseAndNewErrorf` messages.
+- **Data or deployment steps**: check the database's connection limit against the second connection set.
+
+## v1.77.5
+
+- **What changed**: `log.DXLog.LogText2` is removed; `table.DXTable.DoCreate` (and so `RequestCreate`) writes no
+  response on success, up to v1.82.0.
+- **Who is affected**: callers of `LogText2`; clients of `DXTable` create endpoints that read the new id from the
+  response.
+- **How to detect it**: compile error `l.LogText2 undefined`; at run time a successful create answers `200` with an
+  empty body.
+- **Before**: `l.LogText2(...)`; the client read `{"id": ...}` from the create response.
+- **After**: `l.LogText(err, severity, location, text, ...)`. To give the client the id on v1.77.5 to v1.82.0, write
+  a custom create endpoint that calls `t.DoCreate` and then `aepr.WriteResponseAsJSON(http.StatusOK, nil,
+  utils.JSON{"id": id})`, or go on to v1.90.0.
+- **Data or deployment steps**: none.
+
+## v1.78.0
+
+- **What changed**: package `remote_process/manager` is removed.
+- **Who is affected**: importers of that package.
+- **How to detect it**: `no required module provides package github.com/donnyhardyanto/dxlib/remote_process/manager`.
+- **Before**: `import "github.com/donnyhardyanto/dxlib/remote_process/manager"`.
+- **After**: no replacement in dxlib; keep a copy of the v1.77.7 package in the consumer if it is still needed.
+- **Data or deployment steps**: none.
+
+## v1.79.0
+
+- **What changed**: parameters sent in the `X-Var` header are validated like body and query parameters;
+  `object_storage.DXObjectStorage.UploadStream` creates a missing bucket.
+- **Who is affected**: clients that send endpoint parameters in `X-Var`; deployments whose storage account may not
+  create buckets.
+- **How to detect it**: at run time `422` `MANDATORY_PARAMETER_NOT_EXIST:<name>` or a `422` invalid value for a
+  request that used to pass; an upload error `FAILED_TO_CREATE_BUCKET`.
+- **Before**: a client sent incomplete or loosely typed values in `X-Var` and the endpoint took them.
+- **After**: send every mandatory parameter with the declared type; create the bucket beforehand or give the
+  storage account the right to create it.
+- **Data or deployment steps**: create the object-storage buckets, or grant bucket creation.
+
+## v1.80.0
+
+- **What changed**: `WriteResponseAsErrorMessage(statusCode, errorMsg, reasonMsg)` is renamed
+  `WriteResponseAsErrorMessageNotLoggedAsError` and returns an `error` (always `nil`).
+- **Who is affected**: its callers.
+- **How to detect it**: compile error `aepr.WriteResponseAsErrorMessage undefined`.
+- **Before**: `aepr.WriteResponseAsErrorMessage(code, "ERR", "reason")`.
+- **After**: `_ = aepr.WriteResponseAsErrorMessageNotLoggedAsError(code, "ERR", "reason")`.
+- **Data or deployment steps**: none. Logs written before v1.80.1 hold the `Authorization`, `Cookie` and API-key
+  headers of dumped requests; v1.80.1 leaves them out. Rotate credentials found in kept logs.
+
+## v1.82.0
+
+- **What changed**: `api.OnE2EEPrekeyPack` and `OnE2EEPrekeyUnPack` take the request first instead of the endpoint
+  type, and `OnE2EEPrekeyUnPack` also returns `preKeyData utils.JSON`; the `utils/http` content-type constants get a
+  `Request` prefix.
+- **Who is affected**: consumers that set the two E2EE hooks (added in v1.81.0); users of the content-type constants.
+- **How to detect it**: compile errors `cannot use func(method api.DXAPIEndPointType, ...) as func(aepr
+  *api.DXAPIEndPointRequest, ...) value in assignment`, `undefined: http.ContentTypeApplicationJSON`.
+- **Before**: `api.OnE2EEPrekeyUnPack = func(method api.DXAPIEndPointType, prekeyIndex, dataAsHexString string)
+  (lvs []*lv.LV, sharedKey2 []byte, edB0PrivateKey []byte, err error) { ... }`; `http.ContentTypeApplicationJSON`.
+- **After**: `api.OnE2EEPrekeyUnPack = func(aepr *api.DXAPIEndPointRequest, prekeyIndex, dataAsHexString string)
+  (lvs []*lv.LV, sharedKey2 []byte, edB0PrivateKey []byte, preKeyData utils.JSON, err error) { ... }` (return
+  `nil` for `preKeyData` when there is none), the same first parameter for `OnE2EEPrekeyPack`;
+  `http.RequestContentTypeApplicationJSON` (likewise `None`, `ApplicationOctetStream`,
+  `ApplicationXWwwFormUrlEncoded`, `MultiPartFormData`, `TextPlain`).
+- **Data or deployment steps**: none.
+
+## v1.90.0
+
+- **What changed**: the data layer is replaced: `database*`, `table*` and `type` packages give way to `databases`,
+  `tables`, `types` and `base`, with new signatures; `DXTable` create answers `200` with the new UID; error logs
+  include the decrypted request dump; `go 1.25.7`.
+- **Who is affected**: every consumer that uses dxlib's database or table packages; clients of `DXTable` create
+  endpoints; consumers built with Go older than 1.25.7.
+- **How to detect it**: `no required module provides package github.com/donnyhardyanto/dxlib/database` (and
+  `table`, `table2`, `database2`, `type`); after the imports move, `not enough arguments` and `assignment mismatch`
+  errors at each `Insert`, `Update`, `Delete`, `Select`, `Count` call.
+- **Before** and **After** (import paths and names):
+  `database.DXDatabase`, `database.Manager` → `databases.DXDatabase`, `databases.Manager`;
+  `database_type.PostgreSQL`, `SQLServer`, `Oracle`, `MariaDB` → `base.DXDatabaseTypePostgreSQL`,
+  `DXDatabaseTypeSQLServer`, `DXDatabaseTypeOracle`, `DXDatabaseTypeMariaDB`;
+  `db.FieldTypeMapping`, `FieldsOrderBy`, `RowsInfo` → `databases/db.DXDatabaseTableFieldTypeMapping`,
+  `DXDatabaseTableFieldsOrderBy`, `DXDatabaseTableRowsInfo`;
+  `table.DXTable`, `DXRawTable`, `DXPropertyTable`, `Manager` → `tables.DXTable`, `DXRawTable`, `DXPropertyTable`,
+  `Manager`; `table.Manager.NewTable(...)` → `tables.NewDXTableSimple(...)` (also `NewDXRawTableSimple`,
+  `NewDXPropertyTableSimple`): eight strings, then the encryption keys, unique-field groups, and the search,
+  order-by and filterable field lists; or `tables.NewDXTable(model)` from a `databases/models.ModelDBTable`;
+  `id, err := d.Insert(table, "id", values)` → `_, row, err := d.Insert(table, values, []string{"id"})`, the id in
+  `row["id"]`; `d.Update(table, set, where)` and `d.Delete(table, where)` take `returningFieldNames` last and also
+  return the returned rows; `d.Select(table, ftm, fields, where, join, orderBy, limit, forUpdate)` →
+  `d.Select(table, ftm, fields, where, join, groupBy, having, orderBy, limit, offset, forUpdate)` (`nil` for the new
+  ones); `d.Count(table, where, join)` returns `(int64, error)`;
+  `aepr.WriteResponseAsErrorMessageNotLoggedAsError(...)` → `aepr.WriteResponseAsErrorMessageNotLogged(...)` (no
+  result); `NewEndPoint`'s tenth argument (`responsePossibilities`, after `onWSLoop`),
+  `map[string]*api.DXAPIEndPointResponsePossibility{...}` → `&api.DXAPIEndPointResponsePossibilities{...}` with
+  values, not pointers; `utils.RandomData` →
+  `utils/crypto/rand`; `vault.DXHashicorpVault.ResolveAs*` and `VaultMapString` also return an `error`.
+  Read the exact parameter lists in the v1.90.0 source of `databases` and `tables` before converting each call.
+- **Data or deployment steps**: clients of `DXTable` create endpoints read the new row's UID from the response
+  under the table's UID field name (or the endpoint uses `RequestCreateReturnId` to answer the id); a failed insert
+  comes back as an error instead of `409`. Error logs carry decrypted request bodies until v1.98.0: restrict who can
+  read the logs, or move to v1.98.0. Raise the Go version of builds to 1.25.7.
+
+## v1.91.0
+
+- **What changed**: `vault.DXVaultInterface` and the `ResolveAs*` methods are removed (vault fields and parameters
+  take `*vault.DXHashicorpVault`); `databases/models` joins and view columns take `*ModelDBEntity`; the
+  `Build*SessionConfig*` helpers also return an `error`.
+- **Who is affected**: consumers that hold or pass a vault as `vault.DXVaultInterface` or implement it, callers of
+  `ResolveAs*`, users of `databases/models` joins, views and session-config helpers.
+- **How to detect it**: compile errors `undefined: vault.DXVaultInterface`, `v.ResolveAsString undefined`,
+  `cannot use t (variable of type *models.ModelDBTable) as *models.ModelDBEntity value`, `assignment mismatch: 1
+  variable but models.BuildSetSessionConfigSQL returns 2 values`.
+- **Before**: `var v vault.DXVaultInterface = ...`; `s, err := v.ResolveAsString(key)`;
+  `sql := models.BuildSetSessionConfigSQL(...)`.
+- **After**: `var v *vault.DXHashicorpVault = ...`; read the value with `v.GetStringOrDefault(key, "")` (from
+  v1.92.0 with a `ctx` first); `sql, err := models.BuildSetSessionConfigSQL(...)`; pass the table's entity
+  (`&t.ModelDBEntity` or the entity the model exposes) where a join or view column wants a `*ModelDBEntity`.
+- **Data or deployment steps**: none.
+
+## v1.92.0
+
+- **What changed**: data-access methods take a `context.Context` first: `databases.DXDatabase` and `DXDatabaseTx`,
+  `databases/db` and its `query` packages, the non-`Tx`, non-`Request`/`Do` methods of the `tables` types,
+  `redis.DXRedis`, `object_storage` streams, `vault.DXHashicorpVault` getters, `auth/simple`, `utils/http/client`,
+  and `api.DXAuditLogHandler`.
+- **Who is affected**: every caller of those methods, and consumers that set `DXAuditLogHandler`.
+- **How to detect it**: compile errors `not enough arguments in call to d.Select ... want (context.Context, ...)`
+  and `cannot use "..." (untyped string constant) as context.Context value`.
+- **Before**: `n, err := d.Count(table, where, nil)`; `v, err := r.Get(key)`.
+- **After**: `n, err := d.Count(ctx, table, where, nil)`; `v, err := r.Get(ctx, key)`: inside a handler pass the
+  request's context (`aepr.Request.Context()`), elsewhere the caller's context or `context.Background()`.
+- **Data or deployment steps**: none.
+
+## v1.92.2
+
+- **What changed**: `utils/security.HashPassword` and `HashPasswordToHexString` are removed; `go 1.26.1`.
+- **Who is affected**: their callers; consumers built with Go older than 1.26.1.
+- **How to detect it**: compile errors `undefined: security.HashPassword`; `requires go >= 1.26.1`.
+- **Before**: `h := security.HashPassword(p)`; `s := security.HashPasswordToHexString(p)`.
+- **After**: `h := security.HashSHA512([]byte(p))`; `s := hex.EncodeToString(security.HashSHA512([]byte(p)))`: the
+  same bytes, so stored hashes still match. For new passwords, `HashArgon2id` and `HashArgon2idVerify` are
+  available.
+- **Data or deployment steps**: raise the Go version of builds to 1.26.1. Stored SHA-512 hashes need no change.
+
+## v1.93.1
+
+- **What changed**: `api.DXAPIEndPointRequest.WriteResponseAndLogAsErrorf` and the six `tables.DXTable.Tx*NotDeletedAuto`
+  methods are removed.
+- **Who is affected**: their callers.
+- **How to detect it**: compile errors `aepr.WriteResponseAndLogAsErrorf undefined`, `t.TxGetByIdNotDeletedAuto
+  undefined`.
+- **Before**: `aepr.WriteResponseAndLogAsErrorf(code, reason, "text %s", x)`; `t.TxGetByIdNotDeletedAuto(dtx, id)`.
+- **After**: `err := fmt.Errorf("text %s", x); aepr.WriteResponseAndLogAsError(code, reason, err)` (it returns
+  nothing; return `err` yourself where the removed method's result was used); the removed `Auto` forms were
+  shorthands, so call what they called: `t.TxSelectOneAuto(dtx, fieldNames, utils.JSON{t.FieldNameForRowId: id},
+  nil, nil, nil)` for `TxGetByIdNotDeletedAuto`, `TxShouldSelectOneAuto` for the `TxShould*` forms, and
+  `t.FieldNameForRowUid` or `t.FieldNameForRowNameId` as the key for the `ByUid` and `ByNameId` forms. These keep
+  the decryption of encrypted columns; `TxGetByIdNotDeleted` and the like do not decrypt.
+- **Data or deployment steps**: none.
+
+## v1.94.0
+
+- **What changed**: `Upsert` and `TxUpsert` on `tables.DXRawTable` and `tables.DXTable` return a fourth value,
+  `isInsert bool`; `utils/crypto/x25519.GenerateKeyPair` returns `[]byte` slices; `go 1.26.4`.
+- **Who is affected**: callers of those; consumers built with Go older than 1.26.4.
+- **How to detect it**: compile errors `assignment mismatch: 3 variables but t.Upsert returns 4 values`, `cannot use
+  pub (variable of type []byte) as [32]byte value`; `requires go >= 1.26.4`.
+- **Before**: `res, id, err := t.Upsert(ctx, l, data, where)`; `pub, priv, err := x25519.GenerateKeyPair()` used as
+  `[32]byte`.
+- **After**: `res, id, isInsert, err := t.Upsert(ctx, l, data, where)` (`_` when the path does not matter);
+  treat the keys as `[]byte` (`copy(arr[:], pub)` where a `[32]byte` is needed).
+- **Data or deployment steps**: raise the Go version of builds to 1.26.4.
+
+## v1.96.0
+
+- **What changed**: `redis.DXRedis.Connection` changes type from `*redis.Ring` to `redis.UniversalClient`.
+- **Who is affected**: code that reads `Connection` as a `*redis.Ring` or calls `Ring`-only methods on it.
+- **How to detect it**: compile errors `cannot use r.Connection (variable of interface type redis.UniversalClient)
+  as *redis.Ring value`.
+- **Before**: `var ring *redis.Ring = r.Connection`.
+- **After**: `var c redis.UniversalClient = r.Connection`; for `Ring`-only calls, `if ring, ok :=
+  r.Connection.(*redis.Ring); ok { ... }` (false when Sentinel is configured).
+- **Data or deployment steps**: none; the configuration is unchanged unless Sentinel is wanted.
+
+## v1.98.0
+
+- **What changed**: error logs no longer include the decrypted request dump unless it is turned on.
+- **Who is affected**: operators who read decrypted request bodies in error logs (added in v1.90.0).
+- **How to detect it**: the log shows `(decrypted body logging disabled; set DXLIB_LOG_DECRYPTED_BODY=true to
+  enable)` where the dump was.
+- **Before**: the dump was always written.
+- **After**: for a debugging session only, start the process with `DXLIB_LOG_DECRYPTED_BODY=true` or call
+  `api.SetLogDecryptedBody(true)`.
+- **Data or deployment steps**: none. Logs written by v1.90.0 to v1.97.0 can hold decrypted request bodies: limit
+  who reads them and delete what is no longer needed.
+
+## v1.101.0
+
+- **What changed**: `types.APIParameterTypeID` changes value from `"ID"` to `"id"`; `types.DataTypeDecimal` is
+  deprecated in favour of `DataTypeMoney`.
+- **Who is affected**: endpoint parameters declared with the literal string `"ID"` as their type; new amount
+  columns.
+- **How to detect it**: `grep -rn '"ID"' --include=*.go .` in the consumer, at parameter-type positions; at run time
+  those parameters no longer validate as identifiers.
+- **Before**: `{NameId: "id", Type: "ID", ...}`.
+- **After**: `{NameId: "id", Type: types.APIParameterTypeID, ...}`. For new amount columns use
+  `types.DataTypeMoney` (`decimal.Decimal` in Go); `DataTypeDecimal` still works.
+- **Data or deployment steps**: none.
 
 ## Upgrade checklist
 
@@ -497,5 +848,5 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
    section's version (`go get github.com/donnyhardyanto/dxlib@vX.Y.Z`), apply the section, then build
    (`go build ./... && go vet ./...`) and run the tests before the next bump.
 4. Do the section's data or deployment steps before deploying that version.
-5. Repeat until the latest release; past the last section written here, follow README.md's "Behaviour changes" and
+5. Repeat until the latest release (v1.102.0 for the sections written here); past it, follow README.md's "Behaviour changes" and
    "Deprecations and migrations".

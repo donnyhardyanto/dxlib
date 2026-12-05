@@ -203,8 +203,8 @@ identical to v1.96.0, `redis/redis.go`).
   return the returned rows; `Select` takes `groupBy []string` and `having utils.JSON` after the join part and
   `offset` before `forUpdatePart`; `Count` takes `(table, where, join)` and returns `(int64, error)`.
 - **BREAKING**: `api.DXAPIEndPointRequest.WriteResponseAsErrorMessageNotLoggedAsError` is renamed
-  `WriteResponseAsErrorMessageNotLogged` and returns nothing; `api.DXAPIEndPoint.ResponsePossibilities` and the last
-  argument of `DXAPI.NewEndPoint` change from `map[string]*DXAPIEndPointResponsePossibility` to
+  `WriteResponseAsErrorMessageNotLogged` and returns nothing; `api.DXAPIEndPoint.ResponsePossibilities` and the
+  `responsePossibilities` argument of `DXAPI.NewEndPoint` (the tenth, after `onWSLoop`) change from `map[string]*DXAPIEndPointResponsePossibility` to
   `*api.DXAPIEndPointResponsePossibilities` (a `map[string]DXAPIEndPointResponsePossibility`); `utils.RandomData`
   is removed (use `utils/crypto/rand`); `vault.DXHashicorpVault.ResolveAs*` and `VaultMapString` also return an
   `error`.
