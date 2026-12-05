@@ -460,9 +460,13 @@ change recorded (checked: GitHub release empty, exported-API diff against v1.68.
 - **BREAKING**: `db.IsConnectionError` (package `database/protected/db`) is removed. Added in its place:
   `CheckDatabaseError`, `IsDuplicateKeyError`, `IsErrorType`, `ReplaceErrorMessage`, `StackTraceError`; and
   `api.DXAPIEndPointRequest.WriteResponseAndLogAsErrorf`.
-- **BREAKING** (behaviour): when an insert fails, `table.DXTable.DoCreate` and `table.DXRawTable.RequestDoCreate`
-  answer `409` with the database error text in `reason` and `reason_message`, and return `nil`. Other errors of
-  `RequestCreate` are returned again (they were dropped in v1.61.0 to v1.67.0).
+- **BREAKING** (behaviour): when an insert fails, `table.DXTable.DoCreate`, `table.DXRawTable.RequestDoCreate` and
+  `table.DXPropertyTable.DoInsert` answer `409` with the database error text in `reason` and `reason_message`, and
+  return `nil` (`DoInsert` returns `(0, nil)`). Before: a failed `DXTable` create was answered by the framework with
+  `200` and an empty body (`RequestCreate` dropped the error, nothing was written); `DXRawTable.RequestDoCreate`
+  already answered `409`, without the database error text, and returned the error; `DXPropertyTable.DoInsert`
+  wrote nothing and returned `(0, err)`. A caller of `DoInsert` that checks `err` now carries on with id `0` after a
+  failed insert. Other errors of `RequestCreate` are returned again (they were dropped in v1.61.0 to v1.67.0).
 - Still broken: see v1.66.0.
 - Checked: commit subjects, GitHub release empty, exported-API diff against v1.67.0, `table/`.
 

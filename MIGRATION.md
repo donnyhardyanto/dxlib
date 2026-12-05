@@ -522,8 +522,9 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
   `DXRawTable.RequestEditByUid` return `nil` when the create or edit fails.
 - **Who is affected**: consumers that rely on these handlers' error, for example to roll back, log, or answer the
   request themselves.
-- **How to detect it**: at run time, a failed create or edit is no longer reported by the handler's return value;
-  check the response already written and the dxlib log.
+- **How to detect it**: at run time, a failed create or edit is no longer reported by the handler's return value. A
+  failed `DXTable` create writes nothing, so the framework answers `200` with an empty body; a failed `DXRawTable`
+  create has already answered `409` itself.
 - **Before**: `if err := t.RequestCreate(aepr); err != nil { ... }` caught a failed insert.
 - **After**: the same check never fires on these releases; call `t.DoCreate(aepr, values)` or `t.DoEdit(aepr, id,
   values)` directly where the error is needed. From v1.68.0 `RequestCreate` returns its errors again, except a
@@ -563,16 +564,23 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
 ## v1.68.0
 
 - **What changed**: `db.IsConnectionError` (package `database/protected/db`) is removed; a failed insert in
-  `table.DXTable.DoCreate` and `table.DXRawTable.RequestDoCreate` is answered `409` and the handler returns `nil`;
+  `table.DXTable.DoCreate`, `table.DXRawTable.RequestDoCreate` and `table.DXPropertyTable.DoInsert` is answered
+  `409` with the database error text, and the call returns no error (`DoInsert` returns `(0, nil)`);
   `RequestCreate`'s other errors are returned again.
-- **Who is affected**: callers of `db.IsConnectionError`; clients and handlers that expect a failed create to come
-  back as an error (status `500` from the framework) instead of `409`.
+- **Who is affected**: callers of `db.IsConnectionError`; clients of `DXTable` create endpoints, which got `200` with
+  an empty body on a failed insert from v1.61.0 to v1.67.0 (the handler dropped the error and wrote nothing) and
+  now get `409`; handlers that call `DXRawTable.RequestDoCreate` and check its error (it answered `409` before too,
+  without the database error text, and returned the error; now it returns `nil`); callers of
+  `DXPropertyTable.DoInsert` that check `err`, which now carry on with id `0` after a failed insert.
 - **How to detect it**: compile error `undefined: db.IsConnectionError`; at run time a duplicate or refused insert
-  answers `409` with the database error text in `reason` and `reason_message`.
-- **Before**: `if db.IsConnectionError(err) { ... }`.
+  answers `409` with the database error text in `reason` and `reason_message`; `grep -rn 'RequestDoCreate(\|\.DoInsert('`
+  in the consumer finds the calls whose error check no longer fires.
+- **Before**: `if db.IsConnectionError(err) { ... }`; `id, err := pt.DoInsert(aepr, values); if err != nil {
+  return err }` caught a failed insert.
 - **After**: `if e := db.CheckDatabaseError(err); e != nil && e.Error() == "ERROR_DB_NOT_CONNECTED" { ... }`;
-  `db.IsDuplicateKeyError(err)` tells a unique-key violation. Clients that handled a failed create treat `409` as
-  that failure.
+  `db.IsDuplicateKeyError(err)` tells a unique-key violation. After `pt.DoInsert` or `t.RequestDoCreate`, treat
+  `err == nil && id == 0` as a failed insert whose `409` is already written (`aepr.ResponseHeaderSent` is true), and
+  stop without writing another response. Clients of `DXTable` create endpoints treat `409` as that failure.
 - **Data or deployment steps**: none.
 
 ## v1.72.0
