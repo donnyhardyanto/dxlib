@@ -98,8 +98,10 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   as `<prefix>_<n>`, quote the field, return `1=0` for an empty list, split Oracle lists at 1000 (ORA-01795)
   and refuse more values than the engine binds in one statement (`SQLInClauseParameterLimit`).
   `db.SQLExpression` gains `Arguments`, which every where map, set map and builder adds to the statement's
-  arguments, refusing a name already bound with another value. The old helpers are deprecated and
-  unchanged. `TestInClauseFor*`, `TestWhereMapBindsTheArgumentsOfAnExpression`,
+  arguments, refusing a name already bound with another value. The old helpers stayed, deprecated and
+  unchanged, through v1.137.0, and are removed in v1.138.0 (`SQLBuildWhereInClauseStrings` and
+  `SQLBuildWhereInClauseInt64` no longer exist; call the `For` versions). No known consumer still called
+  them at the removal. `TestInClauseFor*`, `TestWhereMapBindsTheArgumentsOfAnExpression`,
   `TestExpressionArgumentNameClashIsRefused`, `TestBuilderExpressionArgumentsAreBound` and
   `TestEncryptedStatementsAndExpressionArguments` cover it.
 

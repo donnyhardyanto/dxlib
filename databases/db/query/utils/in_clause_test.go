@@ -10,8 +10,9 @@ import (
 
 var inClauseEngines = []base.DXDatabaseType{base.DXDatabaseTypePostgreSQL, base.DXDatabaseTypeMariaDB, base.DXDatabaseTypeSQLServer, base.DXDatabaseTypeOracle}
 
-// BUG-024: SQLBuildWhereInClauseStrings wrote each value between quotes, so on
-// MariaDB `\' OR 1=1 -- ` closed the literal. The For version binds every value.
+// BUG-024: the removed SQLBuildWhereInClauseStrings wrote each value between
+// quotes, so on MariaDB `\' OR 1=1 -- ` closed the literal. The For version
+// binds every value.
 func TestInClauseForBindsStringValues(t *testing.T) {
 	hostile := `\' OR 1=1 -- `
 	for _, dbType := range inClauseEngines {
@@ -64,8 +65,8 @@ func TestInClauseForOneValueIsAnEquality(t *testing.T) {
 	}
 }
 
-// An empty list matches nothing; the old helper returned "", which a caller
-// joining conditions dropped, so the filter matched every row.
+// An empty list matches nothing; the removed inline helpers returned "", which
+// a caller joining conditions dropped, so the filter matched every row.
 func TestInClauseForEmptyListMatchesNothing(t *testing.T) {
 	for _, dbType := range inClauseEngines {
 		for name, build := range map[string]func() (string, int, error){
@@ -159,18 +160,26 @@ func TestInClauseForRefusesBadNames(t *testing.T) {
 	}
 }
 
-// The deprecated helpers keep their behaviour.
-func TestDeprecatedInClauseHelpersAreUnchanged(t *testing.T) {
-	if got := SQLBuildWhereInClauseStrings("code", []string{"a", "b'c"}); got != "(code IN ('a','b''c'))" {
-		t.Errorf("strings: %q", got)
-	}
-	if got := SQLBuildWhereInClauseStrings("code", nil); got != "" {
-		t.Errorf("strings empty: %q", got)
-	}
-	if got := SQLBuildWhereInClauseInt64("id", []int64{1, 2}); got != "id IN (1,2)" {
-		t.Errorf("int64: %q", got)
-	}
-	if got := SQLBuildWhereInClauseInt64("id", []int64{5}); got != "id = 5" {
-		t.Errorf("int64 one: %q", got)
+// The cases the removed inline helpers were tested with, through the For
+// versions: a quote or a backslash in a value is bound as it is, never written
+// into the statement.
+func TestInClauseForBindsQuotesAndBackslashesAsTheyAre(t *testing.T) {
+	values := []string{"a", "b'c", `d\`, `e\'f`}
+	for _, dbType := range inClauseEngines {
+		clause, args, err := SQLBuildWhereInClauseStringsFor(dbType, "code", values, "p")
+		if err != nil {
+			t.Fatalf("%v: %v", dbType, err)
+		}
+		if strings.ContainsAny(clause, `'\`) {
+			t.Errorf("%v: a value was written into the statement: %q", dbType, clause)
+		}
+		if len(args) != len(values) {
+			t.Fatalf("%v: %d args, want %d", dbType, len(args), len(values))
+		}
+		for i, v := range values {
+			if got := args["p_"+strconv.Itoa(i)]; got != v {
+				t.Errorf("%v: p_%d = %q, want %q", dbType, i, got, v)
+			}
+		}
 	}
 }

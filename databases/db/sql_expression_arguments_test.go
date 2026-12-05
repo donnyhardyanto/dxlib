@@ -47,8 +47,8 @@ func hasValue(values []any, want any) bool {
 // BUG-024: a bound IN clause travels through a where map as a SQLExpression
 // carrying its Arguments; every statement that writes the where map binds them.
 // Before, an expression could carry no arguments, so the only IN a where map
-// could hold was the inline one SQLBuildWhereInClauseStrings wrote, open to
-// `\' OR 1=1 -- ` on MariaDB.
+// could hold was the inline one the since-removed SQLBuildWhereInClauseStrings
+// wrote, open to `\' OR 1=1 -- ` on MariaDB.
 func TestWhereMapBindsTheArgumentsOfAnExpression(t *testing.T) {
 	hostile := `\' OR 1=1 -- `
 	for _, e := range expressionArgumentEngines {

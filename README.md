@@ -39,6 +39,16 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   - Configuration is unchanged; `type` and `region` are new optional keys. See
     [Deprecations and migrations](#deprecations-and-migrations).
 
+- **BUG-024 follow-up: `SQLBuildWhereInClauseStrings` and `SQLBuildWhereInClauseInt64` removed
+  (`databases/db/query/utils`). Breaking at compile time.** Before: both were still exported, deprecated since
+  v1.137.0: the first wrote string values into the statement (injectable on MariaDB and MySQL), the second
+  returned an empty string for an empty list, which drops the filter. Now: both are gone, so no new caller can
+  pick them. Affected: code that still calls either (undefined: `utils.SQLBuildWhereInClauseStrings`). No
+  consumer we know of still calls them. Do: call `SQLBuildWhereInClauseStringsFor(dbType, field, values,
+  argPrefix)` or `SQLBuildWhereInClauseInt64For(...)` and add the returned arguments to the statement's (a
+  builder's `Args`, or a where map value `db.SQLExpression{Expression: clause, Arguments: args}`); an empty
+  list now gives `1=0`, which matches no row. `SelectQueryBuilder.BuildInClause` and
+  `TableSelectQueryBuilder.In` bind the same way.
 ### Next release after v1.136.0
 
 - **BUG-142, `db.Count` HAVING (`databases/db`). Breaking at compile time.** Before: `db.Count` took

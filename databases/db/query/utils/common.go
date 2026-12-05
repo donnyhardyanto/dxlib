@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -66,49 +65,9 @@ func QuoteFieldWithPrefixByDbType(dbType base.DXDatabaseType, field string) stri
 
 // === SQL Utility Functions ===
 
-// SQLBuildWhereInClauseStrings builds a WHERE IN clause for string values.
-//
-// Deprecated: it writes each value into the statement between quotes, which a
-// backslash defeats on MariaDB and MySQL (BUG-024). Use
-// SQLBuildWhereInClauseStringsFor, which binds the values, or
-// SelectQueryBuilder.BuildInClause and TableSelectQueryBuilder.In.
-func SQLBuildWhereInClauseStrings(fieldName string, values []string) string {
-	l := len(values)
-	if l == 0 {
-		return ""
-	}
-	quotedValues := make([]string, l)
-	for i, v := range values {
-		quotedValues[i] = fmt.Sprintf("'%s'", strings.ReplaceAll(v, "'", "''"))
-	}
-	if l == 1 {
-		return fieldName + " = " + quotedValues[0]
-	}
-	return "(" + fieldName + " IN (" + strings.Join(quotedValues, ",") + "))"
-}
-
-// SQLBuildWhereInClauseInt64 builds a WHERE IN clause for int64 values.
-//
-// Deprecated: it returns an empty string for an empty list, which drops the
-// filter, and has no database type to quote the field or split a long list
-// for. Use SQLBuildWhereInClauseInt64For, or SelectQueryBuilder.BuildInClause
-// and TableSelectQueryBuilder.In.
-func SQLBuildWhereInClauseInt64(fieldName string, values []int64) string {
-	l := len(values)
-	if l == 0 {
-		return ""
-	}
-	valueStrings := make([]string, l)
-	for i, v := range values {
-		valueStrings[i] = fmt.Sprintf("%d", v)
-	}
-	if l == 1 {
-		return fieldName + " = " + valueStrings[0]
-	}
-	return fieldName + " IN (" + strings.Join(valueStrings, ",") + ")"
-}
-
-// Bound IN clauses (BUG-024).
+// Bound IN clauses (BUG-024). The inline helpers SQLBuildWhereInClauseStrings
+// and SQLBuildWhereInClauseInt64 were removed after v1.137.0: use the For
+// versions below.
 
 // sqlInClauseOracleListLimit is the most expressions one Oracle IN list takes
 // (ORA-01795: maximum number of expressions in a list is 1000).
