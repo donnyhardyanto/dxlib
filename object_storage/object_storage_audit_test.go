@@ -16,8 +16,6 @@ import (
 	"github.com/donnyhardyanto/dxlib/api"
 	"github.com/donnyhardyanto/dxlib/configuration"
 	"github.com/donnyhardyanto/dxlib/utils"
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
 // fakeS3 answers the calls UploadStream and SendStreamObject make: bucket
@@ -70,8 +68,8 @@ func newFakeStorage(t *testing.T, f *fakeS3) *DXObjectStorage {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	client, err := minio.New(strings.TrimPrefix(srv.URL, "http://"), &minio.Options{
-		Creds: credentials.NewStaticV4("access", "secret-key", ""), Secure: false, Region: "us-east-1",
+	client, err := NewS3Client(strings.TrimPrefix(srv.URL, "http://"), S3ClientOptions{
+		AccessKey: "access", SecretKey: "secret-key", Secure: false, Region: "us-east-1",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +77,7 @@ func newFakeStorage(t *testing.T, f *fakeS3) *DXObjectStorage {
 	return &DXObjectStorage{NameId: "files", BucketName: "bucket", BasePath: "/", Client: client, Connected: true, IsConfigured: true}
 }
 
-// BUG-104: an upload with no length (a chunked request body) made minio-go
+// BUG-104: an upload with no length (a chunked request body) made the client
 // allocate a part buffer sized for a 5 TiB object, over 500 MiB per upload.
 func TestUploadStreamUnknownSizeKeepsPartBufferSmall(t *testing.T) {
 	f := &fakeS3{}

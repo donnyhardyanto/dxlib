@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata"
 
@@ -17,8 +18,6 @@ import (
 	"github.com/donnyhardyanto/dxlib/log"
 	dxlibOtel "github.com/donnyhardyanto/dxlib/otel"
 	"github.com/donnyhardyanto/dxlib/utils"
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -26,26 +25,44 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+// DXObjectStorageType is the protocol an object storage speaks.
 type DXObjectStorageType int64
 
 const (
 	UnknownObjectStorageType DXObjectStorageType = iota
-	Minio
+	// S3 is any S3-compatible server (SeaweedFS, MinIO, AWS S3...). Its
+	// configuration value is "s3".
+	S3
 )
+
+// Minio is the old name of S3, kept for backward compatibility only.
+//
+// Deprecated: use S3. Minio will be removed in December 2028.
+const Minio = S3
 
 func (t DXObjectStorageType) String() string {
 	switch t {
-	case Minio:
-		return "minio"
+	case S3:
+		return "s3"
 	default:
 		return "unknown"
 	}
 }
 
+var minioTypeDeprecationOnce sync.Once
+
+// StringToDXObjectStorageType parses a configuration value: "s3" is S3. The
+// old value "minio" also parses to S3 and logs one deprecation line per
+// process; it will be refused from December 2028.
 func StringToDXObjectStorageType(v string) DXObjectStorageType {
-	switch v {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "s3":
+		return S3
 	case "minio":
-		return Minio
+		minioTypeDeprecationOnce.Do(func() {
+			log.Log.Warn(`object_storage: the storage type "minio" is deprecated and will be removed in December 2028; write "s3" instead (it means the same: any S3-compatible server)`)
+		})
+		return S3
 	default:
 		return UnknownObjectStorageType
 	}
@@ -63,12 +80,13 @@ type DXObjectStorage struct {
 	HasPassword       bool
 	BasePath          string
 	UseSSL            bool
+	Region            string
 	BucketName        string
 	IsConnectAtStart  bool
 	MustConnected     bool
 	Connected         bool
 	Context           context.Context
-	Client            *minio.Client
+	Client            *S3Client
 }
 
 type DXObjectStorageManager struct {
@@ -242,29 +260,69 @@ func (r *DXObjectStorage) ApplyFromConfiguration() (err error) {
 		}
 		r.BasePath, ok = ObjectStorageConfiguration["base_path"].(string)
 		r.UseSSL, ok = ObjectStorageConfiguration["use_ssl"].(bool)
+		r.Region, _ = ObjectStorageConfiguration["region"].(string)
+		r.ObjectStorageType = S3
+		if typeValue, has := ObjectStorageConfiguration["type"].(string); has && typeValue != "" {
+			r.ObjectStorageType = StringToDXObjectStorageType(typeValue)
+			if r.ObjectStorageType == UnknownObjectStorageType {
+				log.Log.Warnf("OBJECT_STORAGE_TYPE_UNKNOWN:%s: type %q is not one this library knows (\"s3\"); it is used as an S3-compatible server", r.NameId, typeValue)
+				r.ObjectStorageType = S3
+			}
+		}
 		r.IsConfigured = true
 		log.Log.Infof("Configuring to ObjectStorage %s... done", r.NameId)
 	}
 	return nil
 }
 
+// UseDeprecatedMinioTracingNames makes object_storage trace and measure under
+// the names it used while it was built on the MinIO client: tracer
+// "dxlib.minio", spans "minio.<operation>", attributes "minio.operation" and
+// "minio.bucket", peer.service "minio". By default (false) the names are
+// tracer "dxlib.object_storage", spans "object_storage.<operation>",
+// attributes "object_storage.operation" and "object_storage.bucket", and
+// peer.service "s3". Each operation is one span under one set of names,
+// never both.
+//
+// Deprecated: move dashboards and alerts to the dxlib.object_storage names.
+// This option will be removed in December 2028.
+var UseDeprecatedMinioTracingNames = false
+
+// otelStart starts the span and the measurement of one storage operation,
+// under the names UseDeprecatedMinioTracingNames selects.
+func (r *DXObjectStorage) otelStart(ctx context.Context, opName string) (context.Context, func(err error)) {
+	if UseDeprecatedMinioTracingNames {
+		return r.minioOtelStart(ctx, opName)
+	}
+	return r.otelStartNamed(ctx, opName, "dxlib.object_storage", "object_storage", "s3")
+}
+
+// minioOtelStart traces an operation under the old MinIO names.
+//
+// Deprecated: used only when UseDeprecatedMinioTracingNames is set; the
+// replacement is otelStart with the dxlib.object_storage names. It will be
+// removed in December 2028.
 func (r *DXObjectStorage) minioOtelStart(ctx context.Context, opName string) (context.Context, func(err error)) {
+	return r.otelStartNamed(ctx, opName, "dxlib.minio", "minio", "minio")
+}
+
+func (r *DXObjectStorage) otelStartNamed(ctx context.Context, opName, tracerName, prefix, peerService string) (context.Context, func(err error)) {
 	if !core.IsOtelEnabled {
 		return ctx, func(error) { /* no-op: OTel disabled */ }
 	}
-	ctx, s := otel.Tracer("dxlib.minio").Start(ctx, "minio."+opName,
+	ctx, s := otel.Tracer(tracerName).Start(ctx, prefix+"."+opName,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(
-			attribute.String("peer.service", "minio"),
-			attribute.String("minio.operation", opName),
-			attribute.String("minio.bucket", r.BucketName),
+			attribute.String("peer.service", peerService),
+			attribute.String(prefix+".operation", opName),
+			attribute.String(prefix+".bucket", r.BucketName),
 			attribute.String("server.address", r.Address),
 		),
 	)
 	start := time.Now()
 	attrs := metric.WithAttributes(
-		attribute.String("peer.service", "minio"),
-		attribute.String("minio.operation", opName),
+		attribute.String("peer.service", peerService),
+		attribute.String(prefix+".operation", opName),
 	)
 	return ctx, func(err error) {
 		dxlibOtel.HTTPClientDuration.Record(ctx, time.Since(start).Seconds(), attrs)
@@ -287,19 +345,16 @@ func (r *DXObjectStorage) Connect() (err error) {
 		}
 		log.Log.Infof("Connecting to Object Storage %s at %s/%s... start", r.NameId, r.Address, r.BucketName)
 
-		minioClient, err := minio.New(
-			r.Address,
-			&minio.Options{
-				Creds: credentials.NewStaticV4(
-					r.UserName,
-					r.Password,
-					""),
-				Secure: r.UseSSL,
-			})
+		client, err := NewS3Client(r.Address, S3ClientOptions{
+			AccessKey: r.UserName,
+			SecretKey: r.Password,
+			Secure:    r.UseSSL,
+			Region:    r.Region,
+		})
 		if err != nil {
-			return errors.Wrapf(err, "MINIO_CLIENT_CONNECT_ERROR:%s/%s/%s", r.NameId, r.Address, r.BucketName)
+			return errors.Wrapf(err, "OBJECT_STORAGE_CLIENT_CONNECT_ERROR:%s/%s/%s", r.NameId, r.Address, r.BucketName)
 		}
-		r.Client = minioClient
+		r.Client = client
 		r.Connected = true
 		log.Log.Infof("Connecting to Object Storage %s at %s/%s... done CONNECTED", r.NameId, r.Address, r.BucketName)
 	}
@@ -316,7 +371,7 @@ func (r *DXObjectStorage) Disconnect() (err error) {
 	return nil
 }
 
-func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, objectName string, originalFilename string, contentType string, disableMultipart bool, objectSize int64) (uploadInfo *minio.UploadInfo, err error) {
+func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, objectName string, originalFilename string, contentType string, disableMultipart bool, objectSize int64) (uploadInfo *UploadInfo, err error) {
 	if r.Client == nil {
 		return nil, log.Log.ErrorAndCreateErrorf("CLIENT_IS_NIL")
 	}
@@ -328,21 +383,19 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
-	ctx, endOtel := r.minioOtelStart(ctx, "PutObject")
+	ctx, endOtel := r.otelStart(ctx, "PutObject")
 	defer func() { endOtel(err) }()
 
-	// 1. Check if the bucket exists and create it if it doesn't
+	// 1. Check if the bucket exists and create it if it doesn't. A failed
+	// check is not final: the create below either succeeds or says why.
 	exists, err := r.Client.BucketExists(ctx, r.BucketName)
-	if err != nil && !exists {
-		// If an error occurred (and the bucket definitely doesn't exist, which BucketExists handles)
-		// or if the error is due to a connection issue, handle it here.
-		// For simplicity, we proceed to create, but robust error checking may be needed.
+	if err != nil {
+		log.Log.Warnf("OBJECT_STORAGE_BUCKET_EXISTS_ERROR:%s/%s: %s; trying to create it", r.NameId, r.BucketName, err.Error())
 	}
 
 	if !exists {
-		// Use the default region (MinIO's default is typically "us-east-1" but depends on setup)
-		// Adjust minio.MakeBucketOptions{} if you need to specify a Region.
-		err = r.Client.MakeBucket(ctx, r.BucketName, minio.MakeBucketOptions{})
+		// Created in the configured region ("region", default us-east-1).
+		err = r.Client.MakeBucket(ctx, r.BucketName)
 		if err != nil {
 			// Check if the bucket was created by another concurrent process
 			exists, errCheck := r.Client.BucketExists(ctx, r.BucketName)
@@ -357,9 +410,9 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 	tags := make(map[string]string)
 	tags["original-filename"] = originalFilename
 
-	// With no length, minio-go sizes its part buffer for the largest object S3
-	// allows (5 TiB in 10000 parts): over 500 MiB taken per upload before the
-	// first byte is read. A fixed part size keeps it to that (BUG-104).
+	// With no length, an upload is sent in parts of a fixed size, so the memory
+	// one upload holds is one part, not a buffer sized for the largest object
+	// S3 allows (BUG-104).
 	var partSize uint64
 	if objectSize < 0 && !disableMultipart {
 		partSize = UnknownSizePartSizeBytes
@@ -371,17 +424,17 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 		fullPathObjectName,
 		reader,
 		objectSize,
-		minio.PutObjectOptions{
+		PutObjectOptions{
 			ContentType:      contentType,
 			DisableMultipart: disableMultipart,
 			UserTags:         tags,
 			PartSize:         partSize,
 		})
 	if err != nil {
-		var err2 minio.ErrorResponse
+		var err2 *ErrorResponse
 		if errors.As(err, &err2) {
-			// Log specific MinIO error details
-			return nil, log.Log.ErrorAndCreateErrorf("MINIO_ERROR: %s - %s, Bucket:%s, FullPathObjectName:%s", err2.Code, err2.Message, r.BucketName, fullPathObjectName)
+			// The S3 server's own code and message.
+			return nil, log.Log.ErrorAndCreateErrorf("OBJECT_STORAGE_ERROR: %s - %s, HTTP %d, Bucket:%s, FullPathObjectName:%s", err2.Code, err2.Message, err2.StatusCode, r.BucketName, fullPathObjectName)
 		}
 		log.Log.Errorf(err, "UPLOAD_ERROR:%s/%s", r.BucketName, fullPathObjectName)
 		return nil, errors.Wrapf(err, "UPLOAD_ERROR:%s/%s", r.BucketName, fullPathObjectName)
@@ -421,7 +474,9 @@ func (r *DXObjectStorage) ReceiveStreamObject(aepr *api.DXAPIEndPointRequest, fi
 	return nil
 }
 
-func (r *DXObjectStorage) DownloadStream(ctx context.Context, objectName string) (*minio.Object, error) {
+// DownloadStream fetches objectName from the bucket. A missing object is an
+// error that wraps an *ErrorResponse with Code "NoSuchKey".
+func (r *DXObjectStorage) DownloadStream(ctx context.Context, objectName string) (*Object, error) {
 	if r.Client == nil {
 		return nil, log.Log.ErrorAndCreateErrorf("CLIENT_IS_NIL")
 	}
@@ -431,10 +486,10 @@ func (r *DXObjectStorage) DownloadStream(ctx context.Context, objectName string)
 		fullPathObjectName += "/"
 	}
 	fullPathObjectName = fullPathObjectName + objectName
-	ctx, endOtel := r.minioOtelStart(ctx, "GetObject")
+	ctx, endOtel := r.otelStart(ctx, "GetObject")
 
 	// Get the object from the bucket
-	object, err := r.Client.GetObject(ctx, r.BucketName, fullPathObjectName, minio.GetObjectOptions{})
+	object, err := r.Client.GetObject(ctx, r.BucketName, fullPathObjectName)
 	endOtel(err)
 	if err != nil {
 		return nil, errors.Wrapf(err, "DOWNLOAD_STEAM_ERROR:%s/%s", r.BucketName, fullPathObjectName)
@@ -448,24 +503,29 @@ func (r *DXObjectStorage) SendStreamObject(aepr *api.DXAPIEndPointRequest, filen
 	// Get the object storage bucket using the bucket_name
 	object, err := r.DownloadStream(aepr.Context, filename)
 	if err != nil {
+		var s3Err *ErrorResponse
+		if errors.As(err, &s3Err) {
+			if s3Err.Code == "NoSuchKey" {
+				return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "OBJECT_NOT_FOUND:%s/%s/%s", r.NameId, r.BucketName, filename)
+			}
+			return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "OBJECT_STORAGE_OBJECT_STAT_ERROR:%s/%s/%s:%s", r.NameId, r.BucketName, filename, err.Error())
+		}
 		return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "ERROR_IN_DOWNLOAD_STREAM:%s", err.Error())
 	}
 	if object == nil {
 		return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "OBJECT_IS_NIL:%s", r.NameId)
 	}
+	defer func() {
+		_ = object.Close()
+	}()
 
 	objectInfo, err := object.Stat()
 	if err != nil {
-		var minioErr minio.ErrorResponse
-		if errors.As(err, &minioErr) && minioErr.Code == "NoSuchKey" {
-			return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "OBJECT_NOT_FOUND:%s/%s/%s", r.NameId, r.BucketName, filename)
-		}
-		return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "MINIO_OBJECT_STAT_ERROR:%s/%s/%s:%s", r.NameId, r.BucketName, filename, err.Error())
+		return aepr.WriteResponseAndNewErrorf(http.StatusInternalServerError, "", "OBJECT_STORAGE_OBJECT_STAT_ERROR:%s/%s/%s:%s", r.NameId, r.BucketName, filename, err.Error())
 	}
 
-	// minio-go keys user metadata by its canonical header name
-	// (x-amz-meta-filename comes back as "Filename"), so the key is matched
-	// without regard to case (BUG-106).
+	// User metadata (x-amz-meta-filename) is matched without regard to case:
+	// servers and proxies differ in how they write the header name (BUG-106).
 	originalFilename := filename
 	for k, v := range objectInfo.UserMetadata {
 		if strings.EqualFold(k, "filename") && v != "" {
@@ -475,7 +535,9 @@ func (r *DXObjectStorage) SendStreamObject(aepr *api.DXAPIEndPointRequest, filen
 	}
 	responseWriter := *aepr.GetResponseWriter()
 	responseWriter.Header().Set("Content-Type", "application/octet-stream")
-	responseWriter.Header().Set("Content-Length", fmt.Sprintf("%d", objectInfo.Size))
+	if objectInfo.Size >= 0 {
+		responseWriter.Header().Set("Content-Length", fmt.Sprintf("%d", objectInfo.Size))
+	}
 	if originalFilename != "" {
 		responseWriter.Header().Set("Content-Disposition", contentDispositionAttachment(originalFilename))
 	}
@@ -492,9 +554,6 @@ func (r *DXObjectStorage) SendStreamObject(aepr *api.DXAPIEndPointRequest, filen
 	// regardless -- and it put the copy on a different goroutine from the one
 	// serving the request, which is where a failure has to be raised: a panic on
 	// any other goroutine takes the process down instead of ending the response.
-	defer func() {
-		_ = object.Close()
-	}()
 	if _, err = io.Copy(responseWriter, object); err != nil {
 		// Answering with JSON now would append it to a half-sent file. The response
 		// is abandoned instead, so the framing ends short and every client reports
