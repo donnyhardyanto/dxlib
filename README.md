@@ -60,6 +60,72 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
   fix hold NULL; the value is not in the database and cannot be recovered from it. Do: after upgrading,
   re-enter those values from their source through `Insert` or `Update`. PostgreSQL, SQL Server and Oracle are
   not affected.
+- **BUG-133, encrypted columns of `databases/models` with key source Env, Config or SecureMemory
+  (`ModelDBTable.Insert`, `Update`). Breaking for stored data.** Before: the model used the setting's name as
+  the passphrase and the hash salt, written into the statement: key source `ModelDBKeySourceEnv` on MariaDB,
+  SQL Server and Oracle, `ModelDBKeySourceConfig` on SQL Server, `ModelDBKeySourceSecureMemory` on every
+  engine. Those rows are protected only by a name anyone can read in the code. Now: the value the source
+  names (the environment variable's, the configuration entry's, the secure memory entry's) is resolved the way
+  `TxSetSessionKey` resolves it and bound as an argument, never written into the statement. A source that
+  resolves to nothing (variable unset or empty, entry missing) refuses the insert or update with
+  `MODEL_ENCRYPTION_KEY_NOT_RESOLVED`, naming the table, the field and the setting. Affected: consumers using
+  those sources. Rows written before the fix cannot be read with the configured key (the model's views give
+  NULL; PostgreSQL refuses with `Wrong key or corrupt data`), and their salted hash no longer matches a lookup.
+  Do: once, right after upgrading and before the upgraded application writes to the table, run the step for
+  the engine below, in one transaction, for each encrypted column. Replace `sales.customers`, `name_encrypted`
+  and `name_hash` with the table and its columns; `KEY_SETTING_NAME` with the name the field's
+  `EncryptionKeyValue` holds (the environment variable, `config.key` or secure memory entry: it was the
+  passphrase); `KEY_VALUE` and `SALT_VALUE` with the values the key's and the salt's settings hold now. Do not
+  save the filled-in script. A NULL column, or one the old passphrase does not decrypt, is left as it is
+  (except on PostgreSQL, where one such row makes the statement fail and nothing changes). The files are in
+  `databases/models/testdata/reencrypt/`, and `TestModelReencryptOnLiveEngines` and
+  `TestModelReencryptOnLiveOracle` run them on live engines.
+
+MariaDB, key source Env (the hash is set first: MariaDB's `SET` reads a column already assigned in it):
+
+```sql
+SET @dxlib_old_key = 'KEY_SETTING_NAME';
+SET @dxlib_new_key = 'KEY_VALUE';
+SET @dxlib_new_salt = 'SALT_VALUE';
+UPDATE `sales.customers`
+SET name_hash = SHA2(CONCAT(@dxlib_new_salt, AES_DECRYPT(name_encrypted, @dxlib_old_key)), 256),
+    name_encrypted = AES_ENCRYPT(AES_DECRYPT(name_encrypted, @dxlib_old_key), @dxlib_new_key)
+WHERE AES_DECRYPT(name_encrypted, @dxlib_old_key) IS NOT NULL;
+```
+
+SQL Server, key source Config or Env (the old passphrase was a `VARCHAR`, the new one is an `NVARCHAR`, and
+they derive different keys):
+
+```sql
+DECLARE @dxlib_old_key VARCHAR(8000) = 'KEY_SETTING_NAME';
+DECLARE @dxlib_new_key NVARCHAR(MAX) = N'KEY_VALUE';
+DECLARE @dxlib_new_salt NVARCHAR(MAX) = N'SALT_VALUE';
+UPDATE sales.customers
+SET name_encrypted = ENCRYPTBYPASSPHRASE(@dxlib_new_key,
+        CAST(DECRYPTBYPASSPHRASE(@dxlib_old_key, name_encrypted) AS NVARCHAR(MAX))),
+    name_hash = HASHBYTES('SHA2_256', CONCAT(@dxlib_new_salt,
+        CAST(DECRYPTBYPASSPHRASE(@dxlib_old_key, name_encrypted) AS NVARCHAR(MAX))))
+WHERE DECRYPTBYPASSPHRASE(@dxlib_old_key, name_encrypted) IS NOT NULL;
+```
+
+PostgreSQL, key source SecureMemory only (Env and Config read `current_setting` there and are not affected; a
+salted hash could not be written, BUG-143, so the hash is left as it is):
+
+```sql
+UPDATE sales.customers
+SET name_encrypted = pgp_sym_encrypt(pgp_sym_decrypt(name_encrypted, 'KEY_SETTING_NAME'), 'KEY_VALUE')
+WHERE name_encrypted IS NOT NULL;
+```
+
+Oracle, a hash salt from Env or SecureMemory only: the column itself was never encrypted on Oracle (BUG-144),
+so only the hash is recomputed:
+
+```sql
+UPDATE sales.customers
+SET name_hash = DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('SALT_VALUE' || UTL_RAW.CAST_TO_VARCHAR2(name_encrypted)), 4)
+WHERE name_encrypted IS NOT NULL;
+```
+
 ### Next release after v1.136.0
 
 - **BUG-142, `db.Count` HAVING (`databases/db`). Breaking at compile time.** Before: `db.Count` took

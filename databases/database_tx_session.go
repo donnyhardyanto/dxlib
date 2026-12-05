@@ -2,16 +2,12 @@ package databases
 
 import (
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
-	"github.com/donnyhardyanto/dxlib/configuration"
 	"github.com/donnyhardyanto/dxlib/databases/db"
 	"github.com/donnyhardyanto/dxlib/databases/models"
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/log"
-	"github.com/donnyhardyanto/dxlib/secure_memory"
 )
 
 // TxSetSessionKey sets a session-level configuration key in the transaction
@@ -103,66 +99,8 @@ func (dtx *DXDatabaseTx) TxSetSessionKeyFromSecureMemory(secureMemoryKey string,
 	return dtx.TxSetSessionKey(dtx.Database.DatabaseType, models.ModelDBKeySourceSecureMemory, secureMemoryKey, sessionKey)
 }
 
-// resolveKeyValue gets the actual value based on source type
+// resolveKeyValue gets the actual value based on source type, by the same
+// rule the model's encrypted insert and update use (BUG-133).
 func resolveKeyValue(sourceType models.ModelDBKeySource, sourceValue string) (string, error) {
-	switch sourceType {
-	case models.ModelDBKeySourceRaw:
-		// Direct value
-		return sourceValue, nil
-
-	case models.ModelDBKeySourceEnv:
-		// Get from environment variable
-		value := os.Getenv(sourceValue)
-		if value == "" {
-			return "", errors.Errorf("ENVIRONMENT_VARIABLE_NOT_FOUND_OR_EMPTY:%s", sourceValue)
-		}
-		return value, nil
-
-	case models.ModelDBKeySourceConfig:
-		// Get from configuration
-		// Format: "configName.keyPath" e.g., "encryption.db_key"
-		parts := strings.SplitN(sourceValue, ".", 2)
-		if len(parts) != 2 {
-			return "", errors.Errorf("INVALID_CONFIG_KEY_FORMAT:%s (expected: configName.keyPath)", sourceValue)
-		}
-		configName := parts[0]
-		keyPath := parts[1]
-
-		config, ok := configuration.Manager.Configurations[configName]
-		if !ok {
-			return "", errors.Errorf("CONFIGURATION_NOT_FOUND:%s", configName)
-		}
-
-		// Get value from config data
-		if config.Data == nil {
-			return "", errors.Errorf("CONFIGURATION_DATA_IS_NIL:%s", configName)
-		}
-
-		value, ok := (*config.Data)[keyPath]
-		if !ok {
-			return "", errors.Errorf("CONFIGURATION_KEY_NOT_FOUND:%s.%s", configName, keyPath)
-		}
-
-		valueStr, ok := value.(string)
-		if !ok {
-			return "", errors.Errorf("CONFIGURATION_VALUE_NOT_STRING:%s.%s", configName, keyPath)
-		}
-
-		return valueStr, nil
-
-	case models.ModelDBKeySourceSecureMemory:
-		// Get from secure memory (stored from vault)
-		data, err := secure_memory.Manager.Get(sourceValue)
-		if err != nil {
-			return "", errors.Wrapf(err, "SECURE_MEMORY_GET_ERROR:%s", sourceValue)
-		}
-		return string(data), nil
-
-	case models.ModelDBKeySourceDbSessionCurrentSetting:
-		// This source type is for reading from DB session, not for setting
-		return "", errors.Errorf("INVALID_SOURCE_TYPE_FOR_SET_SESSION_KEY:DbSessionCurrentSetting")
-
-	default:
-		return "", errors.Errorf("UNKNOWN_KEY_SOURCE_TYPE:%d", sourceType)
-	}
+	return models.ResolveKeySourceValue(sourceType, sourceValue)
 }

@@ -2,6 +2,28 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-133: key sources Env, Config and SecureMemory encrypted with the setting's name
+
+- **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` wrote the configured
+  setting's name as a literal for `ModelDBKeySourceConfig` (SQL Server) and `ModelDBKeySourceEnv` (every
+  engine but PostgreSQL), so the passphrase and the hash salt were the name, such as
+  `'app.encryption_key'`, not its value. `ModelDBKeySourceSecureMemory` fell to the default and did the same
+  on every engine, PostgreSQL included (found while fixing).
+- **Cause**: `databases/models/database_model_table.go` (`keyExpression`).
+- **Fixed**: 2026-12-05, in the commit that says `Fixes BUG-133`, on the owner's decision of 2026-12-05.
+  Those sources are resolved to their value by `models.ResolveKeySourceValue` (the rule `TxSetSessionKey`
+  already used) and bound as an argument: positional on PostgreSQL, MariaDB and Oracle, a named
+  `@dxlib_key_N` cast to `NVARCHAR(MAX)` on SQL Server, after every positional argument so an `Update`
+  caller's WHERE placeholders keep their numbers. A source that resolves to nothing is refused, naming the
+  table, the field and the setting, never the value. `TestModelEncryptsWithTheConfiguredValueBound`,
+  `TestModelRefusesAKeyThatResolvesToNothing` and `TestModelEncryptsWithTheSecureMemoryValueBound` fail on
+  the old code; `TestModelEncryptionRoundTripOnLiveEngines` and `TestModelReencryptOnLiveEngines`
+  (`-tags integration`, `databases/models/testdata/integration/run.sh`) run on live MariaDB and SQL Server.
+- **Rows written before the fix** were encrypted with the setting's name and cannot be read with the real
+  key; their hash was salted with the name. README "Behaviour changes" gives the one-time step per engine
+  (`databases/models/testdata/reencrypt/`, run by the live test). On Oracle the column was never encrypted
+  (BUG-144); only a hash salted from Env or SecureMemory changes.
+
 ## BUG-132: MariaDB encrypted columns read the key from a variable nothing sets
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` wrote `@app.encryption_key`

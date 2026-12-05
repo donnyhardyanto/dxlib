@@ -627,6 +627,24 @@ where := utils.JSON{"code": db.SQLExpression{Expression: clause, Arguments: args
 
 `databases/models/testdata/catalogue.json` was printed by the catalogue query against PostgreSQL 18.6 after the test model's DDL was applied. The test requires the model to write the same bytes; `TestCatalogueFixtureDDL` writes that DDL, so the file can be printed again.
 
+### `databases/models`: encrypted columns and their key sources
+
+A field of type `DataTypeEncryptedBlob` names where its key (`EncryptionKeySource`, `EncryptionKeyValue`) and its hash salt (`HashSaltKeySource`, `HashSaltKeyValue`) come from. `ModelDBTable.Insert` and `Update` encrypt and hash in the statement:
+
+| Source | PostgreSQL | MariaDB | SQL Server | Oracle |
+|---|---|---|---|---|
+| `ModelDBKeySourceDbSessionCurrentSetting` | `current_setting('<name>')` | `@<name>`, dots as underscores (`db.MariaDBSessionVariable`) | `SESSION_CONTEXT(N'<name>')` | `SYS_CONTEXT('APP_CTX', ...)` |
+| `ModelDBKeySourceConfig` | `current_setting('<name>')` | as the session source | the value, bound | `SYS_CONTEXT('USERENV', '<name>')` (BUG-144) |
+| `ModelDBKeySourceEnv` | `current_setting('<name>')` | the value, bound | the value, bound | the value, bound |
+| `ModelDBKeySourceSecureMemory` | the value, bound | the value, bound | the value, bound | the value, bound |
+| `ModelDBKeySourceRaw` | the value, written into the statement (BUG-145) | same | same | same |
+
+A bound key is a positional argument, except on SQL Server: a named `@dxlib_key_N`, cast to `NVARCHAR(MAX)` (the type the model's views decrypt with), placed after every positional argument so an `Update` caller's WHERE placeholders keep their numbers. A source that resolves to nothing refuses the statement with `MODEL_ENCRYPTION_KEY_NOT_RESOLVED`, naming the table, the field and the setting, never the value (BUG-133).
+
+| Identifier | Description |
+|---|---|
+| `ResolveKeySourceValue(source ModelDBKeySource, name string) (string, error)` | The value a source names: Raw the name itself, Env the environment variable (unset or empty is an error), Config `configName.keyPath` of a loaded configuration (a string), SecureMemory the entry. `DbSessionCurrentSetting` has no value here and is an error. `DXDatabaseTx.TxSetSessionKey` and the model's insert and update use it, so both resolve a key the same way |
+
 ### `databases/export`: rows to CSV or a workbook
 
 `ExportToStream(rowsInfo, rows, opts) ([]byte, contentType string, error)` and `ExportQueryResults(rowsInfo, rows, opts) error` (to `opts.FilePath`) write a page of rows as `CSV`, `XLS` or `XLSX`; `XLS` and `XLSX` give the same OOXML workbook, written by `utils/xlsx`. The header row is the column names translated with `opts.Language`, bold, centred and filled `#E0EBF5`; every column is 15 wide; every cell is text from `formatValue` (dates in `opts.DateFormat` and `opts.Timezone`). `opts.SheetName` names the sheet (`Sheet1` when empty) and must follow Excel's sheet-name rules. CSV cells that a spreadsheet would read as a formula are prefixed with `'`; workbook cells need no such guard because they are never formulas.

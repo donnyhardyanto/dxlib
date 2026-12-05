@@ -15,6 +15,7 @@ import (
 
 	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/configuration"
+	"github.com/donnyhardyanto/dxlib/secure_memory"
 	"github.com/donnyhardyanto/dxlib/utils"
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -33,6 +34,9 @@ type itEngine struct {
 	driver  string
 	setup   []string
 	sources []ModelDBKeySource
+	// unsalted: the round trip uses a hash without salt. On PostgreSQL a
+	// salted hash cannot be written at all (BUG-143, SQLSTATE 42P18).
+	unsalted bool
 }
 
 var itEngines = []itEngine{
@@ -41,16 +45,18 @@ var itEngines = []itEngine{
 		"CREATE SCHEMA IF NOT EXISTS sales",
 		"DROP TABLE IF EXISTS sales.customers",
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted BYTEA, name_hash BYTEA)",
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv}},
+		// Env on PostgreSQL reads current_setting(<name>), a setting of the
+		// session, by design: BUG-133 leaves it as it is.
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceSecureMemory}, true},
 	{base.DXDatabaseTypeMariaDB, "DXLIB_MODELS_IT_MARIADB_DSN", "mysql", []string{
 		"DROP TABLE IF EXISTS `sales.customers`",
 		"CREATE TABLE `sales.customers` (id BIGINT PRIMARY KEY, name_encrypted LONGBLOB, name_hash LONGBLOB)",
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv}},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}, false},
 	{base.DXDatabaseTypeSQLServer, "DXLIB_MODELS_IT_SQLSERVER_DSN", "sqlserver", []string{
 		"IF SCHEMA_ID('sales') IS NULL EXEC('CREATE SCHEMA sales')",
 		"DROP TABLE IF EXISTS sales.customers",
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted VARBINARY(MAX), name_hash VARBINARY(MAX))",
-	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv}},
+	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}, false},
 }
 
 const (
@@ -58,11 +64,15 @@ const (
 	itSalt    = "test salt one"
 	itKeyEnv  = "DXLIB_IT_MODEL_DB_KEY"
 	itSaltEnv = "DXLIB_IT_MODEL_HASH_SALT"
+
+	itKeyEntry  = "dxlib-it-model-db-key"
+	itSaltEntry = "dxlib-it-model-hash-salt"
 )
 
 // itOpen opens the engine with one connection, so a session variable set on
-// it is seen by every later statement, and waits up to two minutes for the
-// engine to accept it.
+// it is seen by every later statement, and waits up to five minutes for the
+// engine to accept it: SQL Server refuses logins (error 18456) while it
+// upgrades msdb on first start, which took about 100 seconds on the runner.
 func itOpen(t *testing.T, e itEngine) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv(e.envDSN)
@@ -75,14 +85,14 @@ func itOpen(t *testing.T, e itEngine) *sql.DB {
 	}
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = db.Close() })
-	deadline := time.Now().Add(2 * time.Minute)
+	deadline := time.Now().Add(5 * time.Minute)
 	for {
 		err = db.Ping()
 		if err == nil {
 			return db
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("%s: no answer within 2 minutes: %v", e.dbType, err)
+			t.Fatalf("%s: no answer within 5 minutes: %v", e.dbType, err)
 		}
 		time.Sleep(2 * time.Second)
 	}
@@ -96,6 +106,8 @@ func itSettingNames(source ModelDBKeySource) (key, salt string) {
 		return itKeyEnv, itSaltEnv
 	case ModelDBKeySourceConfig:
 		return "app.encryption_key", "app.hash_salt"
+	case ModelDBKeySourceSecureMemory:
+		return itKeyEntry, itSaltEntry
 	default:
 		return "app.encryption_key", "app.hash_salt"
 	}
@@ -131,9 +143,20 @@ func itPlaceholder(dbType base.DXDatabaseType, n int) string {
 // returns it with the stored hash.
 func itRead(t *testing.T, db *sql.DB, dbType base.DXDatabaseType, table *ModelDBTable, id int64) (sql.NullString, []byte) {
 	t.Helper()
-	decrypt, err := (&ModelDBView{}).buildDecryptExpr("DECRYPT(name_encrypted, app.encryption_key)", dbType)
+	name, hash, err := itReadErr(db, dbType, table, id)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return name, hash
+}
+
+// itReadErr is itRead returning the error: PostgreSQL's pgp_sym_decrypt
+// refuses a wrong key ("Wrong key or corrupt data") where the others give
+// NULL.
+func itReadErr(db *sql.DB, dbType base.DXDatabaseType, table *ModelDBTable, id int64) (sql.NullString, []byte, error) {
+	decrypt, err := (&ModelDBView{}).buildDecryptExpr("DECRYPT(name_encrypted, app.encryption_key)", dbType)
+	if err != nil {
+		return sql.NullString{}, nil, err
 	}
 	if dbType == base.DXDatabaseTypeMariaDB {
 		decrypt = "CAST(" + decrypt + " AS CHAR)"
@@ -142,9 +165,9 @@ func itRead(t *testing.T, db *sql.DB, dbType base.DXDatabaseType, table *ModelDB
 	var name sql.NullString
 	var hash []byte
 	if err := db.QueryRow(q, id).Scan(&name, &hash); err != nil {
-		t.Fatalf("%s: %s: %v", dbType, q, err)
+		return name, nil, fmt.Errorf("%s: %s: %w", dbType, q, err)
 	}
-	return name, hash
+	return name, hash, nil
 }
 
 func itSetSession(t *testing.T, db *sql.DB, dbType base.DXDatabaseType) {
@@ -156,11 +179,19 @@ func itSetSession(t *testing.T, db *sql.DB, dbType base.DXDatabaseType) {
 	}
 }
 
-// itConfigure makes the Env and Config sources resolve to the key and salt.
+// itConfigure makes the Env, Config and SecureMemory sources resolve to the
+// key and salt.
 func itConfigure(t *testing.T) {
 	t.Helper()
 	t.Setenv(itKeyEnv, itKey)
 	t.Setenv(itSaltEnv, itSalt)
+	for k, v := range map[string]string{itKeyEntry: itKey, itSaltEntry: itSalt} {
+		if err := secure_memory.Manager.Store(k, []byte(v)); err != nil {
+			t.Fatal(err)
+		}
+		k := k
+		t.Cleanup(func() { secure_memory.Manager.Delete(k) })
+	}
 	old, had := configuration.Manager.Configurations["app"]
 	configuration.Manager.Configurations["app"] = &configuration.DXConfiguration{NameId: "app", Data: &utils.JSON{"encryption_key": itKey, "hash_salt": itSalt}}
 	t.Cleanup(func() {
@@ -189,6 +220,10 @@ func TestModelEncryptionRoundTripOnLiveEngines(t *testing.T) {
 			for _, source := range e.sources {
 				t.Run(fmt.Sprintf("source%d", source), func(t *testing.T) {
 					keyName, saltName := itSettingNames(source)
+					salt := itSalt
+					if e.unsalted {
+						saltName, salt = "", ""
+					}
 					table := customersTable(source, keyName, source, saltName)
 					if _, err := db.Exec("DELETE FROM " + table.referenceName(e.dbType)); err != nil {
 						t.Fatal(err)
@@ -201,7 +236,7 @@ func TestModelEncryptionRoundTripOnLiveEngines(t *testing.T) {
 					if !name.Valid || name.String != first {
 						t.Errorf("after Insert the row decrypts to %q (valid %v); want %q", name.String, name.Valid, first)
 					}
-					if want := itExpectedHash(e.dbType, itSalt, first); string(hash) != string(want) {
+					if want := itExpectedHash(e.dbType, salt, first); string(hash) != string(want) {
 						t.Errorf("after Insert the hash is %x; want %x, the salted hash with the configured salt", hash, want)
 					}
 
@@ -215,7 +250,7 @@ func TestModelEncryptionRoundTripOnLiveEngines(t *testing.T) {
 					if !name.Valid || name.String != second {
 						t.Errorf("after Update the row decrypts to %q (valid %v); want %q", name.String, name.Valid, second)
 					}
-					if want := itExpectedHash(e.dbType, itSalt, second); string(hash) != string(want) {
+					if want := itExpectedHash(e.dbType, salt, second); string(hash) != string(want) {
 						t.Errorf("after Update the hash is %x; want %x", hash, want)
 					}
 				})

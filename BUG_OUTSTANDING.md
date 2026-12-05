@@ -3,6 +3,39 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-145: key source Raw writes the key into the statement text
+
+- **Reported**: 2026-12-05, with BUG-133's fix. For `ModelDBKeySourceRaw` `keyExpression` writes the
+  configured value between quotes into the INSERT or UPDATE text (`AES_ENCRYPT(?, '<key>')`), on every
+  engine. The key is then in statement logs and query stores, and a quote in it breaks the statement.
+  BUG-133 binds the Env, Config and SecureMemory values; Raw was left as it is.
+- **Cause**: `databases/models/database_model_table.go` (`keyExpression`, `ModelDBKeySourceRaw`).
+- **To do**: the owner's decision: binding it changes nothing stored (the passphrase stays the same value),
+  but a Raw key used as a salt on SQL Server would then be an NVARCHAR and hash differently.
+
+## BUG-144: Oracle encrypted columns are not encrypted, and the model's views cannot read them
+
+- **Reported**: 2026-12-05, with BUG-133's fix. On Oracle the model's insert and update store
+  `UTL_RAW.CAST_TO_RAW(value)`: the plain value as bytes, the key never read. The model's views decrypt the
+  column with `DBMS_CRYPTO.DECRYPT(... ENCRYPT_AES256 + CHAIN_CBC + PAD_PKCS5 ...)`, which fails on bytes
+  that were never encrypted. Key source Config on Oracle reads `SYS_CONTEXT('USERENV', '<name>')`, a
+  namespace that holds no application setting.
+- **Cause**: `databases/models/database_model_table.go` (`encryptExpression`, `keyExpression`),
+  `databases/models/database_model_view.go` (`buildDecryptExpr`).
+- **To do**: the owner's decision: encrypting changes what is stored on Oracle, and rows written so far need
+  a one-time encrypt step.
+
+## BUG-143: PostgreSQL salted hash fails: CONCAT cannot type its bound value
+
+- **Reported**: 2026-12-05, with BUG-133's fix, by `TestModelEncryptionRoundTripOnLiveEngines` on
+  PostgreSQL 17. An encrypted column with a hash salt writes `digest(CONCAT(<salt>, $n), 'sha256')`;
+  `CONCAT` takes `"any"`, so PostgreSQL cannot type `$n` and refuses the INSERT and UPDATE with `could not
+  determine data type of parameter $n (SQLSTATE 42P18)`. Before and after BUG-133's fix alike, with every
+  key source.
+- **Cause**: `databases/models/database_model_table.go` (`concatExpression`, `hashExpression`).
+- **To do**: cast the bound value (`$n::text`), with a live test; no stored data changes, since no such row
+  could be written.
+
 ## BUG-136: MariaDB views and materialized views of a schema are created in a database named after it
 
 - **Reported**: 2026-12-04, in the audit of `databases/models/`. `FullViewName` and
@@ -22,15 +55,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **Cause**: `databases/models/database_model.go`.
 - **To do**: the owner's decision (asked 2026-12-04): validating needs an error return, which changes both
   public signatures.
-
-## BUG-133: key source Config or Env on SQL Server, Oracle and MariaDB encrypts with the key's name
-
-- **Reported**: 2026-12-04, in the audit of `databases/models/`. `keyExpression` writes the configured
-  value as a literal for `ModelDBKeySourceConfig` (SQL Server) and `ModelDBKeySourceEnv` (every engine but
-  PostgreSQL), so the passphrase is the setting's name, such as `'app.encryption_key'`, not its value.
-- **Cause**: `databases/models/database_model_table.go` (`keyExpression`).
-- **To do**: the owner's decision (asked 2026-12-04): any change touches data already stored with that
-  passphrase.
 
 ## BUG-096: state_diagram.StateDiagram does not implement StateDiagramInterface
 

@@ -12,11 +12,17 @@ import (
 // TxSetSessionKey writes, so the salted hash was the hash of the bare value.
 func TestModelOracleSessionSaltIsReadFromTheAppContext(t *testing.T) {
 	tbl := &ModelDBTable{}
-	got := tbl.hashExpression(base.DXDatabaseTypeOracle, 1, ModelDBKeySourceDbSessionCurrentSetting, "app.hash_salt")
+	got, err := tbl.hashExpression(base.DXDatabaseTypeOracle, newModelArgs(base.DXDatabaseTypeOracle), "name_encrypted", ModelDBKeySourceDbSessionCurrentSetting, "app.hash_salt", "v")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(got, "SYS_CONTEXT('APP_CTX', 'hash_salt')") || strings.Contains(got, "CLIENTCONTEXT") {
 		t.Errorf("hashExpression = %q; want the salt read as SYS_CONTEXT('APP_CTX', 'hash_salt')", got)
 	}
-	got = tbl.keyExpression(base.DXDatabaseTypeOracle, ModelDBKeySourceDbSessionCurrentSetting, "app.encryption_key")
+	got, err = tbl.keyExpression(base.DXDatabaseTypeOracle, newModelArgs(base.DXDatabaseTypeOracle), "name_encrypted", ModelDBKeySourceDbSessionCurrentSetting, "app.encryption_key")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got != "SYS_CONTEXT('APP_CTX', 'encryption_key')" {
 		t.Errorf("keyExpression = %q; want SYS_CONTEXT('APP_CTX', 'encryption_key')", got)
 	}
