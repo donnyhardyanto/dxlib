@@ -45,16 +45,16 @@ var itEngines = []itEngine{
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted BYTEA, name_hash BYTEA)",
 		// Env on PostgreSQL reads current_setting(<name>), a setting of the
 		// session, by design: BUG-133 leaves it as it is.
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceSecureMemory}},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}},
 	{base.DXDatabaseTypeMariaDB, "DXLIB_MODELS_IT_MARIADB_DSN", "mysql", []string{
 		"DROP TABLE IF EXISTS `sales.customers`",
 		"CREATE TABLE `sales.customers` (id BIGINT PRIMARY KEY, name_encrypted LONGBLOB, name_hash LONGBLOB)",
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}},
 	{base.DXDatabaseTypeSQLServer, "DXLIB_MODELS_IT_SQLSERVER_DSN", "sqlserver", []string{
 		"IF SCHEMA_ID('sales') IS NULL EXEC('CREATE SCHEMA sales')",
 		"DROP TABLE IF EXISTS sales.customers",
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted VARBINARY(MAX), name_hash VARBINARY(MAX))",
-	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory}},
+	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}},
 }
 
 const (
@@ -109,6 +109,9 @@ func itSettingNames(source ModelDBKeySource) (key, salt string) {
 		return "app.encryption_key", "app.hash_salt"
 	case ModelDBKeySourceSecureMemory:
 		return itKeyEntry, itSaltEntry
+	case ModelDBKeySourceRaw:
+		// The setting is the value itself (BUG-145).
+		return itKey, itSalt
 	default:
 		return "app.encryption_key", "app.hash_salt"
 	}

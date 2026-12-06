@@ -732,10 +732,10 @@ func (t *ModelDBTable) hashExpression(dbType base.DXDatabaseType, bound *modelAr
 // keyExpression returns the databases-specific expression that reads the key
 // or salt of the column fieldName. A source the database reads itself
 // (PostgreSQL's current_setting, a session variable) is written as that read;
-// key source Env (every engine but PostgreSQL), Config (SQL Server) and
-// SecureMemory (every engine) are resolved here to their value, which is
-// bound, never written into the statement (BUG-133). A source that resolves
-// to nothing is refused.
+// key source Raw (every engine, BUG-145), Env (every engine but PostgreSQL),
+// Config (SQL Server) and SecureMemory (every engine) are resolved here to
+// their value, which is bound, never written into the statement (BUG-133). A
+// source that resolves to nothing is refused.
 func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, bound *modelArgs, fieldName string, source ModelDBKeySource, value string) (string, error) {
 	if value == "" {
 		return "''", nil
@@ -754,7 +754,9 @@ func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, bound *modelArg
 
 	switch source {
 	case ModelDBKeySourceRaw:
-		return fmt.Sprintf("'%s'", value), nil
+		// The setting is the key itself; it is bound like the other values,
+		// never written between quotes into the statement (BUG-145).
+		return resolved()
 	case ModelDBKeySourceEnv:
 		switch dbType {
 		case base.DXDatabaseTypePostgreSQL:
