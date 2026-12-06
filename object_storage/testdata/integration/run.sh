@@ -31,26 +31,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
-host_port() { # container, container port
-  pm port "$1" "$2" | head -n1 | sed 's/.*://'
+host_port() {
+  local container=$1 container_port=$2
+  pm port "$container" "$container_port" | head -n1 | sed 's/.*://'
 }
 
-wait_ready() { # label, port
-  local i
+wait_ready() {
+  local label=$1 port=$2 i
   for i in $(seq 1 90); do
-    if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$2/"; then
+    if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/"; then
       return 0
     fi
     sleep 1
   done
-  echo "run.sh: $1 did not answer on 127.0.0.1:$2 within 90 s; its log:" >&2
-  pm logs --tail 40 "${name}-$1" >&2 || true
+  echo "run.sh: $label did not answer on 127.0.0.1:$port within 90 s; its log:" >&2
+  pm logs --tail 40 "${name}-$label" >&2 || true
   return 1
 }
 
-run_tests() { # label, port
-  echo "== object_storage integration tests against $1 (127.0.0.1:$2)"
-  (cd "$root" && DXLIB_S3_NAME="$1" DXLIB_S3_ENDPOINT="127.0.0.1:$2" \
+run_tests() {
+  local label=$1 port=$2
+  echo "== object_storage integration tests against $label (127.0.0.1:$port)"
+  (cd "$root" && DXLIB_S3_NAME="$label" DXLIB_S3_ENDPOINT="127.0.0.1:$port" \
     DXLIB_S3_ACCESS_KEY="$access_key" DXLIB_S3_SECRET_KEY="$secret_key" \
     go test -tags integration -race -count=1 -v -run 'TestS3Integration' ./object_storage)
 }

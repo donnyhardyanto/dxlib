@@ -31,7 +31,10 @@ for e in "${engines[@]}"; do
     ;;
   esac
 done
-wanted() { [[ " ${engines[*]} " == *" $1 "* ]]; }
+wanted() {
+  local engine=$1
+  [[ " ${engines[*]} " == *" $engine "* ]]
+}
 
 if [[ -z "${PODMAN_CMD:-}" ]]; then
   if [[ "$(uname -s)" == Linux ]]; then
@@ -54,8 +57,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-host_port() { # container, container port
-  pm port "$1" "$2" | head -n1 | sed 's/.*://'
+host_port() {
+  local container=$1 container_port=$2
+  pm port "$container" "$container_port" | head -n1 | sed 's/.*://'
 }
 
 dsn_env=()
