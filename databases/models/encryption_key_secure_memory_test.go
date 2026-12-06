@@ -28,12 +28,11 @@ func TestModelEncryptsWithTheSecureMemoryValueBound(t *testing.T) {
 
 	for _, c := range []struct {
 		dbType   base.DXDatabaseType
-		keyBound bool // Oracle's column "encryption" is a cast and takes no key
+		keyBound bool
 	}{
 		{base.DXDatabaseTypePostgreSQL, true},
 		{base.DXDatabaseTypeMariaDB, true},
 		{base.DXDatabaseTypeSQLServer, true},
-		{base.DXDatabaseTypeOracle, false},
 	} {
 		name := fmt.Sprintf("%s/secure-memory", c.dbType)
 		table := customersTable(ModelDBKeySourceSecureMemory, keyEntry, ModelDBKeySourceSecureMemory, saltEntry)

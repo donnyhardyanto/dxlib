@@ -126,12 +126,11 @@ func TestModelEncryptsWithTheConfiguredValueBound(t *testing.T) {
 		dbType            base.DXDatabaseType
 		source            ModelDBKeySource
 		keyName, saltName string
-		keyBound          bool // Oracle's column "encryption" is a cast and takes no key
+		keyBound          bool
 	}
 	cases := []tc{
 		{base.DXDatabaseTypeMariaDB, ModelDBKeySourceEnv, keyEnv, saltEnv, true},
 		{base.DXDatabaseTypeSQLServer, ModelDBKeySourceEnv, keyEnv, saltEnv, true},
-		{base.DXDatabaseTypeOracle, ModelDBKeySourceEnv, keyEnv, saltEnv, false},
 		{base.DXDatabaseTypeSQLServer, ModelDBKeySourceConfig, "dxlibtestmodels.db_key", "dxlibtestmodels.hash_salt", true},
 	}
 	for _, c := range cases {

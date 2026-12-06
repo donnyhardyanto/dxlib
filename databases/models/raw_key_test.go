@@ -16,12 +16,11 @@ func TestModelBindsTheRawKeyAndSalt(t *testing.T) {
 	const keyValue, saltValue = "raw-key-'7;", "raw-salt-'9;"
 	for _, c := range []struct {
 		dbType   base.DXDatabaseType
-		keyBound bool // Oracle's column "encryption" is a cast and takes no key (BUG-144)
+		keyBound bool
 	}{
 		{base.DXDatabaseTypePostgreSQL, true},
 		{base.DXDatabaseTypeMariaDB, true},
 		{base.DXDatabaseTypeSQLServer, true},
-		{base.DXDatabaseTypeOracle, false},
 	} {
 		table := customersTable(ModelDBKeySourceRaw, keyValue, ModelDBKeySourceRaw, saltValue)
 		_, values, insertArgs, err := table.buildInsertData(c.dbType, utils.JSON{"id": int64(1), "name": "Ada"})

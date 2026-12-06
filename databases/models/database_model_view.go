@@ -550,7 +550,14 @@ func (v *ModelDBView) buildDecryptExpr(placeholder string, dbType base.DXDatabas
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("AES_DECRYPT(%s, %s)", encColumn, keyExpr), nil
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("UTL_RAW.CAST_TO_VARCHAR2(DBMS_CRYPTO.DECRYPT(%s, DBMS_CRYPTO.ENCRYPT_AES256 + DBMS_CRYPTO.CHAIN_CBC + DBMS_CRYPTO.PAD_PKCS5, UTL_RAW.CAST_TO_RAW(%s)))", encColumn, keyExpr), nil
+		// The old expression named DBMS_CRYPTO's constants, which SQL
+		// cannot read (ORA-06553), over a column that held the plain value
+		// (BUG-144).
+		table := ""
+		if v.FromTable != nil {
+			table = v.FromTable.FullTableName()
+		}
+		return "", fmt.Errorf("MODEL_ENCRYPTED_COLUMN_NOT_SUPPORTED: view=%s table=%s column=%s engine=oracle: the model cannot decrypt this column on Oracle yet (BUG-144)", v.FullViewName(), table, encColumn)
 	default:
 		return encColumn, nil
 	}

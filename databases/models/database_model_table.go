@@ -686,8 +686,9 @@ func (t *ModelDBTable) encryptExpression(dbType base.DXDatabaseType, bound *mode
 		}
 		return fmt.Sprintf("ENCRYPTBYPASSPHRASE(%s, %s)", keyExpr, bound.bind(val)), nil
 	case base.DXDatabaseTypeOracle:
-		// Oracle requires DBMS_CRYPTO package - simplified version; the key is not read
-		return fmt.Sprintf("UTL_RAW.CAST_TO_RAW(%s)", bound.bind(val)), nil
+		// The old expression, UTL_RAW.CAST_TO_RAW(value), stored the plain
+		// value and never read the key (BUG-144).
+		return "", fmt.Errorf("MODEL_ENCRYPTED_COLUMN_NOT_SUPPORTED: table=%s column=%s engine=oracle: the model cannot encrypt this column on Oracle yet and would store the plain value (BUG-144)", t.FullTableName(), fieldName)
 	case base.DXDatabaseTypeMariaDB:
 		placeholder := bound.bind(val)
 		keyExpr, err := t.keyExpression(dbType, bound, fieldName, keySource, keyValue)
