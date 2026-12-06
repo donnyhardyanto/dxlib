@@ -370,7 +370,7 @@ func (t *ModelDBTable) EncryptOraclePlainRows(ctx context.Context, db TxBeginner
 			return 0, fmt.Errorf("EncryptOraclePlainRows: table=%s column=%s: check the encrypted rows: %w", tableName, col, err)
 		}
 		if bad > 0 {
-			return 0, fmt.Errorf("MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY: table=%s column=%s: %d rows are in the encrypted format but do not verify with the configured key (source=%s setting=%s): a wrong key, or rows another key wrote; nothing was changed", tableName, col, bad, keySourceName(f.EncryptionKeySource), f.EncryptionKeyValue)
+			return 0, fmt.Errorf("MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY: table=%s column=%s: %d rows are in the encrypted format but do not verify with the configured key (source=%s setting=%s): a wrong key, or rows another key wrote; nothing was changed", tableName, col, bad, keySourceName(f.EncryptionKeySource), keySettingForError(f))
 		}
 	}
 
@@ -404,4 +404,13 @@ func (t *ModelDBTable) EncryptOraclePlainRows(ctx context.Context, db TxBeginner
 		return 0, fmt.Errorf("EncryptOraclePlainRows: table=%s: commit: %w", tableName, err)
 	}
 	return n, nil
+}
+
+// keySettingForError names the setting a key comes from for an error text.
+// For ModelDBKeySourceRaw the value is the key itself, so it is never shown.
+func keySettingForError(f *ModelDBField) string {
+	if f.EncryptionKeySource == ModelDBKeySourceRaw {
+		return "<raw key, not shown>"
+	}
+	return f.EncryptionKeyValue
 }

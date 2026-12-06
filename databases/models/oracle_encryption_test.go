@@ -190,7 +190,7 @@ func TestOracleCryptoSetupStatements(t *testing.T) {
 // The one-time step checks every encrypted column before it changes any:
 // rows in the format whose tag does not verify stop it, and it rolls back.
 func TestEncryptOraclePlainRowsRefusesRowsThatDoNotVerify(t *testing.T) {
-	table := customersTable(ModelDBKeySourceRaw, "k", ModelDBKeySourceRaw, "s")
+	table := customersTable(ModelDBKeySourceRaw, "secret-key-k1", ModelDBKeySourceRaw, "secret-salt-s1")
 	db, rec := fakesql.Open("oracle", func(q string, _ []driver.NamedValue) fakesql.Result {
 		if strings.HasPrefix(q, "SELECT COUNT(*)") {
 			return fakesql.Result{Columns: []string{"n"}, Rows: [][]driver.Value{{int64(3)}}}
@@ -204,6 +204,11 @@ func TestEncryptOraclePlainRowsRefusesRowsThatDoNotVerify(t *testing.T) {
 	for _, w := range []string{"MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY", "sales.customers", "name_encrypted", "3 rows", "nothing was changed"} {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("error %q; want it to name %q", err, w)
+		}
+	}
+	for _, secret := range []string{"secret-key-k1", "secret-salt-s1"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error %q holds the raw key %q", err, secret)
 		}
 	}
 	for _, c := range rec.Calls() {

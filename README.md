@@ -26,6 +26,63 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 to follow when you upgrade, by version, see [MIGRATION.md](MIGRATION.md); [CHANGELOG.md](CHANGELOG.md) lists every
 release.
 
+### Next release after v1.138.0
+
+- **BUG-144: encrypted columns of `databases/models` on Oracle hold real ciphertext. Breaking for stored data
+  on Oracle, and for its setup (a PL/SQL package and grants).** Before: `Insert` and `Update` stored
+  `UTL_RAW.CAST_TO_RAW(value)`, the plain value's bytes, and never read the key. The model's views called
+  `DBMS_CRYPTO.DECRYPT` with the package's constants, which SQL cannot read (`ORA-06553: PLS-221`), so no view
+  ran. Key source Config read `SYS_CONTEXT('USERENV', '<name>')`, which holds no application setting.
+  `WithSessionConfig`, `SetSessionConfig` and `BuildSetSessionConfigSQL` called `DBMS_SESSION.SET_CONTEXT` from
+  an anonymous block, which Oracle refuses (`ORA-01031`), so no key reached a view. Now: the model encrypts and
+  decrypts through the PL/SQL package `DXLIB_CRYPTO`, which `models.OracleCryptoSetupStatements`,
+  `OracleCryptoSetupDDL` and `InstallOracleCrypto` create. It uses AES-256-CBC with PKCS#5 padding, a random IV
+  for each value and an HMAC-SHA256 tag, with the AES and HMAC keys derived from the passphrase. The BLOB column
+  holds `FF 44 58 45 31 | IV (16) | ciphertext | tag (32)`. `Insert` and `Update` bind the key; Config is
+  resolved and bound, as on SQL Server, so on Oracle it is one more positional argument after the value it
+  encrypts (a caller that numbers its WHERE placeholders after the SET values of `Update` counts it). The
+  model's views read the key with `SYS_CONTEXT('<NAMESPACE>_CTX', '<attribute>', 4000)`; `WithSessionConfig`
+  sets it on the held connection through `DXLIB_CRYPTO.SET_CONTEXT_VALUE`. The context is created `USING
+  DXLIB_CRYPTO` and is local to each session. A wrong key fails with `ORA-20144`, a plain row with `ORA-20145`,
+  and a view with no key on its connection with `ORA-20146`. Size: with a hash column, the salt and the value
+  together are at most 2000 bytes, because the hash's `UTL_RAW.CAST_TO_RAW` in the statement makes a SQL RAW
+  (`ORA-06502: ... raw variable length too long` past it); the package alone takes a 4000-byte value.
+  Affected: every Oracle table with an encrypted column of `databases/models`. Until step 4 below has run on
+  it, a model view over it fails with `ORA-20145`. Do, once, in this order:
+  1. As a DBA, create the package's owner with `CREATE SESSION`, `CREATE PROCEDURE`, `CREATE ANY CONTEXT` and
+     a direct `GRANT EXECUTE ON SYS.DBMS_CRYPTO` (a grant through a role is not seen by a package). As that
+     owner, run `models.OracleCryptoSetupDDL()` in SQL*Plus, or call `models.InstallOracleCrypto`, which also
+     reports compile errors. Then grant `EXECUTE ON <owner>.DXLIB_CRYPTO` to each application user, the same
+     `WITH GRANT OPTION` to each schema that owns a model view, and create the public synonym `DXLIB_CRYPTO`
+     when the callers are not the owner. Each user that writes a model table keeps `EXECUTE ON SYS.DBMS_CRYPTO`
+     for the hash. An existing `APP_CTX` context is bound to `DXLIB_CRYPTO` by the `CREATE OR REPLACE`.
+  2. Stop the writers.
+  3. With a hash salt from Env or SecureMemory, run the guarded Oracle rehash of BUG-133 given after this list
+     (it replaces the one in "Next release after v1.137.0"). The column held the plain value's bytes until now,
+     so the hash is recomputed from them; it runs before step 4, and it skips a row already encrypted (the
+     five-byte marker `FF 44 58 45 31`).
+  4. Run `table.EncryptOraclePlainRows(ctx, db)` for each table, with the upgraded library (pass the
+     `*sql.Conn` that holds the key for key source `DbSessionCurrentSetting`). In one transaction it encrypts
+     each plain value with the column's configured key and returns how many it encrypted. It is safe to run
+     again: a value counts as encrypted only when it has the marker and the length and its tag verifies with
+     the configured key, so a second run encrypts 0. When a value has the marker but does not verify (a wrong
+     key configured), it refuses with `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY`, naming the table, the column
+     and the count, and changes nothing.
+  5. Re-create the model's views (`ModelDBView.CreateOrReplaceDDL`).
+  6. Start the upgraded writers.
+
+  On Oracle Free 23.26, `TestModelEncryptionOracleOnLive` runs steps 1, 4 and 5 and the model's writes and
+  reads as an application user with only the grants above, and `TestModelReencryptOnLiveOracle` runs step 3.
+
+The guarded rehash of step 3:
+
+```sql
+UPDATE sales.customers
+SET name_hash = DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('SALT_VALUE' || UTL_RAW.CAST_TO_VARCHAR2(name_encrypted)), 4)
+WHERE name_encrypted IS NOT NULL
+  AND DBMS_LOB.SUBSTR(name_encrypted, 5, 1) <> HEXTORAW('FF44584531');
+```
+
 ### Next release after v1.137.0
 
 - **BUG-145, key source Raw in `databases/models` (`ModelDBTable.Insert`, `Update`). Breaking for stored data
@@ -234,60 +291,14 @@ SET name_encrypted = pgp_sym_encrypt(pgp_sym_decrypt(name_encrypted, 'KEY_SETTIN
 WHERE name_encrypted IS NOT NULL;
 ```
 
-Oracle, a hash salt from Env or SecureMemory only: the column held the plain value's bytes until BUG-144 was
-fixed, so the hash is recomputed from them. Run it before `EncryptOraclePlainRows` (BUG-144, below); it skips a
-row already encrypted (it starts with the five-byte marker `FF 44 58 45 31`):
+Oracle, a hash salt from Env or SecureMemory only: the column itself was never encrypted on Oracle (BUG-144),
+so only the hash is recomputed:
 
 ```sql
 UPDATE sales.customers
 SET name_hash = DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('SALT_VALUE' || UTL_RAW.CAST_TO_VARCHAR2(name_encrypted)), 4)
-WHERE name_encrypted IS NOT NULL
-  AND DBMS_LOB.SUBSTR(name_encrypted, 5, 1) <> HEXTORAW('FF44584531');
+WHERE name_encrypted IS NOT NULL;
 ```
-
-- **BUG-144: encrypted columns of `databases/models` on Oracle hold real ciphertext. Breaking for stored data
-  on Oracle, and for its setup (a PL/SQL package and grants).** Before: `Insert` and `Update` stored
-  `UTL_RAW.CAST_TO_RAW(value)`, the plain value's bytes, and never read the key. The model's views called
-  `DBMS_CRYPTO.DECRYPT` with the package's constants, which SQL cannot read (`ORA-06553: PLS-221`), so no view
-  ran. Key source Config read `SYS_CONTEXT('USERENV', '<name>')`, which holds no application setting.
-  `WithSessionConfig`, `SetSessionConfig` and `BuildSetSessionConfigSQL` called `DBMS_SESSION.SET_CONTEXT` from
-  an anonymous block, which Oracle refuses (`ORA-01031`), so no key reached a view. Now: the model encrypts and
-  decrypts through the PL/SQL package `DXLIB_CRYPTO`, which `models.OracleCryptoSetupStatements`,
-  `OracleCryptoSetupDDL` and `InstallOracleCrypto` create. It uses AES-256-CBC with PKCS#5 padding, a random IV
-  for each value and an HMAC-SHA256 tag, with the AES and HMAC keys derived from the passphrase. The BLOB column
-  holds `FF 44 58 45 31 | IV (16) | ciphertext | tag (32)`. `Insert` and `Update` bind the key; Config is
-  resolved and bound, as on SQL Server, so on Oracle it is one more positional argument after the value it
-  encrypts (a caller that numbers its WHERE placeholders after the SET values of `Update` counts it). The
-  model's views read the key with `SYS_CONTEXT('<NAMESPACE>_CTX', '<attribute>', 4000)`; `WithSessionConfig`
-  sets it on the held connection through `DXLIB_CRYPTO.SET_CONTEXT_VALUE`. The context is created `USING
-  DXLIB_CRYPTO` and is local to each session. A wrong key fails with `ORA-20144`, a plain row with `ORA-20145`,
-  and a view with no key on its connection with `ORA-20146`. Size: with a hash column, the salt and the value
-  together are at most 2000 bytes, because the hash's `UTL_RAW.CAST_TO_RAW` in the statement makes a SQL RAW
-  (`ORA-06502: ... raw variable length too long` past it); the package alone takes a 4000-byte value.
-  Affected: every Oracle table with an encrypted column of `databases/models`. Until step 4 below has run on
-  it, a model view over it fails with `ORA-20145`. Do, once, in this order:
-  1. As a DBA, create the package's owner with `CREATE SESSION`, `CREATE PROCEDURE`, `CREATE ANY CONTEXT` and
-     a direct `GRANT EXECUTE ON SYS.DBMS_CRYPTO` (a grant through a role is not seen by a package). As that
-     owner, run `models.OracleCryptoSetupDDL()` in SQL*Plus, or call `models.InstallOracleCrypto`, which also
-     reports compile errors. Then grant `EXECUTE ON <owner>.DXLIB_CRYPTO` to each application user, the same
-     `WITH GRANT OPTION` to each schema that owns a model view, and create the public synonym `DXLIB_CRYPTO`
-     when the callers are not the owner. Each user that writes a model table keeps `EXECUTE ON SYS.DBMS_CRYPTO`
-     for the hash. An existing `APP_CTX` context is bound to `DXLIB_CRYPTO` by the `CREATE OR REPLACE`.
-  2. Stop the writers.
-  3. With a hash salt from Env or SecureMemory, run the Oracle rehash of BUG-133 above. It reads the plain
-     bytes, so it runs before step 4, and it skips a row already encrypted.
-  4. Run `table.EncryptOraclePlainRows(ctx, db)` for each table, with the upgraded library (pass the
-     `*sql.Conn` that holds the key for key source `DbSessionCurrentSetting`). In one transaction it encrypts
-     each plain value with the column's configured key and returns how many it encrypted. It is safe to run
-     again: a value counts as encrypted only when it has the marker and the length and its tag verifies with
-     the configured key, so a second run encrypts 0. When a value has the marker but does not verify (a wrong
-     key configured), it refuses with `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY`, naming the table, the column
-     and the count, and changes nothing.
-  5. Re-create the model's views (`ModelDBView.CreateOrReplaceDDL`).
-  6. Start the upgraded writers.
-
-  On Oracle Free 23.26, `TestModelEncryptionOracleOnLive` runs steps 1, 4 and 5 and the model's writes and
-  reads as an application user with only the grants above, and `TestModelReencryptOnLiveOracle` runs step 3.
 
 ### Next release after v1.136.0
 

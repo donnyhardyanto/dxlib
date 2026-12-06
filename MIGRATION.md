@@ -1183,8 +1183,7 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
 - **What changed**: `object_storage` has an S3 client of its own; the unbound IN-clause helpers are removed; session
   configuration helpers of `databases/models` take a held connection and return errors; `StateDiagramInterface`
   matches `*StateDiagram`; encrypted columns of `databases/models` use the key the source names, bound; MariaDB views
-  of a schema are named `` `schema.name` ``; Oracle encrypted columns of `databases/models` hold real ciphertext
-  through the PL/SQL package `DXLIB_CRYPTO`.
+  of a schema are named `` `schema.name` ``.
 - **Who is affected**: see the checklist items below; each names the code it hits.
 - **How to detect it**, and **Before** and **After**, per change:
   1. `object_storage` (compile time). Detect: `undefined: object_storage.Minio`, `cannot use ... as *minio.Client`.
@@ -1218,13 +1217,6 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
      key or corrupt data`; `MODEL_ENCRYPTION_KEY_NOT_RESOLVED` on a write whose source resolves to nothing.
   7. MariaDB views (behaviour). Detect: `Error 1049 (42000): Unknown database 'sales'` before; after, raw SQL that
      writes a view as `sales.orders_v` fails. After: write `` `sales.orders_v` `` or give the reference an alias.
-  8. Oracle encrypted columns (stored data and setup; see the steps). Detect: an Oracle error that names `DXLIB_CRYPTO` on a
-     model insert or view (the package is not created yet, or the user has no grant on it);
-     `ORA-20145` from a model view (a row written before, not yet encrypted). Before: the column held
-     `UTL_RAW.CAST_TO_RAW(value)`; key source Config read `SYS_CONTEXT('USERENV', ...)`. After: the column holds
-     the `DXLIB_CRYPTO` format v1; Config is bound, one more positional argument after the value on Oracle.
-     Every Oracle `SYS_CONTEXT` read of a session setting gives the length 4000; a setting longer than 256 bytes,
-     which Oracle cut before, is read whole.
 - **Data or deployment steps**: run these once, right after upgrading and before the upgraded application writes
   to the table, in one transaction per encrypted column. Replace `sales.customers`, `name_encrypted` and
   `name_hash` with the table and its columns, `KEY_SETTING_NAME` with the name the field's `EncryptionKeyValue`
@@ -1271,25 +1263,14 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
     SET name_encrypted = pgp_sym_encrypt(pgp_sym_decrypt(name_encrypted, 'KEY_SETTING_NAME'), 'KEY_VALUE')
     WHERE name_encrypted IS NOT NULL;
     ```
-  - **Oracle, a hash salt from Env or SecureMemory only (BUG-133)**: the column held the plain value's bytes until
-    BUG-144 was fixed, so only the hash is recomputed, from them. Run it before `EncryptOraclePlainRows` (next
-    step); it skips a row already encrypted (it starts with the marker `FF 44 58 45 31`):
+  - **Oracle, a hash salt from Env or SecureMemory only (BUG-133)**: the column itself was never encrypted on
+    Oracle (BUG-144, open), so only the hash is recomputed:
 
     ```sql
     UPDATE sales.customers
     SET name_hash = DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('SALT_VALUE' || UTL_RAW.CAST_TO_VARCHAR2(name_encrypted)), 4)
-    WHERE name_encrypted IS NOT NULL
-      AND DBMS_LOB.SUBSTR(name_encrypted, 5, 1) <> HEXTORAW('FF44584531');
+    WHERE name_encrypted IS NOT NULL;
     ```
-  - **Oracle, every encrypted column (BUG-144)**: as a DBA, create the package's owner (`CREATE SESSION`, `CREATE
-    PROCEDURE`, `CREATE ANY CONTEXT`, a direct `GRANT EXECUTE ON SYS.DBMS_CRYPTO`); as the owner, run
-    `models.OracleCryptoSetupDDL()` or `models.InstallOracleCrypto`; grant `EXECUTE ON <owner>.DXLIB_CRYPTO` to
-    each application user (`WITH GRANT OPTION` to each schema that owns a model view) and create the public
-    synonym `DXLIB_CRYPTO` when the callers are not the owner. Stop the writers, run the rehash above, then
-    `table.EncryptOraclePlainRows(ctx, db)` once per table (safe to repeat: a second run encrypts 0 rows; a value
-    in the format that the configured key does not verify stops it with
-    `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY` and nothing changes), re-create the model's views, and start the
-    upgraded writers. With a hash column, the salt and the value together are at most 2000 bytes on Oracle.
   - **SQL Server, key source Raw with a key or salt that has a character outside the database's code page
     (BUG-145)**: the old literal had no `N` prefix, so such a character was stored as `?`. Replace `RAW_KEY_VALUE`
     with the Raw key and `RAW_SALT_VALUE` with the Raw salt (write a `'` in either as `''`). A NULL column, and a
@@ -1315,7 +1296,43 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
 
 Everything on `main` since v1.138.0. The release that follows turns this heading into its own version heading.
 
-No breaking or behaviour change recorded yet.
+### Oracle encrypted columns of `databases/models` (BUG-144, breaking for stored data and setup)
+
+- **What changed**: Oracle encrypted columns of `databases/models` hold real ciphertext (AES-256-CBC with an
+  HMAC-SHA256 tag) through the PL/SQL package `DXLIB_CRYPTO`; key source Config on Oracle is bound; every Oracle
+  `SYS_CONTEXT` read of a session setting gives the length 4000.
+- **Who is affected**: every Oracle table with an encrypted column of `databases/models`, and every caller that
+  numbers the WHERE placeholders of `Update` (Config adds one positional argument after the value).
+- **How to detect it**, **Before** and **After**:
+1. Oracle encrypted columns (stored data and setup; see the steps). Detect: an Oracle error that names `DXLIB_CRYPTO` on a
+   model insert or view (the package is not created yet, or the user has no grant on it);
+   `ORA-20145` from a model view (a row written before, not yet encrypted). Before: the column held
+   `UTL_RAW.CAST_TO_RAW(value)`; key source Config read `SYS_CONTEXT('USERENV', ...)`. After: the column holds
+   the `DXLIB_CRYPTO` format v1; Config is bound, one more positional argument after the value on Oracle.
+   Every Oracle `SYS_CONTEXT` read of a session setting gives the length 4000; a setting longer than 256 bytes,
+   which Oracle cut before, is read whole.
+- **Data or deployment steps**: run these once, right after upgrading and before the upgraded application writes
+  to the table. Replace `sales.customers`, `name_encrypted` and `name_hash` with the table and its columns and
+  `SALT_VALUE` with the hash salt.
+  - **Oracle, a hash salt from Env or SecureMemory only (BUG-133)**: the column held the plain value's bytes until
+    this change, so only the hash is recomputed, from them. Run it before `EncryptOraclePlainRows` (next
+    step); it skips a row already encrypted (it starts with the marker `FF 44 58 45 31`):
+
+    ```sql
+    UPDATE sales.customers
+    SET name_hash = DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('SALT_VALUE' || UTL_RAW.CAST_TO_VARCHAR2(name_encrypted)), 4)
+    WHERE name_encrypted IS NOT NULL
+      AND DBMS_LOB.SUBSTR(name_encrypted, 5, 1) <> HEXTORAW('FF44584531');
+    ```
+  - **Oracle, every encrypted column (BUG-144)**: as a DBA, create the package's owner (`CREATE SESSION`, `CREATE
+    PROCEDURE`, `CREATE ANY CONTEXT`, a direct `GRANT EXECUTE ON SYS.DBMS_CRYPTO`); as the owner, run
+    `models.OracleCryptoSetupDDL()` or `models.InstallOracleCrypto`; grant `EXECUTE ON <owner>.DXLIB_CRYPTO` to
+    each application user (`WITH GRANT OPTION` to each schema that owns a model view) and create the public
+    synonym `DXLIB_CRYPTO` when the callers are not the owner. Stop the writers, run the rehash above, then
+    `table.EncryptOraclePlainRows(ctx, db)` once per table (safe to repeat: a second run encrypts 0 rows; a value
+    in the format that the configured key does not verify stops it with
+    `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY` and nothing changes), re-create the model's views, and start the
+    upgraded writers. With a hash column, the salt and the value together are at most 2000 bytes on Oracle.
 
 ## Upgrade checklist
 

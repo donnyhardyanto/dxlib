@@ -24,7 +24,7 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   grants: the stored bytes decrypt in Go, the view reads them, a wrong key and a missing key fail with their own
   error, a plain row fails the view until the step, the step encrypts it once, a second run changes nothing, and
   a step with a wrong key changes nothing. **Breaking for stored data on Oracle**: README, "Next release after
-  v1.137.0", BUG-144, has the setup and the order of the one-time steps. Left open from the same cause: BUG-150
+  v1.138.0", BUG-144, has the setup and the order of the one-time steps. Left open from the same cause: BUG-150
   and BUG-151.
 
 ## BUG-145: key source Raw writes the key into the statement text
