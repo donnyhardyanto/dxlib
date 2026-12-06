@@ -1236,44 +1236,9 @@ func (v *openAPIValidator) operation(op *DXOpenAPIOperation, templateNames []str
 			return errors.Errorf("OPENAPI_WS_ENDPOINT_UNDER_PATHS:%s:USE_%s", pointer, OpenAPIExtensionWebSocketEndPoints)
 		}
 	}
-	names := map[string]bool{}
-	pathParams := map[string]bool{}
-	for i, p := range op.Parameters {
-		pPointer := fmt.Sprintf("%s/parameters/%d", pointer, i)
-		if names[p.Name] {
-			return errors.Errorf("OPENAPI_DUPLICATE_PARAMETER:%s:%s", p.Name, pPointer)
-		}
-		names[p.Name] = true
-		switch p.In {
-		case "query":
-			// PreProcessRequest reads the query string for GET and DELETE and
-			// the body for POST and PUT; a query parameter on a body method
-			// would be declared and never read.
-			if openAPIBodyMethods[method] {
-				return errors.Errorf("OPENAPI_QUERY_PARAMETER_ON_%s:%s:%s:DXLIB_READS_THE_BODY_FOR_POST_AND_PUT", method, p.Name, pPointer)
-			}
-		case "path":
-			if !p.Required {
-				return errors.Errorf("OPENAPI_PATH_PARAMETER_MUST_BE_REQUIRED:%s:%s", p.Name, pPointer)
-			}
-			pathParams[p.Name] = true
-		case "header":
-			// The one header the dialect carries is the idempotency key the
-			// operation names; dxlib reads no other header as a parameter.
-			if op.IdempotencyKey == "" || p.Name != op.IdempotencyKey {
-				return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:parameter-in-header:%s/in:ONLY_THE_%s_HEADER_IS_BOUND", pPointer, OpenAPIExtensionIdempotencyKey)
-			}
-		case "cookie":
-			return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:parameter-in-%s:%s/in:ONLY_query_AND_path_ARE_BOUND", p.In, pPointer)
-		default:
-			return errors.Errorf("OPENAPI_BAD_PARAMETER_LOCATION:%q:%s/in", p.In, pPointer)
-		}
-		if p.Schema == nil {
-			return openAPIMissing(pPointer, "schema")
-		}
-		if err := v.schema(p.Schema, pPointer+"/schema"); err != nil {
-			return err
-		}
+	pathParams, err := v.operationParameters(op, method, pointer)
+	if err != nil {
+		return err
 	}
 	if op.IdempotencyKey != "" {
 		kPointer := pointer + "/" + OpenAPIExtensionIdempotencyKey
@@ -1309,6 +1274,72 @@ func (v *openAPIValidator) operation(op *DXOpenAPIOperation, templateNames []str
 			return errors.Errorf("OPENAPI_PATH_PARAMETER_NOT_IN_TEMPLATE:%s:%s", name, pointer)
 		}
 	}
+	if err := v.operationRequestBody(op, method, pointer); err != nil {
+		return err
+	}
+	if op.RequestContentType != "" {
+		if _, err := openAPIRequestContentTypeFromName(op.RequestContentType, pointer+"/"+OpenAPIExtensionRequestContentType); err != nil {
+			return err
+		}
+	}
+	if op.ParametersSchema != nil {
+		if err := v.schema(op.ParametersSchema, pointer+"/"+OpenAPIExtensionParameters); err != nil {
+			return err
+		}
+		if op.ParametersSchema.Type.Primary() != "object" || op.ParametersSchema.Ref != "" {
+			return errors.Errorf("OPENAPI_X_DXLIB_PARAMETERS_MUST_BE_AN_OBJECT_SCHEMA:%s/%s", pointer, OpenAPIExtensionParameters)
+		}
+	}
+	return v.operationResponses(op, pointer)
+}
+
+// operationParameters checks an operation's parameters and returns the names
+// of its path parameters.
+func (v *openAPIValidator) operationParameters(op *DXOpenAPIOperation, method, pointer string) (map[string]bool, error) {
+	names := map[string]bool{}
+	pathParams := map[string]bool{}
+	for i, p := range op.Parameters {
+		pPointer := fmt.Sprintf("%s/parameters/%d", pointer, i)
+		if names[p.Name] {
+			return nil, errors.Errorf("OPENAPI_DUPLICATE_PARAMETER:%s:%s", p.Name, pPointer)
+		}
+		names[p.Name] = true
+		switch p.In {
+		case "query":
+			// PreProcessRequest reads the query string for GET and DELETE and
+			// the body for POST and PUT; a query parameter on a body method
+			// would be declared and never read.
+			if openAPIBodyMethods[method] {
+				return nil, errors.Errorf("OPENAPI_QUERY_PARAMETER_ON_%s:%s:%s:DXLIB_READS_THE_BODY_FOR_POST_AND_PUT", method, p.Name, pPointer)
+			}
+		case "path":
+			if !p.Required {
+				return nil, errors.Errorf("OPENAPI_PATH_PARAMETER_MUST_BE_REQUIRED:%s:%s", p.Name, pPointer)
+			}
+			pathParams[p.Name] = true
+		case "header":
+			// The one header the dialect carries is the idempotency key the
+			// operation names; dxlib reads no other header as a parameter.
+			if op.IdempotencyKey == "" || p.Name != op.IdempotencyKey {
+				return nil, errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:parameter-in-header:%s/in:ONLY_THE_%s_HEADER_IS_BOUND", pPointer, OpenAPIExtensionIdempotencyKey)
+			}
+		case "cookie":
+			return nil, errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:parameter-in-%s:%s/in:ONLY_query_AND_path_ARE_BOUND", p.In, pPointer)
+		default:
+			return nil, errors.Errorf("OPENAPI_BAD_PARAMETER_LOCATION:%q:%s/in", p.In, pPointer)
+		}
+		if p.Schema == nil {
+			return nil, openAPIMissing(pPointer, "schema")
+		}
+		if err := v.schema(p.Schema, pPointer+"/schema"); err != nil {
+			return nil, err
+		}
+	}
+	return pathParams, nil
+}
+
+// operationRequestBody checks an operation's requestBody.
+func (v *openAPIValidator) operationRequestBody(op *DXOpenAPIOperation, method, pointer string) error {
 	if op.RequestBody != nil {
 		rbPointer := pointer + "/requestBody"
 		if !openAPIBodyMethods[method] {
@@ -1336,63 +1367,56 @@ func (v *openAPIValidator) operation(op *DXOpenAPIOperation, templateNames []str
 			return errors.Errorf("OPENAPI_REQUEST_CONTENT_TYPE_CONTRADICTS_REQUEST_BODY:%s/%s", pointer, OpenAPIExtensionRequestContentType)
 		}
 	}
-	if op.RequestContentType != "" {
-		if _, err := openAPIRequestContentTypeFromName(op.RequestContentType, pointer+"/"+OpenAPIExtensionRequestContentType); err != nil {
-			return err
-		}
+	return nil
+}
+
+// operationResponses checks an operation's responses.
+func (v *openAPIValidator) operationResponses(op *DXOpenAPIOperation, pointer string) error {
+	if op.Responses == nil {
+		return nil
 	}
-	if op.ParametersSchema != nil {
-		if err := v.schema(op.ParametersSchema, pointer+"/"+OpenAPIExtensionParameters); err != nil {
-			return err
-		}
-		if op.ParametersSchema.Type.Primary() != "object" || op.ParametersSchema.Ref != "" {
-			return errors.Errorf("OPENAPI_X_DXLIB_PARAMETERS_MUST_BE_AN_OBJECT_SCHEMA:%s/%s", pointer, OpenAPIExtensionParameters)
-		}
+	if op.Responses.Len() == 0 {
+		return errors.Errorf("OPENAPI_EMPTY_RESPONSES:%s/responses", pointer)
 	}
-	if op.Responses != nil {
-		if op.Responses.Len() == 0 {
-			return errors.Errorf("OPENAPI_EMPTY_RESPONSES:%s/responses", pointer)
+	for _, code := range op.Responses.Keys() {
+		rPointer := pointer + "/responses/" + openAPIPointerEscape(code)
+		// A response possibility carries an integer status code, so
+		// "default" and the 2XX ranges have nothing to bind to.
+		n, err := strconv.Atoi(code)
+		if err != nil || len(code) != 3 || n < 100 || n > 599 {
+			return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:response-code-%s:%s:ONLY_THREE_DIGIT_STATUS_CODES", code, rPointer)
 		}
-		for _, code := range op.Responses.Keys() {
-			rPointer := pointer + "/responses/" + openAPIPointerEscape(code)
-			// A response possibility carries an integer status code, so
-			// "default" and the 2XX ranges have nothing to bind to.
-			n, err := strconv.Atoi(code)
-			if err != nil || len(code) != 3 || n < 100 || n > 599 {
-				return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:response-code-%s:%s:ONLY_THREE_DIGIT_STATUS_CODES", code, rPointer)
-			}
-			r, _ := op.Responses.Get(code)
-			if r.Headers != nil {
-				for _, name := range r.Headers.Keys() {
-					h, _ := r.Headers.Get(name)
-					if h.Schema != nil {
-						if err := v.schema(h.Schema, rPointer+"/headers/"+openAPIPointerEscape(name)+"/schema"); err != nil {
-							return err
-						}
-					}
-				}
-			}
-			if r.Content != nil {
-				if r.Content.Len() > 1 {
-					return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:multiple-media-types:%s/content", rPointer)
-				}
-				for _, mediaType := range r.Content.Keys() {
-					mtPointer := rPointer + "/content/" + openAPIPointerEscape(mediaType)
-					// A DataTemplate is a parameter list, which is a JSON object
-					// and nothing else.
-					if mediaType != "application/json" {
-						return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:response-media-type-%s:%s:ONLY_application~1json", mediaType, mtPointer)
-					}
-					mt, _ := r.Content.Get(mediaType)
-					if mt.Schema == nil {
-						return openAPIMissing(mtPointer, "schema")
-					}
-					if err := v.schema(mt.Schema, mtPointer+"/schema"); err != nil {
+		r, _ := op.Responses.Get(code)
+		if r.Headers != nil {
+			for _, name := range r.Headers.Keys() {
+				h, _ := r.Headers.Get(name)
+				if h.Schema != nil {
+					if err := v.schema(h.Schema, rPointer+"/headers/"+openAPIPointerEscape(name)+"/schema"); err != nil {
 						return err
 					}
-					if mt.Schema.Ref == "" && mt.Schema.Type.Primary() != "object" {
-						return errors.Errorf("OPENAPI_RESPONSE_SCHEMA_MUST_BE_AN_OBJECT:%s/schema", mtPointer)
-					}
+				}
+			}
+		}
+		if r.Content != nil {
+			if r.Content.Len() > 1 {
+				return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:multiple-media-types:%s/content", rPointer)
+			}
+			for _, mediaType := range r.Content.Keys() {
+				mtPointer := rPointer + "/content/" + openAPIPointerEscape(mediaType)
+				// A DataTemplate is a parameter list, which is a JSON object
+				// and nothing else.
+				if mediaType != "application/json" {
+					return errors.Errorf("OPENAPI_UNSUPPORTED_CONSTRUCT:response-media-type-%s:%s:ONLY_application~1json", mediaType, mtPointer)
+				}
+				mt, _ := r.Content.Get(mediaType)
+				if mt.Schema == nil {
+					return openAPIMissing(mtPointer, "schema")
+				}
+				if err := v.schema(mt.Schema, mtPointer+"/schema"); err != nil {
+					return err
+				}
+				if mt.Schema.Ref == "" && mt.Schema.Type.Primary() != "object" {
+					return errors.Errorf("OPENAPI_RESPONSE_SCHEMA_MUST_BE_AN_OBJECT:%s/schema", mtPointer)
 				}
 			}
 		}
