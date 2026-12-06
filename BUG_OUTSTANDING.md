@@ -105,14 +105,37 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   `go/weak-crypto-key` (used in tests); CodeQL `go/clear-text-logging` #89, #83 to #76 and #18, #17, #16, #8,
   #5 to #1, and `go/unsafe-quoting` #13 (false positive). #89 and #83 to #76 give a reason; #8 says "Too
   general"; #18, #17, #16, #13 and #5 to #1 carry no comment.
-- **Open on SonarCloud (152 issues, 0 hotspots, 0 bugs, 0 vulnerabilities; quality gate OK)**: all are code
-  smells, none from BUG-002's list. By rule: `go:S131` 127 (switch without `default`; most in
-  `login_system/login_system.go` 14, `utils/xlsx/numfmt.go` 11, `api/openapi_types.go` 8,
-  `utils/xlsx/readsheet.go` 7), `shell:S7679` 7 (`databases/models/testdata/integration/run.sh`,
-  `object_storage/testdata/integration/run.sh`), `go:S100` 5 and `go:S1135` 2 (in `websocket/gorillaws`, the
-  upstream copy), `go:S117` 3 (`api/api_error_response.go`), `go:S1871` 3, `go:S1940` 2, and one each of
-  `go:S108`, `go:S1186`, `go:S3776` (`api/openapi_read.go:1226`, complexity 111 of 100). None is a
-  behaviour defect, so none has its own BUG entry; each needs an owner decision (fix, or mark won't fix).
+- **Open on SonarCloud (152 issues at the last analysis, of `cbd8a66`; 0 hotspots, 0 bugs, 0 vulnerabilities;
+  quality gate OK)**: all are code smells. By rule: `go:S131` 127 (switch without `default`: 103 in library code,
+  16 in tests, 8 in `websocket/gorillaws`), `shell:S7679` 7, `go:S100` 5 and `go:S1135` 2 (all 7 in
+  `websocket/gorillaws`, the upstream copy), `go:S117` 3, `go:S1871` 3, `go:S1940` 2, and one each of `go:S108`,
+  `go:S1186`, `go:S3776`.
+- **Worked on 2026-12-07 (owner's choice A: ignore `go:S131`, fix the rest)**, on the item's branch, not yet
+  analysed:
+  - `go:S131`: the 103 switches in library code were read. Five could hide a real error, and each now returns an
+    error that names the switch, the value and what is allowed, with a test (commit e0f1c2f; CHANGELOG and
+    MIGRATION, "Unreleased"): `login_system/login_system.go:237` (`Start`, unknown `Storage`),
+    `login_system/login_system_manager.go:141` (`GetOrCreate`, unknown `DefaultStorage`, which panicked),
+    `tables/tables_raw_table.go:714` and `:717` (array-of-int64 filter of another type, which dropped the filter)
+    and `redis/redis.go:240` (`sentinel_addresses` of another type, which gave a single node). The three
+    `DeviceInstanceType` switches (`login_system.go:646`, `:706`, `:941`) are guarded once in
+    `InstanceRegisterWithTTL`, which refuses an unknown type before anything is written. The other 98 correctly do
+    nothing for a value they do not handle, or are guarded before them, and are left as they are. The root
+    `.sonarcloud.properties` ignores the rule on every file (`sonar.issue.ignore.multicriteria`, `e1`, rule
+    `go:S131`, resource `**/*`; commit c7c035b).
+  - `websocket/gorillaws` (BUG-009) is not edited: its 29 Go files are added to `sonar.exclusions` by exact path,
+    beside the two U+FFFD files, which stay (c7c035b).
+  - Fixed in code, no change in behaviour: `go:S117` (`api/api_error_response.go`, parameter `statusCode_` named
+    `httpStatus`; local names only), `go:S1871` (three pairs of identical branches merged), `go:S1940` (two
+    `multipleOf` checks written as `<= 0`, NaN still refused), `go:S108` (the race test counts what it reads),
+    `go:S1186` (the empty release function says why), all in c7c035b; `go:S3776` (`api/openapi_read.go:1226`,
+    complexity 111): 15 tests for every refusal of the check first (fb92f84), then the check split into
+    `operationParameters`, `operationRequestBody` and `operationResponses` (abf5581), with the same coverage;
+    `shell:S7679` (the two integration `run.sh` scripts name their positional parameters, dadc3bf), both scripts
+    run once after the change and pass.
+  - Expected after the next analysis of `main`: 0 open issues, if the automatic analysis reads the two settings.
+    If `go:S131` issues are still listed then, the automatic analysis does not read
+    `sonar.issue.ignore.multicriteria`: the owner turns the rule off in the project's quality profile.
 - **SonarCloud analysis warnings (2)**: `api/ce/component` reports `warningCount` 2 for the last analysis
   (of `96af626`); the texts are on the project's warnings page, which needs a login (they are read there
   by the reviewer, not by this check).
@@ -128,5 +151,12 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   - "Architecture analysis executed with errors. Analysis results may be incomplete or invalid." It may
     affect how complete the 152-issue count is. The cause is in the scanner log, which needs a login; it
     needs the owner to open the analysis log on SonarCloud and read the error, then an item for the cause.
-- **Awaiting**: CII badge (#98); the owner's decisions on #95, #101, #102 and the SonarCloud list; the next
-  analysis for the encoding warning. The entry stays here while any is open.
+- **Awaiting** (the entry stays here while any is open):
+  - The owner registers the project at bestpractices.dev for the CII badge (Scorecard #98), with the answers in
+    `docs/openssf-best-practices.md`.
+  - The owner dismisses CodeQL #101 and #102 (`go/allocation-size-overflow`) on GitHub as false positives.
+  - The owner opens the analysis log on SonarCloud and reads the error of "Architecture analysis executed with
+    errors"; an item for its cause follows.
+  - The next analysis of `main` after this branch lands: confirm the 152 issues are gone, the `go:S131` setting
+    and the `gorillaws` exclusion are read, and the encoding warning is gone; Scorecard #95 closes when Scorecard
+    next reads `main`.
