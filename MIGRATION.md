@@ -4,9 +4,8 @@ How to move a consumer of dxlib from an old version to a newer one, one release 
 release that changed the exported API or what a running consumer does. Releases not listed changed neither (see
 [CHANGELOG.md](CHANGELOG.md), which also names the sources and how tags are ordered).
 
-**Covered: v1.3.0 to v1.138.0, then Unreleased** (everything on `main` since v1.138.0), including the v1.27.2 to
-v1.27.12 maintenance tags. The release that follows v1.138.0 turns the `## Unreleased` section into its own version
-section. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
+**Covered: v1.3.0 to v1.139.0**, including the v1.27.2 to
+v1.27.12 maintenance tags. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
 the full text.
 
 Every section has the same parts, so it can be followed mechanically:
@@ -104,7 +103,7 @@ Signatures below are copied from the tags' own source; `...` stands for argument
 | v1.132.1 to v1.135.0 | v1.136.0 | [v1.136.0](#v11360) |
 | v1.136.0 | v1.137.0 | [v1.137.0](#v11370) |
 | v1.137.0 | v1.138.0 | [v1.138.0](#v11380) |
-| v1.138.0 | Unreleased (the next release, planned as v1.138.1) | [Unreleased](#unreleased) |
+| v1.138.0 | v1.139.0 | [v1.139.0](#v11390) |
 
 The pre-releases v1.45.0-dev to v1.47.0-dev sit on the path from v1.44.0 to v1.48.0; a consumer on v1.44.0 can go
 straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
@@ -1292,9 +1291,9 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
   - **MariaDB views (BUG-136)**: run the model's DDL for the views and materialized views (create, then refresh),
     and drop the old ones from the database named after the schema.
 
-## Unreleased
+## v1.139.0
 
-Everything on `main` since v1.138.0. The release that follows turns this heading into its own version heading.
+Everything since v1.138.0.
 
 ### Unknown values in five switches now fail (BUG-002, behaviour)
 
@@ -1460,4 +1459,4 @@ Everything on `main` since v1.138.0. The release that follows turns this heading
    section's version (`go get github.com/donnyhardyanto/dxlib@vX.Y.Z`), apply the section, then build
    (`go build ./... && go vet ./...`) and run the tests before the next bump.
 4. Do the section's data or deployment steps before deploying that version.
-5. Repeat until the latest release (v1.138.0 for the sections written here). README.md's "Behaviour changes" holds the full text of every change.
+5. Repeat until the latest release (v1.139.0 for the sections written here). README.md's "Behaviour changes" holds the full text of every change.
