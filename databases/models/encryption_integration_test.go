@@ -71,7 +71,7 @@ var itEngines = []itEngine{
 		"IF SCHEMA_ID('sales') IS NULL EXEC('CREATE SCHEMA sales')",
 		"DROP TABLE IF EXISTS sales.customers",
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted VARBINARY(MAX), name_hash VARBINARY(MAX))",
-	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}, ""},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}, ""},
 	{base.DXDatabaseTypeOracle, "DXLIB_MODELS_IT_ORACLE_APP_DSN", "oracle", itOracleSetup,
 		[]ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw},
 		"DXLIB_MODELS_IT_ORACLE_DSN"},
