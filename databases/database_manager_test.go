@@ -67,7 +67,7 @@ func TestRangeWhileCreating(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < 200; i++ {
-			// Read every entry, so the race detector sees each read.
+			// Range the snapshot; Snapshot() itself reads the shared map under RLock.
 			seen := 0
 			for range dm.Snapshot() {
 				seen++

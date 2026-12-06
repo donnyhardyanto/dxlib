@@ -1303,8 +1303,8 @@ Everything on `main` since v1.138.0. The release that follows turns this heading
   - `login_system.LoginSystem.Start` with an unknown `Storage`: `LoginSystem.Start: tenant <id>: unknown StorageType
     <n>; allowed: RedisOnly (0), RedisWithDB (1), DBOnly (2)`. Before: nil, nothing started.
   - `login_system.LoginSystemManager` with an unknown `DefaultStorage`: `GetOrCreate` logs the error and returns nil,
-    and stores nothing; `InstanceRegister` returns it. Before: a nil `*LoginSystem` was stored and `GetOrCreate`
-    panicked on it.
+    and stores nothing; `InstanceRegister` returns it. Before: `GetOrCreate` panicked (a nil pointer in `Start`) on the
+    first call, and stored nothing.
   - `LoginSystem.InstanceRegister` and `InstanceRegisterWithTTL` with an unknown `Type`: `unknown DeviceInstanceType
     <n>; allowed: ...`, before anything is written. Before: the session was stored and no older session was kicked.
   - `tables`: a filter on a column whose `FieldTypeMapping` is `APIParameterTypeArrayInt64`, with a value that is not

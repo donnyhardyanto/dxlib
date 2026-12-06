@@ -9,8 +9,8 @@ import (
 )
 
 // A StorageType or DeviceInstanceType value that no switch handles used to be
-// silent: Start returned nil and started nothing, GetOrCreate stored a nil
-// LoginSystem and then panicked, and a register kicked no older session.
+// silent: Start returned nil and started nothing, GetOrCreate panicked on a nil
+// LoginSystem in Start before it stored anything, and a register kicked no older session.
 
 func TestStartRefusesAnUnknownStorage(t *testing.T) {
 	l := &LoginSystem{

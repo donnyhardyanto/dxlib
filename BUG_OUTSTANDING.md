@@ -137,13 +137,15 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   - Expected after the next analysis of `main`: 0 open issues, if the automatic analysis reads the two settings.
     If `go:S131` issues are still listed then, the automatic analysis does not read
     `sonar.issue.ignore.multicriteria`: the owner turns the rule off in the project's quality profile.
-- **SonarCloud analysis warnings (2)**: `api/ce/component` reports `warningCount` 2 for the last analysis
-  (of `96af626`); the texts are on the project's warnings page, which needs a login (they are read there
-  by the reviewer, not by this check).
+- **SonarCloud analysis warnings (1)**: `api/ce/component` reports `warningCount` 1 for the last analysis
+  (of `cbd8a66`, submitted 2026-12-06T19:18:32Z), down from 2 for the analysis of `96af626`. That analysis
+  already read the two U+FFFD exclusions (632296a), so the encoding warning is probably the one that went.
+  The text of the warning that stays is on the project's warnings page, which needs a login (`api/ce/task`
+  with `additionalFields=warnings` answers "Project doesn't exist" without one); the owner reads it there.
   - "There are problems with file encoding in the source code". Locally every tracked text file is valid
     UTF-8 without a byte-order mark; the only suspect bytes are U+FFFD characters, which the scanner
     reports for any decoded replacement character. Two Go sources held one literally and now write the same
-    string as `\uFFFD` (commit 66be895). Two files cannot change: the golden
+    string as `\uFFFD` (commit 63217e1). Two files cannot change: the golden
     `utils/xlsx/testdata/utilsxlsx-writer.golden.json` (lines 31 and 61, made by `testdata/goldens/run.sh`)
     and the vendored `js/k6/libs/crypto-js-4.2.0/docs/QuickStartGuide.wiki` (line 116, upstream text).
     Fix made in this round: the root `.sonarcloud.properties` (read by automatic analysis from the default

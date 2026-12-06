@@ -30,7 +30,7 @@ release.
 
 - **BUG-002: five switches refuse a value they do not handle.** Before: `login_system.LoginSystem.Start` with an
   unknown `Storage` returned nil and started nothing; `LoginSystemManager.GetOrCreate` with an unknown
-  `DefaultStorage` stored a nil `LoginSystem` and panicked; a register with an unknown `Type` stored the session and
+  `DefaultStorage` panicked (a nil pointer in `Start`) and stored nothing; a register with an unknown `Type` stored the session and
   kicked no older one; a `tables` filter on an array-of-int64 column with a value that is not a number was dropped,
   so every row was answered; a `redis` `sentinel_addresses` that is not a string or a list of strings gave a
   single-node client. Now: each returns an error that names the value and the allowed values (`GetOrCreate` logs it
