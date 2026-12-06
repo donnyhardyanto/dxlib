@@ -119,8 +119,9 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
     `tables/tables_raw_table.go:714` and `:717` (array-of-int64 filter of another type, which dropped the filter)
     and `redis/redis.go:240` (`sentinel_addresses` of another type, which gave a single node). The three
     `DeviceInstanceType` switches (`login_system.go:646`, `:706`, `:941`) are guarded once in
-    `InstanceRegisterWithTTL`, which refuses an unknown type before anything is written. The other 98 correctly do
-    nothing for a value they do not handle, or are guarded before them, and are left as they are. The root
+    `InstanceRegisterWithTTL`, which refuses an unknown type before anything is written. The other 95 correctly do
+    nothing for a value they do not handle, or are guarded before them, and are left as they are (5 + 3 + 95 =
+    103). The root
     `.sonarcloud.properties` ignores the rule on every file (`sonar.issue.ignore.multicriteria`, `e1`, rule
     `go:S131`, resource `**/*`; commit c7c035b).
   - `websocket/gorillaws` (BUG-009) is not edited: its 29 Go files are added to `sonar.exclusions` by exact path,

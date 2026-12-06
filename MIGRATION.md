@@ -1312,8 +1312,9 @@ Everything on `main` since v1.138.0. The release that follows turns this heading
     `ARRAY_FILTER_VALUE_TYPE_NOT_SUPPORTED:applyArrayContainsFilter: field <name> ...`. Before: the filter was
     dropped and every row was answered; a list item of another type was dropped alone.
   - `redis`: a `sentinel_addresses` value that is not a comma-separated string or a list of strings fails
-    `ApplyFromConfiguration` with `SENTINEL_ADDRESSES_WRONG_TYPE:redis.<name>.sentinel_addresses: ...` (a panic
-    when the connection is `MustConnected`, as the other configuration errors). Before: it was read as no sentinel,
+    `ApplyFromConfiguration` with `SENTINEL_ADDRESSES_WRONG_TYPE:redis.<name>.sentinel_addresses: ...`. When the
+    connection is `MustConnected`, the error is logged at level PANIC and the process exits with status 1, as for
+    the other configuration errors of `redis`. Before: it was read as no sentinel,
     and the client went to a single node.
 - **Who is affected**: only code or configuration that passes such a value. Every value the constants and the
   documentation name works as before.
