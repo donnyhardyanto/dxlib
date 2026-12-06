@@ -1463,8 +1463,8 @@ Everything on `main` since v1.139.0. The release that follows turns this heading
   lower-case keys, and both write a limit as `offset 0 rows fetch next n rows only` instead of ` LIMIT n`
   (SQL Server: the same, after `order by (select null)` when the caller gives no order).
 - **Who is affected**: Oracle code that reads a row of these two methods by an upper-case key (`row["NAME"]`,
-  `row["ID"]`), or by a mixed-case alias as written in `EncryptionColumnDef.AliasName`. PostgreSQL, MariaDB and SQL
-  Server rows keep the keys the driver gives. Code that used a limit on Oracle or SQL Server could not run before, so
+  `row["ID"]`). A mixed-case `EncryptionColumnDef.AliasName` (`Name`) now comes back under its lower-case form
+  (`name`), so read it in lower case. PostgreSQL, MariaDB and SQL Server rows keep the keys the driver gives. Code that used a limit on Oracle or SQL Server could not run before, so
   it has nothing to change.
 - **How to detect it**: `grep -rn 'SelectWithEncryption\|SelectOneWithEncryption' --include='*.go' .` in the consumer,
   then look for upper-case keys on the returned rows. At run time, such a read gives nil on Oracle.
