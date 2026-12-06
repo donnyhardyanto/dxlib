@@ -14,9 +14,12 @@ import (
 	"github.com/donnyhardyanto/dxlib/utils"
 )
 
-// itRawSalt has characters outside SQL Server's default code page (1252),
-// which a VARCHAR literal turns into '?'.
-const itRawSalt = "salt ā 盐"
+// itRawKey and itRawSalt have characters outside SQL Server's default code
+// page (1252), which a VARCHAR literal turns into '?'.
+const (
+	itRawKey  = "key ā 钥"
+	itRawSalt = "salt ā 盐"
+)
 
 // itSQLServerEngine is the SQL Server entry of itEngines.
 func itSQLServerEngine(t *testing.T) itEngine {
@@ -31,11 +34,12 @@ func itSQLServerEngine(t *testing.T) itEngine {
 }
 
 // BUG-145 on SQL Server: the model wrote a Raw key and salt as VARCHAR
-// literals and now binds them as NVARCHAR. The salted hash changes only for a
-// salt with characters outside the code page; the encryption key changes for
-// every Raw key, since ENCRYPTBYPASSPHRASE derives a different key from a
-// VARCHAR passphrase. The one-time step in testdata/rehash/sqlserver-raw.sql
-// re-encrypts such a row and recomputes its hash from the plain value.
+// literals and now binds them as NVARCHAR. For a key or salt in the code page
+// nothing changes: the encryption key and the salted hash are the same. A
+// character outside it was written as '?', so such a key encrypted with a
+// different passphrase and such a salt gave a different hash. The one-time
+// step in testdata/rehash/sqlserver-raw.sql re-encrypts such a row and
+// recomputes its hash from the plain value.
 func TestModelReencryptRawKeyOnLiveSQLServer(t *testing.T) {
 	e := itSQLServerEngine(t)
 	db := itOpen(t, e)
@@ -77,14 +81,33 @@ func TestModelReencryptRawKeyOnLiveSQLServer(t *testing.T) {
 		}
 	})
 
+	t.Run("key_old_and_new", func(t *testing.T) {
+		for _, c := range []struct {
+			key      string
+			readable bool
+		}{{itKey, true}, {itRawKey, false}} {
+			// Encrypted as the old model did, decrypted as the model's views do.
+			q := "SELECT CONVERT(NVARCHAR(MAX), DECRYPTBYPASSPHRASE(CAST(@key AS NVARCHAR(MAX)), ENCRYPTBYPASSPHRASE('" + c.key + "', @value)))"
+			var got sql.NullString
+			if err := db.QueryRowContext(ctx, q, sql.Named("key", c.key), sql.Named("value", value)).Scan(&got); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+			t.Logf("key %q: an old row reads back as %q (valid %v) with the bound key", c.key, got.String, got.Valid)
+			if (got.Valid && got.String == value) != c.readable {
+				t.Errorf("key %q: an old row reads %q (valid %v) with the bound key; want readable=%v", c.key, got.String, got.Valid, c.readable)
+			}
+		}
+	})
+
 	t.Run("reencrypt", func(t *testing.T) {
-		itWithSession(t, db, e.dbType, func(conn *sql.Conn) {
-			table := customersTable(ModelDBKeySourceRaw, itKey, ModelDBKeySourceRaw, itRawSalt)
+		settings := map[string]string{"app.encryption_key": itRawKey, "app.hash_salt": itRawSalt}
+		err := WithSessionConfig(ctx, db, e.dbType, settings, func(conn *sql.Conn) error {
+			table := customersTable(ModelDBKeySourceRaw, itRawKey, ModelDBKeySourceRaw, itRawSalt)
 			if _, err := conn.ExecContext(ctx, "DELETE FROM "+table.referenceName(e.dbType)); err != nil {
 				t.Fatal(err)
 			}
 			// Row 1: the statement the model wrote before the fix.
-			oldInsert := "INSERT INTO sales.customers (id, name_encrypted, name_hash) VALUES (@p1, ENCRYPTBYPASSPHRASE('" + itKey + "', @p2), HASHBYTES('SHA2_256', CONCAT('" + itRawSalt + "', @p3)))"
+			oldInsert := "INSERT INTO sales.customers (id, name_encrypted, name_hash) VALUES (@p1, ENCRYPTBYPASSPHRASE('" + itRawKey + "', @p2), HASHBYTES('SHA2_256', CONCAT('" + itRawSalt + "', @p3)))"
 			if _, err := conn.ExecContext(ctx, oldInsert, int64(1), value, value); err != nil {
 				t.Fatalf("old-shape insert: %v", err)
 			}
@@ -109,7 +132,7 @@ func TestModelReencryptRawKeyOnLiveSQLServer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			step := strings.NewReplacer("RAW_KEY_VALUE", itKey, "RAW_SALT_VALUE", itRawSalt).Replace(string(b))
+			step := strings.NewReplacer("RAW_KEY_VALUE", itRawKey, "RAW_SALT_VALUE", itRawSalt).Replace(string(b))
 			if _, err := conn.ExecContext(ctx, strings.TrimSuffix(strings.TrimSpace(step), ";")); err != nil {
 				t.Fatalf("sqlserver-raw.sql: %v", err)
 			}
@@ -124,6 +147,10 @@ func TestModelReencryptRawKeyOnLiveSQLServer(t *testing.T) {
 			if name.Valid || hash != nil {
 				t.Errorf("after sqlserver-raw.sql the NULL row holds %q / %x; want it left NULL", name.String, hash)
 			}
+			return nil
 		})
+		if err != nil {
+			t.Fatalf("WithSessionConfig: %v", err)
+		}
 	})
 }
