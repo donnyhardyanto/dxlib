@@ -188,6 +188,9 @@ func (dtx *DXDatabaseTx) executeEncryptedInsert(
 	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, data, false); err != nil {
 		return nil, nil, err
 	}
+	if err := refuseOracleEncryptedColumns(dbType, tableName, encryptionColumnDefs, data, false); err != nil {
+		return nil, nil, err
+	}
 
 	var columns []string
 	var placeholders []string
@@ -291,6 +294,9 @@ func (dtx *DXDatabaseTx) executeEncryptedUpdate(
 		return nil, nil, err
 	}
 	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, data, false); err != nil {
+		return nil, nil, err
+	}
+	if err := refuseOracleEncryptedColumns(dbType, tableName, encryptionColumnDefs, data, false); err != nil {
 		return nil, nil, err
 	}
 	// Like Delete, an update without a WHERE would reach every row.
@@ -421,6 +427,9 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, nil, true); err != nil {
 		return nil, err
 	}
+	if err := refuseOracleEncryptedColumns(dbType, tableName, encryptionColumnDefs, nil, true); err != nil {
+		return nil, err
+	}
 	if orderBy != nil {
 		if err := checkEncryptedOrderBy(dbType, *orderBy); err != nil {
 			return nil, err
@@ -538,6 +547,29 @@ func checkEncryptionDefs(dbType base.DXDatabaseType, defs []EncryptionColumnDef,
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// refuseOracleEncryptedColumns refuses, on Oracle, a statement that would
+// encrypt or decrypt a column: the Oracle expressions store and read the
+// plain value and never read the key (BUG-151). The refusal names the table,
+// the column and the engine; nothing is sent. Removed when the Oracle
+// expressions encrypt.
+func refuseOracleEncryptedColumns(dbType base.DXDatabaseType, tableName string, defs []EncryptionColumnDef, data utils.JSON, forSelect bool) error {
+	if dbType != base.DXDatabaseTypeOracle {
+		return nil
+	}
+	for _, def := range defs {
+		if forSelect && def.ViewHasDecrypt {
+			continue
+		}
+		if !forSelect {
+			if _, ok := data[def.DataFieldName]; !ok {
+				continue
+			}
+		}
+		return errors.Errorf("ENCRYPTED_COLUMN_NOT_SUPPORTED: table=%s column=%s engine=%s: the Oracle encryption of the databases package stores the plain value (BUG-151); nothing was sent", tableName, def.FieldName, dbType.String())
 	}
 	return nil
 }

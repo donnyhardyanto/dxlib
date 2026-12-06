@@ -62,7 +62,11 @@ func TestOracleSessionKeyIsReadWhereItIsWritten(t *testing.T) {
 			HashFieldName:    "name_hash", HashSaltSessionKey: key,
 		}}
 		if _, _, err := dtx.executeEncryptedInsert("t", ora, utils.JSON{"name": "n"}, defs, nil); err != nil {
-			t.Errorf("executeEncryptedInsert: %v", err)
+			// Refused on Oracle until its expressions encrypt (BUG-151);
+			// hashExpr above still checks the salt's read.
+			if !strings.Contains(err.Error(), "ENCRYPTED_COLUMN_NOT_SUPPORTED") {
+				t.Errorf("executeEncryptedInsert: %v", err)
+			}
 		} else if c := rec.Calls(); len(c) > before {
 			readers["executeEncryptedInsert"] = c[len(c)-1].Query
 		}
