@@ -709,11 +709,15 @@ func (t *DXRawTable) isArrayInt64Field(fieldName string) bool {
 	return t.FieldTypeMapping[fieldName] == types.APIParameterTypeArrayInt64
 }
 
-func (t *DXRawTable) applyArrayContainsFilter(qb *tableQueryBuilder.TableSelectQueryBuilder, fieldName string, filterValue any) {
+// applyArrayContainsFilter adds a membership filter on an array-of-int64
+// column. A value or list item of a type it cannot read as int64 is refused:
+// dropping it would drop the filter and widen the result.
+func (t *DXRawTable) applyArrayContainsFilter(qb *tableQueryBuilder.TableSelectQueryBuilder, fieldName string, filterValue any) error {
+	const allowed = "allowed: a number or a list of numbers (float64, int64 or int)"
 	var int64Vals []int64
 	switch v := filterValue.(type) {
 	case []any:
-		for _, item := range v {
+		for i, item := range v {
 			switch iv := item.(type) {
 			case float64:
 				int64Vals = append(int64Vals, int64(iv))
@@ -721,6 +725,8 @@ func (t *DXRawTable) applyArrayContainsFilter(qb *tableQueryBuilder.TableSelectQ
 				int64Vals = append(int64Vals, iv)
 			case int:
 				int64Vals = append(int64Vals, int64(iv))
+			default:
+				return errors.Errorf("ARRAY_FILTER_VALUE_TYPE_NOT_SUPPORTED:applyArrayContainsFilter: field %s, list item %d has type %T; %s", fieldName, i, item, allowed)
 			}
 		}
 	case []int64:
@@ -735,10 +741,13 @@ func (t *DXRawTable) applyArrayContainsFilter(qb *tableQueryBuilder.TableSelectQ
 		int64Vals = []int64{v}
 	case int:
 		int64Vals = []int64{int64(v)}
+	default:
+		return errors.Errorf("ARRAY_FILTER_VALUE_TYPE_NOT_SUPPORTED:applyArrayContainsFilter: field %s has a value of type %T; %s", fieldName, filterValue, allowed)
 	}
 	if len(int64Vals) > 0 {
 		qb.ArrayContainsAnyInt64(fieldName, int64Vals)
 	}
+	return nil
 }
 
 // isOperatorFormat checks if a value is in operator format {"op": "...", "value": ...}
@@ -888,7 +897,9 @@ func (t *DXRawTable) processFilterKeyValues(
 			}
 		} else if t.isArrayInt64Field(fieldName) {
 			// Array-typed column: use membership operator instead of equality/IN
-			t.applyArrayContainsFilter(qb, fieldName, filterValue)
+			if err := t.applyArrayContainsFilter(qb, fieldName, filterValue); err != nil {
+				return err
+			}
 		} else {
 			// Backwards compatible: simple equality or IN
 			qb.EqOrIn(fieldName, filterValue)

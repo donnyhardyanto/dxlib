@@ -75,6 +75,15 @@ heading into its own version heading.
   they stored `UTL_RAW.CAST_TO_RAW(value)`, the plain value, and never read the key. Their encrypted selects read
   through `db.DecryptExpression`, which decrypts since BUG-151. Rows written before hold the plain bytes and are
   encrypted once by `DXDatabaseTx.TxEncryptOraclePlainRows`, as for BUG-151 (BUG-153).
+- **BREAKING** (behaviour): five switches that did nothing for a value they did not know now return an error that
+  names the value and the allowed values (BUG-002). `login_system.LoginSystem.Start` refuses an unknown `Storage`
+  (it returned nil and started nothing); `LoginSystemManager.GetOrCreate` returns nil, logs why and stores nothing for
+  an unknown `DefaultStorage` (it panicked), and `InstanceRegister` returns the error; `InstanceRegister` and
+  `InstanceRegisterWithTTL` refuse an unknown `Type` before writing (the session was stored and no older session
+  was kicked). The `tables` list filter on an array-of-int64 column refuses a value or list item that is not a number
+  with `ARRAY_FILTER_VALUE_TYPE_NOT_SUPPORTED` (the filter was dropped, so every row was answered). `redis`
+  `sentinel_addresses` that is not a string or a list of strings fails the configuration with
+  `SENTINEL_ADDRESSES_WRONG_TYPE` (it was read as no sentinel, a single node).
 
 ## v1.138.0 (2026-12-06)
 

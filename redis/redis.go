@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -245,11 +246,15 @@ func (r *DXRedis) ApplyFromConfiguration() (err error) {
 				}
 			}
 		case []interface{}:
-			for _, a := range sa {
-				if s, ok := a.(string); ok {
-					if s = strings.TrimSpace(s); s != "" {
-						r.SentinelAddresses = append(r.SentinelAddresses, s)
-					}
+			for i, a := range sa {
+				s, ok := a.(string)
+				if !ok {
+					// A dropped item would leave a sentinel out, or the whole
+					// list empty and the client on a single node.
+					return r.sentinelAddressesError(fmt.Sprintf("item %d has type %T", i, a))
+				}
+				if s = strings.TrimSpace(s); s != "" {
+					r.SentinelAddresses = append(r.SentinelAddresses, s)
 				}
 			}
 		case []string:
@@ -258,6 +263,10 @@ func (r *DXRedis) ApplyFromConfiguration() (err error) {
 					r.SentinelAddresses = append(r.SentinelAddresses, s)
 				}
 			}
+		case nil:
+			// Absent: no sentinel, a single node.
+		default:
+			return r.sentinelAddressesError(fmt.Sprintf("the value has type %T", sa))
 		}
 		r.SentinelPassword, _ = redisConfiguration["sentinel_password"].(string)
 		r.HasSentinel = r.SentinelMasterName != "" && len(r.SentinelAddresses) > 0
@@ -284,6 +293,17 @@ func (r *DXRedis) ApplyFromConfiguration() (err error) {
 		log.Log.Infof("Configuring to Redis %s... done", r.NameId)
 	}
 	return nil
+}
+
+// sentinelAddressesError reports a sentinel_addresses value that is neither a
+// comma-separated string nor a list of strings. Read as no sentinel, it would
+// put the client on a single node without a word.
+func (r *DXRedis) sentinelAddressesError(what string) error {
+	const msg = "SENTINEL_ADDRESSES_WRONG_TYPE:redis.%s.sentinel_addresses: %s; allowed: a comma-separated string or a list of strings"
+	if r.MustConnected {
+		return log.Log.PanicAndCreateErrorf("DXRedis/ApplyConfigurations", msg, r.NameId, what)
+	}
+	return log.Log.WarnAndCreateErrorf("configuration is unusable, "+msg, r.NameId, what)
 }
 
 // poolSetting reads one optional pool setting of the Redis configuration

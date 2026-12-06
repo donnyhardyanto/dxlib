@@ -239,8 +239,30 @@ func (l *LoginSystem) Start() error {
 		return l.startRedis()
 	case DBOnly:
 		return l.startDBOnly()
+	default:
+		return fmt.Errorf("LoginSystem.Start: tenant %d: %w", l.TenantId, unknownStorageError(l.Storage))
 	}
-	return nil
+}
+
+// unknownStorageError names a StorageType value no switch in this package handles.
+func unknownStorageError(s StorageType) error {
+	return fmt.Errorf("unknown StorageType %d; allowed: RedisOnly (%d), RedisWithDB (%d), DBOnly (%d)",
+		s, RedisOnly, RedisWithDB, DBOnly)
+}
+
+// checkDeviceInstanceType refuses a DeviceInstanceType value the kick-out
+// switches do not handle: such a value would register the session and kick
+// no older session, whatever the caller meant.
+func checkDeviceInstanceType(t DeviceInstanceType) error {
+	switch t {
+	case SingleDeviceSingleInstancePerDevice, SingleDeviceMultipleInstancePerDevice,
+		MultipleDeviceSingleInstancePerDevice, MultipleDeviceMultipleInstancePerDevice:
+		return nil
+	default:
+		return fmt.Errorf("unknown DeviceInstanceType %d; allowed: SingleDeviceSingleInstancePerDevice (%d), SingleDeviceMultipleInstancePerDevice (%d), MultipleDeviceSingleInstancePerDevice (%d), MultipleDeviceMultipleInstancePerDevice (%d)",
+			t, SingleDeviceSingleInstancePerDevice, SingleDeviceMultipleInstancePerDevice,
+			MultipleDeviceSingleInstancePerDevice, MultipleDeviceMultipleInstancePerDevice)
+	}
 }
 
 // Stop shuts down the session management backend.
@@ -272,6 +294,11 @@ func (l *LoginSystem) InstanceRegister(sessionKey string, userId int64, deviceId
 // registration and for every sliding renewal of a ShortLived session, so the
 // session keeps it for life. Zero or less means ExpiredTimeDuration.
 func (l *LoginSystem) InstanceRegisterWithTTL(sessionKey string, userId int64, deviceId string, sessionData map[string]any, ttl time.Duration) error {
+	// The kick-out switches of every storage read l.Type; refuse an unknown
+	// value here, before anything is written.
+	if err := checkDeviceInstanceType(l.Type); err != nil {
+		return fmt.Errorf("LoginSystem.InstanceRegisterWithTTL: tenant %d: %w", l.TenantId, err)
+	}
 	// Inject system fields into sessionData
 	if sessionData == nil {
 		sessionData = map[string]any{}

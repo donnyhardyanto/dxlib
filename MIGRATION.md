@@ -1296,6 +1296,35 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
 
 Everything on `main` since v1.138.0. The release that follows turns this heading into its own version heading.
 
+### Unknown values in five switches now fail (BUG-002, behaviour)
+
+- **What changed**: a value that no case of these switches handles returns an error that names the switch, the value
+  and what is allowed, where before it was ignored:
+  - `login_system.LoginSystem.Start` with an unknown `Storage`: `LoginSystem.Start: tenant <id>: unknown StorageType
+    <n>; allowed: RedisOnly (0), RedisWithDB (1), DBOnly (2)`. Before: nil, nothing started.
+  - `login_system.LoginSystemManager` with an unknown `DefaultStorage`: `GetOrCreate` logs the error and returns nil,
+    and stores nothing; `InstanceRegister` returns it. Before: a nil `*LoginSystem` was stored and `GetOrCreate`
+    panicked on it.
+  - `LoginSystem.InstanceRegister` and `InstanceRegisterWithTTL` with an unknown `Type`: `unknown DeviceInstanceType
+    <n>; allowed: ...`, before anything is written. Before: the session was stored and no older session was kicked.
+  - `tables`: a filter on a column whose `FieldTypeMapping` is `APIParameterTypeArrayInt64`, with a value that is not
+    a number or a list of numbers (a string, nil, an object, or a list holding one), returns
+    `ARRAY_FILTER_VALUE_TYPE_NOT_SUPPORTED:applyArrayContainsFilter: field <name> ...`. Before: the filter was
+    dropped and every row was answered; a list item of another type was dropped alone.
+  - `redis`: a `sentinel_addresses` value that is not a comma-separated string or a list of strings fails
+    `ApplyFromConfiguration` with `SENTINEL_ADDRESSES_WRONG_TYPE:redis.<name>.sentinel_addresses: ...` (a panic
+    when the connection is `MustConnected`, as the other configuration errors). Before: it was read as no sentinel,
+    and the client went to a single node.
+- **Who is affected**: only code or configuration that passes such a value. Every value the constants and the
+  documentation name works as before.
+- **How to detect it**: the error texts above, in the log or the returned error.
+- **Before** and **After**: `ls := &login_system.LoginSystem{Storage: 9}; err := ls.Start()` gave nil and now gives
+  the error. A list request `{"filter_key_values": {"tag_ids": "5"}}` on an array-of-int64 column answered every row
+  and now fails; send `5` or `[5]`. `"sentinel_addresses": 26379` started a single-node client and now fails; send
+  `"host:26379"` or `["host:26379"]`.
+- **Data or deployment steps**: none. Check the configuration of each Redis with `sentinel_addresses` before the
+  upgrade.
+
 ### Oracle encrypted columns of `databases/models` (BUG-144, breaking for stored data and setup)
 
 - **What changed**: Oracle encrypted columns of `databases/models` hold real ciphertext (AES-256-CBC with an

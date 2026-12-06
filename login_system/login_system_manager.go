@@ -121,20 +121,32 @@ func (m *LoginSystemManager) GetInstance(tenantId int64) *LoginSystem {
 // GetOrCreate returns the LoginSystem for a tenant, creating it on first access.
 // Uses double-check locking for thread safety.
 // expiredTimeDuration overrides the default TTL for this tenant.
+// It returns nil, logs why and stores nothing when DefaultStorage is not a
+// known StorageType.
 func (m *LoginSystemManager) GetOrCreate(tenantId int64, expiredTimeDuration time.Duration) *LoginSystem {
+	ls, err := m.getOrCreate(tenantId, expiredTimeDuration)
+	if err != nil {
+		m.Log.Error("LoginSystemManager.GetOrCreate:", err)
+		return nil
+	}
+	return ls
+}
+
+// getOrCreate is GetOrCreate with the error of an unknown DefaultStorage.
+func (m *LoginSystemManager) getOrCreate(tenantId int64, expiredTimeDuration time.Duration) (*LoginSystem, error) {
 	// Fast path: read lock
 	m.mu.RLock()
 	ls, ok := m.Instances[tenantId]
 	m.mu.RUnlock()
 	if ok {
-		return ls
+		return ls, nil
 	}
 
 	// Slow path: write lock + double-check
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if ls, ok = m.Instances[tenantId]; ok {
-		return ls
+		return ls, nil
 	}
 
 	// Create new LoginSystem from template config
@@ -155,6 +167,8 @@ func (m *LoginSystemManager) GetOrCreate(tenantId int64, expiredTimeDuration tim
 			expiredTimeDuration, m.DefaultSyncInterval,
 			m.Db,
 			m.OnSessionRegistered, m.OnSessionUnregistered, m.Log)
+	default:
+		return nil, fmt.Errorf("LoginSystemManager: creating the LoginSystem of tenant %d: DefaultStorage: %w", tenantId, unknownStorageError(m.DefaultStorage))
 	}
 
 	if err := ls.Start(); err != nil {
@@ -162,7 +176,7 @@ func (m *LoginSystemManager) GetOrCreate(tenantId int64, expiredTimeDuration tim
 	}
 
 	m.Instances[tenantId] = ls
-	return ls
+	return ls, nil
 }
 
 // ====================== Session Operations ======================
@@ -173,8 +187,11 @@ func (m *LoginSystemManager) InstanceRegister(tenantId int64, sessionKey string,
 
 	// The TTL goes with the session: GetOrCreate uses it only when it creates
 	// the tenant's LoginSystem, which a tenant's first call does.
-	ls := m.GetOrCreate(tenantId, expiredTimeDuration)
-	err := ls.InstanceRegisterWithTTL(sessionKey, userId, deviceId, sessionData, expiredTimeDuration)
+	ls, err := m.getOrCreate(tenantId, expiredTimeDuration)
+	if err != nil {
+		return fmt.Errorf("LoginSystemManager.InstanceRegister: %w", err)
+	}
+	err = ls.InstanceRegisterWithTTL(sessionKey, userId, deviceId, sessionData, expiredTimeDuration)
 	if err == nil {
 		m.SessionToTenant.Store(sessionKey, tenantId)
 	}
