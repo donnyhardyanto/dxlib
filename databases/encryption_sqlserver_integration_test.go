@@ -22,8 +22,9 @@ import (
 // encrypted bytes are UTF-16; each expression must return the text as it was
 // written (BUG-147). The key expression casts SESSION_CONTEXT, a sql_variant,
 // to NVARCHAR(MAX): ENCRYPTBYPASSPHRASE refuses a sql_variant passphrase
-// (BUG-148), and a salted hash must give the same bytes with the cast as
-// without it, so hashes stored before BUG-148 still match.
+// (BUG-148), and CONCAT refuses one too (error 257), so a salted hash read
+// its salt through the same cast; it must give the bytes the models package
+// writes, which binds its salt as an NVARCHAR.
 //
 // It runs when DXLIB_MODELS_IT_SQLSERVER_DSN is set, as
 // databases/models/testdata/integration/run.sh sets it.
@@ -78,15 +79,15 @@ func TestSQLServerDecryptExpressionsReadBackTheText(t *testing.T) {
 		t.Fatalf("%s: %v", insert, err)
 	}
 
-	t.Run("salted hash unchanged by the key cast", func(t *testing.T) {
-		bare := fmt.Sprintf("HASHBYTES('SHA2_256', CONCAT(SESSION_CONTEXT(N'%s'), @p1))", sessionKey)
-		q := fmt.Sprintf("SELECT %s, %s", bare, hashExpr(dbType, 1, sessionKey))
-		var before, after []byte
-		if err := conn.QueryRowContext(ctx, q, text).Scan(&before, &after); err != nil {
+	t.Run("salted hash matches the models form", func(t *testing.T) {
+		models := "HASHBYTES('SHA2_256', CONCAT(CAST(@p2 AS NVARCHAR(MAX)), @p1))"
+		q := fmt.Sprintf("SELECT %s, %s", hashExpr(dbType, 1, sessionKey), models)
+		var got, want []byte
+		if err := conn.QueryRowContext(ctx, q, text, key).Scan(&got, &want); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
-		if len(before) == 0 || string(before) != string(after) {
-			t.Errorf("%s:\n bare SESSION_CONTEXT %x\n hashExpr            %x", q, before, after)
+		if len(want) == 0 || string(got) != string(want) {
+			t.Errorf("%s:\n hashExpr    %x\n models form %x", q, got, want)
 		}
 	})
 

@@ -27,14 +27,17 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   the bare `SESSION_CONTEXT(N'<key>')`, which returns a `sql_variant`, as the passphrase of
   `ENCRYPTBYPASSPHRASE` and `DECRYPTBYPASSPHRASE`. SQL Server refuses it: `Argument data type sql_variant is
   invalid for argument 1 of EncryptByPassPhrase function. (8116)`. So encrypted inserts, updates and reads
-  through these two packages could not run on SQL Server at all.
+  through these two packages could not run on SQL Server at all. A salted hash (`hashExpr` in `databases`,
+  `hashExpression` in `tables`) read its salt through the same expression, and `CONCAT` refuses a
+  `sql_variant` as well: `Implicit conversion from data type sql_variant to nvarchar is not allowed. (257)`.
 - **Cause**: `databases/database_encryption.go` (`sessionKeyExpr`), `databases/db/encryption_expression.go`
   (`SessionKeyExpression`).
 - **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-148`. Both now give
   `CAST(SESSION_CONTEXT(N'<key>') AS NVARCHAR(MAX))`, the type the models package binds its key as;
   `ENCRYPTBYPASSPHRASE` derives a different key from a `VARCHAR` passphrase, so `NVARCHAR` keeps both packages'
-  data readable by the model's views. A salted hash reads the salt through the same expression; the live test
-  shows `HASHBYTES` gives the same bytes with the cast as without it, so stored hashes still match.
+  data readable by the model's views. The salted hashes now run too, and the live test shows they give the
+  bytes the models package writes for the same salt and value. Nothing stored changes: no statement of these
+  two packages could encrypt or hash on SQL Server before.
   PostgreSQL, MariaDB and Oracle are unchanged.
 
 ## BUG-146: a session setting made through a `*sql.DB` is lost on SQL Server and may land on another connection
