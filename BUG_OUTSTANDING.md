@@ -15,15 +15,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   (`models.OracleCryptoSetupStatements`) so both packages share the model's format, with the same one-time step
   for rows written before.
 
-## BUG-150: `databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle
-
-- **Reported**: 2026-12-06, with BUG-144's fix. On Oracle it runs `BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3);
-  END;` from an anonymous block. Oracle lets only the package a context is bound to set it, so this fails with
-  `ORA-01031: insufficient privileges`, with or without the context (seen on Oracle Free 23.26).
-- **Cause**: `databases/database_tx_session.go` (`TxSetSessionKey`, the Oracle branch).
-- **To do**: call `DXLIB_CRYPTO.SET_CONTEXT_VALUE(:1, :2, :3)`, as `models.BuildSetSessionConfigSQL` does since
-  BUG-144, and add a live Oracle test.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

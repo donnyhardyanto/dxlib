@@ -57,8 +57,13 @@ heading into its own version heading.
   same executor and refuses the statement with `MODEL_ENCRYPTION_KEY_NOT_SET` when the session holds no value:
   `ENCRYPTBYPASSPHRASE` would store NULL, and `CONCAT` would store the hash without its salt (BUG-149). Nothing
   stored changes: no row could be written with this key source on SQL Server before.
-- Open: BUG-150 (`databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle) and BUG-151 (`databases` and
-  `databases/db` store and read Oracle "encrypted" values as plain bytes); both are in BUG_OUTSTANDING.md.
+- Fixed (behaviour, Oracle): `databases.DXDatabaseTx.TxSetSessionKey` and `TxSetSessionKeyFromSecureMemory` set the
+  key through `DXLIB_CRYPTO.SET_CONTEXT_VALUE`, the package the context is bound to. Before, they ran an anonymous
+  `DBMS_SESSION.SET_CONTEXT` block and always failed with `ORA-01031`. They now need the package `DXLIB_CRYPTO`, its
+  context and the `EXECUTE` grant (`models.OracleCryptoSetupStatements`). For key source Raw, the log lines of
+  `TxSetSessionKey` no longer print the source value, which is the key (BUG-150).
+- Open: BUG-151 (`databases` and `databases/db` store and read Oracle "encrypted" values as plain bytes); it is in
+  BUG_OUTSTANDING.md.
 
 ## v1.138.0 (2026-12-06)
 

@@ -28,6 +28,12 @@ release.
 
 ### Next release after v1.138.0
 
+- **BUG-150: `databases.DXDatabaseTx.TxSetSessionKey` sets a key on Oracle.** Before: it ran
+  `DBMS_SESSION.SET_CONTEXT` from an anonymous block, which Oracle refuses (`ORA-01031`), so
+  `TxSetSessionKey`, `TxSetSessionKeyFromSecureMemory` and every encrypted statement of `databases` and `tables`
+  that sets a key failed on Oracle. Now: it calls `DXLIB_CRYPTO.SET_CONTEXT_VALUE`, as `WithSessionConfig` does
+  since BUG-144, so it needs the package, its context and the `EXECUTE` grant of step 1 of BUG-144 below. For key
+  source Raw, its log lines no longer print the source value, which is the key. Nothing stored changes.
 - **BUG-144: encrypted columns of `databases/models` on Oracle hold real ciphertext. Breaking for stored data
   on Oracle, and for its setup (a PL/SQL package and grants).** Before: `Insert` and `Update` stored
   `UTL_RAW.CAST_TO_RAW(value)`, the plain value's bytes, and never read the key. The model's views called

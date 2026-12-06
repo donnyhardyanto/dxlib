@@ -36,8 +36,8 @@ func TestOracleSessionKeyIsReadWhereItIsWritten(t *testing.T) {
 			t.Fatalf("txSetSessionConfig(%q): %v", key, err)
 		}
 		calls := rec.Calls()
-		if len(calls) != 1 || !strings.Contains(calls[0].Query, "DBMS_SESSION.SET_CONTEXT") {
-			t.Fatalf("txSetSessionConfig(%q) sent %v; want one SET_CONTEXT", key, calls)
+		if len(calls) != 1 || !strings.Contains(calls[0].Query, "DXLIB_CRYPTO.SET_CONTEXT_VALUE") {
+			t.Fatalf("txSetSessionConfig(%q) sent %v; want one DXLIB_CRYPTO.SET_CONTEXT_VALUE (BUG-150)", key, calls)
 		}
 		args := calls[0].ArgValues()
 		want := fmt.Sprintf("SYS_CONTEXT('%v', '%v', 4000)", args[0], args[1])

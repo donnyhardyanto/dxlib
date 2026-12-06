@@ -1359,6 +1359,25 @@ Everything on `main` since v1.138.0. The release that follows turns this heading
 - **Data or deployment steps**: none. No row could be written with this key source on SQL Server before, so nothing
   stored changes; the key bytes are the same as those of `databases` and `databases/db`.
 
+### Oracle session key of `databases` transactions (BUG-150, behaviour and setup)
+
+- **What changed**: on Oracle, `databases.DXDatabaseTx.TxSetSessionKey` and `TxSetSessionKeyFromSecureMemory` run
+  `BEGIN DXLIB_CRYPTO.SET_CONTEXT_VALUE(:1, :2, :3); END;` (was `BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;`).
+- **Who is affected**: code that sets a session key in a `databases` transaction on Oracle, directly or through the
+  encrypted statements of `databases` (`InsertWithEncryption`, `UpdateWithEncryption`, `SelectWithEncryption`)
+  and `tables`. Other engines are not affected.
+- **How to detect it**: before, every such call failed with `ORA-01031: insufficient privileges` (error code
+  `TX_SET_SESSION_KEY_SET_CONFIG_ERROR`). After, the call fails with an Oracle error that names `DXLIB_CRYPTO` when
+  the package is not created yet or the user has no grant on it.
+- **Before**: `dtx.TxSetSessionKeyFromSecureMemory("db-key", "app.encryption_key")` failed on Oracle with
+  `ORA-01031`.
+- **After**: the same call sets the key in the transaction's session, where
+  `SYS_CONTEXT('APP_CTX', 'encryption_key', 4000)` reads it.
+- **Data or deployment steps**: create the package `DXLIB_CRYPTO` and the context of each namespace the session
+  keys use (`models.OracleCryptoSetupDDL("app")` or `models.InstallOracleCrypto`), grant `EXECUTE` on it to each
+  application user, and create the public synonym when the callers are not the owner, as in the BUG-144 steps
+  above. Nothing stored changes: no key could be set this way on Oracle before.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

@@ -11,8 +11,9 @@ import (
 // to the Oracle application context that holds it: the part before the first
 // dot, upper-cased, plus "_CTX" is the namespace ("APP_CTX"), the rest is the
 // attribute ("encryption_key"); a key without a dot lives in APP_CTX under its
-// own name. TxSetSessionKey writes the key there with DBMS_SESSION.SET_CONTEXT,
-// and every reader (SessionKeyExpression, the databases package's encrypted
+// own name. TxSetSessionKey writes the key there through
+// DXLIB_CRYPTO.SET_CONTEXT_VALUE, the package the context is bound to
+// (BUG-150), and every reader (SessionKeyExpression, the databases package's encrypted
 // statements, models.BuildGetSessionConfigExpr and the model DDL) reads it back
 // with SYS_CONTEXT on the same pair (BUG-032).
 func OracleSessionContext(key string) (namespace string, attribute string) {

@@ -22,18 +22,22 @@ import (
 //   - ModelDBKeySourceSecureMemory: secure memory key
 //   - sessionKey: the databases session config key name (e.g., "app.encryption_key")
 func (dtx *DXDatabaseTx) TxSetSessionKey(dbType base.DXDatabaseType, sourceType models.ModelDBKeySource, sourceValue string, sessionKey string) error {
+	// For key source Raw, sourceValue is the key itself: the log lines name
+	// the source without it.
+	source := sourceForLog(sourceType, sourceValue)
+
 	// Get the value based on source type
 	value, err := resolveKeyValue(sourceType, sourceValue)
 	if err != nil {
-		log.Log.Errorf(err, "TxSetSessionKey: failed to resolve value for session key %s from source %s (type=%d)", sessionKey, sourceValue, sourceType)
+		log.Log.Errorf(err, "TxSetSessionKey: failed to resolve value for session key %s from source %s (type=%d)", sessionKey, source, sourceType)
 		return errors.Wrapf(err, "TX_SET_SESSION_KEY_RESOLVE_VALUE_ERROR:%s", sessionKey)
 	}
 
 	// Log value status (not the actual value for security)
 	if value == "" {
-		log.Log.Warnf("TxSetSessionKey: resolved value is EMPTY for session key %s from source %s", sessionKey, sourceValue)
+		log.Log.Warnf("TxSetSessionKey: resolved value is EMPTY for session key %s from source %s", sessionKey, source)
 	} else {
-		log.Log.Debugf("TxSetSessionKey: resolved value (len=%d) for session key %s from source %s", len(value), sessionKey, sourceValue)
+		log.Log.Debugf("TxSetSessionKey: resolved value (len=%d) for session key %s from source %s", len(value), sessionKey, source)
 	}
 
 	// Validate session key
@@ -64,9 +68,17 @@ func txSetSessionConfig(dtx *DXDatabaseTx, dbType base.DXDatabaseType, key strin
 		_, err := dtx.Tx.Exec("EXEC sp_set_session_context @key = @p1, @value = @p2", key, value)
 		return err
 	case base.DXDatabaseTypeOracle:
-		// Oracle: use bind variables in PL/SQL block
-		namespace, attribute := parseOracleKey(key)
-		_, err := dtx.Tx.Exec("BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;", namespace, attribute, value)
+		// Only the package a context is bound to may set it: an anonymous
+		// block calling DBMS_SESSION.SET_CONTEXT fails with ORA-01031
+		// (BUG-150). The context is bound to DXLIB_CRYPTO, which sets it
+		// through SET_CONTEXT_VALUE, as models.BuildSetSessionConfigSQL
+		// does; the package and its context come from
+		// models.OracleCryptoSetupStatements.
+		query, args, err := models.BuildSetSessionConfigSQL(dbType, key, value)
+		if err != nil {
+			return err
+		}
+		_, err = dtx.Tx.Exec(query, args...)
 		return err
 	case base.DXDatabaseTypeMariaDB:
 		// MySQL/MariaDB: use prepared statement
@@ -97,6 +109,15 @@ func parseOracleKey(key string) (namespace string, attribute string) {
 //   - sessionKey: the databases session config key name (e.g., "app.encryption_key")
 func (dtx *DXDatabaseTx) TxSetSessionKeyFromSecureMemory(secureMemoryKey string, sessionKey string) error {
 	return dtx.TxSetSessionKey(dtx.Database.DatabaseType, models.ModelDBKeySourceSecureMemory, secureMemoryKey, sessionKey)
+}
+
+// sourceForLog names a key source for a log line. For ModelDBKeySourceRaw
+// the source value is the key itself, so it is never shown.
+func sourceForLog(sourceType models.ModelDBKeySource, sourceValue string) string {
+	if sourceType == models.ModelDBKeySourceRaw {
+		return "<raw key, not shown>"
+	}
+	return sourceValue
 }
 
 // resolveKeyValue gets the actual value based on source type, by the same

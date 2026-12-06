@@ -2,6 +2,23 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-150: `databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle
+
+- **Reported**: 2026-12-06, with BUG-144's fix. On Oracle it runs `BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3);
+  END;` from an anonymous block. Oracle lets only the package a context is bound to set it, so this fails with
+  `ORA-01031: insufficient privileges`, with or without the context (seen on Oracle Free 23.26).
+- **Cause**: `databases/database_tx_session.go` (`TxSetSessionKey`, the Oracle branch).
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-150`. The Oracle branch sends the statement of
+  `models.BuildSetSessionConfigSQL`, `BEGIN DXLIB_CRYPTO.SET_CONTEXT_VALUE(:1, :2, :3); END;`, so the context
+  bound to `DXLIB_CRYPTO` is set through that package, as the models package does since BUG-144. It needs the
+  package, its context and the `EXECUTE` grant (`models.OracleCryptoSetupStatements`). The live test
+  `TestDatabasesOracleTxSetSessionKeyOnLive` sets a key as the application user through `TxSetSessionKey` (key
+  source Raw) and `TxSetSessionKeyFromSecureMemory` (a 300-byte key) and reads it back with the expression the
+  encrypted statements use: on the code before the fix both failed with `ORA-01031`, and they pass after it.
+  `TxSetSessionKey` also logged the source value on every call, and for key source Raw that value is the key
+  itself; the log lines now say `<raw key, not shown>` for it (`TestTxSetSessionKeyDoesNotLogARawKey`).
+  Nothing stored changes: no key could be set this way on Oracle before.
+
 ## BUG-149: SQL Server key source DbSessionCurrentSetting in `databases/models` gives a sql_variant key
 
 - **Reported**: 2026-12-06, with BUG-147's fix. For `ModelDBKeySourceDbSessionCurrentSetting` on SQL Server,
