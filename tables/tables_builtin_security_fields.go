@@ -39,7 +39,7 @@ func requestIdentity(aepr *api.DXAPIEndPointRequest) (id, nameId string) {
 // invalid sequence is replaced, and the cut backs off to a rune boundary, so
 // the database never refuses the row for an invalid byte sequence.
 func serviceNameId(peerIdentity string) string {
-	nameId := strings.ToValidUTF8(base.ServiceUserNameIdPrefix+peerIdentity, "�")
+	nameId := strings.ToValidUTF8(base.ServiceUserNameIdPrefix+peerIdentity, "\uFFFD")
 	if len(nameId) <= identityNameIdMaxLength {
 		return nameId
 	}

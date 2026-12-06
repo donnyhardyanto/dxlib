@@ -84,8 +84,8 @@ func TestEncodeCellText(t *testing.T) {
 		{"_x004_", "_x004_", false},
 		{"_xZZZZ_", "_xZZZZ_", false},
 		{"_x0041\x01", "_x005F_x0041_x0001_", false},
-		{"a\xffb", "a�b", false},
-		{"\xff\xfe", "��", false},
+		{"a\xffb", "a\uFFFDb", false},
+		{"\xff\xfe", "\uFFFD\uFFFD", false},
 		{"=HYPERLINK(\"x\")", "=HYPERLINK(\"x\")", false},
 		{"", "", false},
 	} {
