@@ -38,18 +38,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   `github.com/gorilla/websocket` at each release until the copy is retired.
 - **Last checked**: 2026-12-02, newest tag v1.5.3.
 
-## BUG-152: CI job "build, vet, test" fails on every push: `go.sum` is not tidy
-
-- **Reported**: 2026-12-06, from the GitHub Actions run 47668928855 on `96af626` (found while re-checking
-  BUG-002). The step "go.mod and go.sum are tidy" runs `go mod tidy` and diffs: `go.sum` differs. The diff
-  drops lines for `fatih/color` v1.19.0 and `fsnotify` v1.5.4 and a `golang.org/x/sys` `go.mod` line, and
-  adds `fatih/color` v1.18.0 and `fsnotify` v1.4.9. `go.mod` itself is tidy.
-- **Cause**: not confirmed. `go.sum` was probably not regenerated after a dependency change
-  (the last commits that touched it: `48491a1`, `23dcb8a`, `da237fc`); with `GOWORK` off, tidy resolves
-  other versions of those two modules than the lines kept.
-- **To do**: run `GOWORK=off go mod tidy`, check that `go build ./... && go vet ./... && go test -race ./...`
-  still pass, commit `go.sum` with the SBOM scan result for any version that moved, and check the next run.
-
 ## BUG-002: open code-scanning alerts (CodeQL, Scorecard, SonarCloud): 4 open on GitHub, 152 code smells on SonarCloud
 
 - **Reported**: 2026-10-28, by the owner, from the repository's code-scanning page: four CodeQL

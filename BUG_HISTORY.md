@@ -29,6 +29,19 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   with this key source on SQL Server before. PostgreSQL, MariaDB and Oracle, and the other key sources, are
   unchanged.
 
+## BUG-152: CI job "build, vet, test" fails on every push: `go.sum` is not tidy
+
+- **Reported**: 2026-12-06, from the GitHub Actions run 47668928855 on `96af626`. The step "go.mod and go.sum
+  are tidy" runs `go mod tidy` and diffs: `go.sum` differed (`fatih/color` v1.19.0 and `fsnotify` v1.5.4 and a
+  `golang.org/x/sys` `go.mod` line dropped; `fatih/color` v1.18.0 and `fsnotify` v1.4.9 added). `go.mod` was tidy.
+- **Cause**: `go.sum` kept lines for versions that the module graph no longer selects. The selected versions
+  are `fatih/color` v1.18.0 (required by `hashicorp/vault/api` v1.23.0) and `fsnotify` v1.4.9 (required by
+  `go-redis/redis/v8` v8.11.5). The newer lines were left from an earlier graph, probably before `48491a1`
+  removed `minio-go`. There is no `go.work` and no `replace`, so `GOWORK=off` gives the same result.
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-152`: `GOWORK=off go mod tidy` rewrote `go.sum`
+  only (4 lines added, 5 removed); `go.mod` is unchanged. No module version in the build changed, so there is
+  no changelog entry.
+
 ## BUG-144: Oracle encrypted columns are not encrypted, and the model's views cannot read them
 
 - **Reported**: 2026-12-05, with BUG-133's fix. On Oracle the model's insert and update store
