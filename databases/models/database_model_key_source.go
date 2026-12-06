@@ -131,8 +131,9 @@ func lateMarker(i int) string {
 
 // bindSecret adds a key or salt value and returns the expression that reads
 // it. On SQL Server it is an NVARCHAR, the type the model's views decrypt
-// with (CAST(SESSION_CONTEXT(...) AS NVARCHAR(MAX))): ENCRYPTBYPASSPHRASE
-// derives a different key from a VARCHAR passphrase.
+// with (CAST(SESSION_CONTEXT(...) AS NVARCHAR(MAX))); go-mssqldb already
+// sends a Go string as one, so the CAST changes no byte. A VARCHAR would turn
+// a character outside the code page into '?' and derive another key (BUG-145).
 func (a *modelArgs) bindSecret(v string) string {
 	switch a.dbType {
 	case base.DXDatabaseTypeSQLServer:

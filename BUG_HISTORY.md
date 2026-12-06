@@ -2,6 +2,30 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-145: key source Raw writes the key into the statement text
+
+- **Reported**: 2026-12-05, with BUG-133's fix. For `ModelDBKeySourceRaw` `keyExpression` writes the
+  configured value between quotes into the INSERT or UPDATE text (`AES_ENCRYPT(?, '<key>')`), on every
+  engine. The key is then in statement logs and query stores, and a quote in it breaks the statement.
+  BUG-133 binds the Env, Config and SecureMemory values; Raw was left as it is.
+- **Cause**: `databases/models/database_model_table.go` (`keyExpression`, `ModelDBKeySourceRaw`).
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-145`, with the code in the commit before it. A
+  Raw key and a Raw salt are bound through `bindSecret`, the call the other sources use, on every engine
+  (`encryptExpression`, `hashExpression`, `concatExpression`). `TestModelBindsTheRawKeyAndSalt` checks on
+  PostgreSQL, MariaDB, SQL Server and Oracle that neither is in the statement text and that a quote in
+  either works; it fails on the code before the fix. **Breaking for stored data on SQL Server only, and only
+  for a Raw key or salt with a character outside the database's code page.** The old literal had no `N`
+  prefix, so SQL Server turned such a character into `?`; the bound value is an `NVARCHAR` and keeps it.
+  Measured on SQL Server 2022 (`TestModelReencryptRawKeyOnLiveSQLServer`, code page 1252): for the ASCII key
+  `test key one` and salt `test salt one` the old and new key decrypt the same rows and the salted hashes are
+  equal; for the key `key ā 钥` a row the old model wrote decrypts to NULL with the bound key, and for the
+  salt `salt ā 盐` the old hash differs from the new one. Such rows need the one-time step in the README
+  (`databases/models/testdata/rehash/sqlserver-raw.sql`), which re-encrypts the row and recomputes its hash
+  from the plain value; the live test runs it. PostgreSQL and MariaDB bind the same bytes the literal held,
+  and Oracle reads no key (BUG-144). On Oracle a Raw salt is now one more positional argument in the SET
+  clause of `Update`, as an Env or SecureMemory salt already was: a caller that numbers its WHERE
+  placeholders after the SET values counts it.
+
 ## BUG-147: SQL Server decrypt in `databases` and `databases/db` reads an NVARCHAR value as VARCHAR
 
 - **Reported**: 2026-12-05, with BUG-133's fix. go-mssqldb sends a Go string as an NVARCHAR, so
@@ -35,7 +59,9 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-148`. Both now give
   `CAST(SESSION_CONTEXT(N'<key>') AS NVARCHAR(MAX))`, the type the models package binds its key as;
   `ENCRYPTBYPASSPHRASE` derives a different key from a `VARCHAR` passphrase, so `NVARCHAR` keeps both packages'
-  data readable by the model's views. The salted hashes now run too, and the live test shows they give the
+  data readable by the model's views. Correction (BUG-145's live test): a `VARCHAR` and an `NVARCHAR`
+  passphrase give the same key when every character is in the code page; they differ only for a character
+  outside it, which a `VARCHAR` turns into `?`. The salted hashes now run too, and the live test shows they give the
   bytes the models package writes for the same salt and value. Nothing stored changes: no statement of these
   two packages could encrypt or hash on SQL Server before.
   PostgreSQL, MariaDB and Oracle are unchanged.

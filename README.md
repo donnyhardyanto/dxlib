@@ -22,6 +22,34 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 
 ### Next release after v1.137.0
 
+- **BUG-145, key source Raw in `databases/models` (`ModelDBTable.Insert`, `Update`). Breaking for stored data
+  on SQL Server, only for a Raw key or salt with a character outside the database's code page.** Before:
+  a `ModelDBKeySourceRaw` key or salt was written between quotes into the statement text, on every engine, so
+  it showed in statement logs and query stores, and a quote in it broke the statement. Now: it is bound like
+  the Env, Config and SecureMemory values. On SQL Server the old literal had no `N` prefix, so a character
+  outside the code page became `?`; the bound value keeps it. Affected: SQL Server rows written with such a
+  Raw key (the model's views decrypt them to NULL) or such a Raw salt (the hash no longer matches a lookup).
+  An ASCII key or salt, and every other engine, are not affected. On Oracle a Raw salt is now one more
+  positional argument in the SET clause of `Update`: a caller that numbers its WHERE placeholders after the
+  SET values counts it. Do: on SQL Server, once, right after upgrading, run the step below in one transaction
+  for each encrypted column with such a key or salt. Replace `sales.customers`, `name_encrypted` and
+  `name_hash` with the table and its columns, `RAW_KEY_VALUE` with the Raw key and `RAW_SALT_VALUE` with the
+  Raw salt (write a `'` in either as `''`). A NULL column, and a row the old key does not decrypt (a row the
+  upgraded model wrote with such a key), are left as they are. `databases/models/testdata/rehash/sqlserver-raw.sql` holds it, and
+  `TestModelReencryptRawKeyOnLiveSQLServer` runs it on SQL Server 2022.
+
+```sql
+DECLARE @dxlib_old_key VARCHAR(8000) = 'RAW_KEY_VALUE';
+DECLARE @dxlib_new_key NVARCHAR(MAX) = N'RAW_KEY_VALUE';
+DECLARE @dxlib_new_salt NVARCHAR(MAX) = N'RAW_SALT_VALUE';
+UPDATE sales.customers
+SET name_encrypted = ENCRYPTBYPASSPHRASE(@dxlib_new_key,
+        CAST(DECRYPTBYPASSPHRASE(@dxlib_old_key, name_encrypted) AS NVARCHAR(MAX))),
+    name_hash = HASHBYTES('SHA2_256', CONCAT(@dxlib_new_salt,
+        CAST(DECRYPTBYPASSPHRASE(@dxlib_old_key, name_encrypted) AS NVARCHAR(MAX))))
+WHERE DECRYPTBYPASSPHRASE(@dxlib_old_key, name_encrypted) IS NOT NULL;
+```
+
 - **BUG-146: session settings of `databases/models` are made on a held connection. Breaking at compile
   time.** Before: `SetSessionConfig(db *sql.DB, ...)` set the value on whichever pooled connection
   `database/sql` handed out, and `GetSessionConfig(db *sql.DB, ...)` read on whichever came next. On SQL

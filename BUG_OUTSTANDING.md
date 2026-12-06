@@ -20,16 +20,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   `databases/db`, so one key gives the same bytes in every package; add the key source to the SQL Server
   list of the live test; update the text pin.
 
-## BUG-145: key source Raw writes the key into the statement text
-
-- **Reported**: 2026-12-05, with BUG-133's fix. For `ModelDBKeySourceRaw` `keyExpression` writes the
-  configured value between quotes into the INSERT or UPDATE text (`AES_ENCRYPT(?, '<key>')`), on every
-  engine. The key is then in statement logs and query stores, and a quote in it breaks the statement.
-  BUG-133 binds the Env, Config and SecureMemory values; Raw was left as it is.
-- **Cause**: `databases/models/database_model_table.go` (`keyExpression`, `ModelDBKeySourceRaw`).
-- **To do**: the owner's decision: binding it changes nothing stored (the passphrase stays the same value),
-  but a Raw key used as a salt on SQL Server would then be an NVARCHAR and hash differently.
-
 ## BUG-144: Oracle encrypted columns are not encrypted, and the model's views cannot read them
 
 - **Reported**: 2026-12-05, with BUG-133's fix. On Oracle the model's insert and update store
