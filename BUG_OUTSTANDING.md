@@ -55,7 +55,7 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   `github.com/gorilla/websocket` at each release until the copy is retired.
 - **Last checked**: 2026-12-02, newest tag v1.5.3.
 
-## BUG-002: 15 open code-scanning alerts (CodeQL, Scorecard, SonarCloud)
+## BUG-002: open code-scanning alerts (CodeQL, Scorecard, SonarCloud): 4 open on GitHub, 152 code smells on SonarCloud
 
 - **Reported**: 2026-10-28, by the owner, from the repository's code-scanning page: four CodeQL
   `go/incorrect-integer-conversion` alerts (`utils/xlsx/reader.go`, `internal/xlsxtest/xlsxtest.go`,
@@ -81,5 +81,47 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   alert (a one-owner repository whose review flow pushes to `main`; dependencies bumped on purpose with a
   scan per bump; CodeQL running through the default setup). The badge alert stays open until the owner
   registers the project at bestpractices.dev with the answers in `docs/openssf-best-practices.md`.
-- **Awaiting confirmation**: the entry moves to `BUG_HISTORY.md` once the scans after the push close the
-  nine alerts the commits fix: CodeQL #100, #90, #88, #87; SonarCloud #99, #74; Scorecard #93, #92, #95.
+- **Checked**: 2026-12-06 against `96af626`, read only (`gh api .../code-scanning/alerts`, SonarCloud public
+  web API, project `donnyhardyanto_dxlibv3`). Nothing was dismissed, reopened or changed on either service.
+- **Fixed since the report (confirmed: `fixed` on GitHub on 2026-10-28, after the push)**: CodeQL #100, #90,
+  #88, #87 (`go/incorrect-integer-conversion`); SonarCloud #99 (`githubactions:S8234`), #74 (`text:S8571`);
+  Scorecard #93 (TokenPermissions), #92 (SecurityPolicy). Fixed by 32dc73c and 0819fd6.
+- **Open on GitHub code scanning (4)**:
+  - Scorecard #98 `CIIBestPracticesID`: still open; needs the owner to register the project at
+    bestpractices.dev (answers in `docs/openssf-best-practices.md`).
+  - Scorecard #95 `VulnerabilitiesID` (score 8): still open. It names GO-2026-6865 (`klauspost/compress`) and
+    GO-2026-6278 (`gorilla/websocket`). Neither module is in the current `go.mod` (CHANGELOG records the
+    `klauspost/compress` fix to v1.20.2; BUG-009 covers the gorilla copy). A likely source is the older
+    SBOM records under `sbom/` (`sbom/v1.131.0` lists `klauspost/compress` 1.20.1). Not confirmed: the
+    Scorecard run output was not read. Needs the owner's decision: leave it, or keep old records out of
+    the scan.
+  - CodeQL #101 and #102 `go/allocation-size-overflow`: new (created 2026-12-04), in
+    `databases/db/query/oracle_returning.go` lines 43 and 87, both
+    `make([]any, 0, len(setArgs)+len(qb.OutFields))`. A sum of two lengths cannot overflow an int in
+    practice, so these look like false positives. Needs the owner's decision: dismiss as false positive, or
+    guard the sum.
+- **Dismissed on GitHub (24, unchanged)**: Scorecard #97 CodeReview, #96 DependencyUpdateTool, #94 SAST, #91
+  BranchProtection (won't fix, owner's decision 2026-10-28, reasons on the alerts); CodeQL #86
+  `go/weak-crypto-key` (used in tests); CodeQL `go/clear-text-logging` #89, #83 to #76 and #18, #17, #16, #8,
+  #5 to #1, and `go/unsafe-quoting` #13 (false positive). #89 and #83 to #76 give a reason; #8 says "Too
+  general"; #18, #17, #16, #13 and #5 to #1 carry no comment.
+- **Open on SonarCloud (152 issues, 0 hotspots, 0 bugs, 0 vulnerabilities; quality gate OK)**: all are code
+  smells, none from BUG-002's list. By rule: `go:S131` 127 (switch without `default`; most in
+  `login_system/login_system.go` 14, `utils/xlsx/numfmt.go` 11, `api/openapi_types.go` 8,
+  `utils/xlsx/readsheet.go` 7), `shell:S7679` 7 (`databases/models/testdata/integration/run.sh`,
+  `object_storage/testdata/integration/run.sh`), `go:S100` 5 and `go:S1135` 2 (in `websocket/gorillaws`, the
+  upstream copy), `go:S117` 3 (`api/api_error_response.go`), `go:S1871` 3, `go:S1940` 2, and one each of
+  `go:S108`, `go:S1186`, `go:S3776` (`api/openapi_read.go:1226`, complexity 111 of 100). None is a
+  behaviour defect, so none has its own BUG entry; each needs an owner decision (fix, or mark won't fix).
+- **SonarCloud file-encoding warning**: the project's analysis status says "There are problems with file
+  encoding in the source code". The scanner log needs a login, so the file it names could not be read.
+  Locally every tracked text file is valid UTF-8 without a byte-order mark; the only suspect bytes are
+  U+FFFD characters, which that scanner reports as invalid. Two Go sources held one literally and now write
+  the same string as `\uFFFD` (commit 66be895). Two files are left as they are: the golden
+  `utils/xlsx/testdata/utilsxlsx-writer.golden.json` (lines 31 and 61, made by `testdata/goldens/run.sh`)
+  and the vendored `js/k6/libs/crypto-js-4.2.0/docs/QuickStartGuide.wiki` (line 116, upstream text). They
+  need an exclusion in the SonarCloud settings (the repository has no `sonar-project.properties`; the
+  analysis is automatic), which is the owner's to set. Whether the warning is gone is known only after the
+  next push is analysed.
+- **Awaiting**: CII badge (#98); the owner's decisions on #95, #101, #102 and the SonarCloud list; the next
+  analysis for the encoding warning. The entry stays here while any is open.
