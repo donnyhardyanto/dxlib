@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the models integration tests (go test -tags integration: encryption,
-# re-encryption and views) and the SQL Server decrypt expressions of
-# databases and databases/db
+# re-encryption and views), the SQL Server decrypt expressions of
+# databases and databases/db, and the Oracle tests of databases
 # against PostgreSQL, MariaDB, SQL Server and Oracle, each in a container
 # pinned by digest. Containers run through `agentq podman` on macOS and the
 # host's own podman on Linux, where podman needs no VM (set PODMAN_CMD to
@@ -116,10 +116,12 @@ SQL
 fi
 
 # The test waits up to five minutes for each engine to accept a connection.
+# -p 1: the two packages' tests share the containers, and on Oracle both
+# re-create the package DXLIB_CRYPTO, so they run one package at a time.
 status=0
 (cd "$root" &&
   env "${dsn_env[@]}" \
-    go test -tags integration -race -count=1 -v -run 'TestModelEncryption|TestModelReencrypt|TestModelViews|TestSQLServerDecryptExpressions' ./databases/models ./databases) || status=$?
+    go test -tags integration -race -count=1 -p 1 -v -run 'TestModelEncryption|TestModelReencrypt|TestModelViews|TestSQLServerDecryptExpressions|TestDatabasesOracle' ./databases/models ./databases) || status=$?
 
 if [[ $status -ne 0 ]]; then
   for e in "${engines[@]}"; do
