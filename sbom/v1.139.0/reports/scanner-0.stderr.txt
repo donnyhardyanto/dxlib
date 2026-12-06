@@ -1,0 +1,12 @@
+2026-12-07T06:02:14+07:00	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-07T06:02:15+07:00	INFO	Number of language-specific files	num=2
+2026-12-07T06:02:15+07:00	INFO	[gomod] Detecting vulnerabilities...
+2026-12-07T06:02:15+07:00	INFO	[pub] Detecting vulnerabilities...
+2026-12-07T06:02:15+07:00	WARN	Using severities from other vendors for some vulnerabilities. Read https://trivy.dev/docs/v0.76/guide/scanner/vulnerability#severity-selection for details.
+2026-12-07T06:02:15+07:00	INFO	Some vulnerabilities have been ignored/suppressed. Use the "--show-suppressed" flag to display them.
+
+📣 [34mNotices:[0m
+  - Version 0.77.0 of Trivy is now available, current version is 0.76.2
+
+To suppress version checks, run Trivy scans with the --skip-version-check flag
+
