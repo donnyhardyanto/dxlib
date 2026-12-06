@@ -20,3 +20,11 @@ reason = "CVE-2026-78661 in golang.org/x/net 0.61.0, a dependency of the release
 [[IgnoredVulns]]
 id = "GO-2026-6866"
 reason = "CVE-2026-97045 in golang.org/x/net 0.61.0, a dependency of the release v1.130.0 recorded here; fixed in 0.62.0, which dxlib uses since v1.132.1."
+
+[[IgnoredVulns]]
+id = "GO-2026-6865"
+reason = "CVE-2026-116591 in github.com/klauspost/compress 1.20.1, a dependency of the release recorded here; fixed in 1.20.2, which dxlib uses since v1.135.0."
+
+[[IgnoredVulns]]
+id = "GO-2026-6278"
+reason = "github.com/gorilla/websocket 1.5.3, a dependency of the release recorded here; dxlib uses a patched copy (websocket/gorillaws) since v1.136.0, see BUG-009."

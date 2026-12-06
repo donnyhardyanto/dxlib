@@ -55,6 +55,18 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   `github.com/gorilla/websocket` at each release until the copy is retired.
 - **Last checked**: 2026-12-02, newest tag v1.5.3.
 
+## BUG-152: CI job "build, vet, test" fails on every push: `go.sum` is not tidy
+
+- **Reported**: 2026-12-06, from the GitHub Actions run 47668928855 on `96af626` (found while re-checking
+  BUG-002). The step "go.mod and go.sum are tidy" runs `go mod tidy` and diffs: `go.sum` differs. The diff
+  drops lines for `fatih/color` v1.19.0 and `fsnotify` v1.5.4 and a `golang.org/x/sys` `go.mod` line, and
+  adds `fatih/color` v1.18.0 and `fsnotify` v1.4.9. `go.mod` itself is tidy.
+- **Cause**: not confirmed. `go.sum` was probably not regenerated after a dependency change
+  (the last commits that touched it: `48491a1`, `23dcb8a`, `da237fc`); with `GOWORK` off, tidy resolves
+  other versions of those two modules than the lines kept.
+- **To do**: run `GOWORK=off go mod tidy`, check that `go build ./... && go vet ./... && go test -race ./...`
+  still pass, commit `go.sum` with the SBOM scan result for any version that moved, and check the next run.
+
 ## BUG-002: open code-scanning alerts (CodeQL, Scorecard, SonarCloud): 4 open on GitHub, 152 code smells on SonarCloud
 
 - **Reported**: 2026-10-28, by the owner, from the repository's code-scanning page: four CodeQL
@@ -91,10 +103,14 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
     bestpractices.dev (answers in `docs/openssf-best-practices.md`).
   - Scorecard #95 `VulnerabilitiesID` (score 8): still open. It names GO-2026-6865 (`klauspost/compress`) and
     GO-2026-6278 (`gorilla/websocket`). Neither module is in the current `go.mod` (CHANGELOG records the
-    `klauspost/compress` fix to v1.20.2; BUG-009 covers the gorilla copy). A likely source is the older
-    SBOM records under `sbom/` (`sbom/v1.131.0` lists `klauspost/compress` 1.20.1). Not confirmed: the
-    Scorecard run output was not read. Needs the owner's decision: leave it, or keep old records out of
-    the scan.
+    `klauspost/compress` fix to v1.20.2; BUG-009 covers the gorilla copy). The source is the SBOM records
+    under `sbom/`: the CycloneDX files hold `klauspost/compress` 1.20.1 in `v1.128.0` to `v1.134.0` (1.20.2
+    from `v1.135.0`) and `gorilla/websocket` 1.5.3 in `v1.128.0` to `v1.135.0`. Each folder's
+    `osv-scanner.toml` should name that release's own findings (CLAUDE.md). Only `v1.134.0` named
+    GO-2026-6865, and no folder named GO-2026-6278. Fix made in this round: GO-2026-6865 is added to
+    `v1.128.0`, `v1.129.0`, `v1.130.0`, `v1.131.0`, `v1.132.0`, `v1.132.1` and `v1.133.0`; GO-2026-6278 is
+    added to `v1.128.0` to `v1.135.0` (nine folders). The alert closes when Scorecard next reads the
+    pushed `main`; the Scorecard run output was not read, so that is not confirmed until then.
   - CodeQL #101 and #102 `go/allocation-size-overflow`: new (created 2026-12-04), in
     `databases/db/query/oracle_returning.go` lines 43 and 87, both
     `make([]any, 0, len(setArgs)+len(qb.OutFields))`. A sum of two lengths cannot overflow an int in
@@ -113,15 +129,20 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   upstream copy), `go:S117` 3 (`api/api_error_response.go`), `go:S1871` 3, `go:S1940` 2, and one each of
   `go:S108`, `go:S1186`, `go:S3776` (`api/openapi_read.go:1226`, complexity 111 of 100). None is a
   behaviour defect, so none has its own BUG entry; each needs an owner decision (fix, or mark won't fix).
-- **SonarCloud file-encoding warning**: the project's analysis status says "There are problems with file
-  encoding in the source code". The scanner log needs a login, so the file it names could not be read.
-  Locally every tracked text file is valid UTF-8 without a byte-order mark; the only suspect bytes are
-  U+FFFD characters, which that scanner reports as invalid. Two Go sources held one literally and now write
-  the same string as `\uFFFD` (commit 66be895). Two files are left as they are: the golden
-  `utils/xlsx/testdata/utilsxlsx-writer.golden.json` (lines 31 and 61, made by `testdata/goldens/run.sh`)
-  and the vendored `js/k6/libs/crypto-js-4.2.0/docs/QuickStartGuide.wiki` (line 116, upstream text). They
-  need an exclusion in the SonarCloud settings (the repository has no `sonar-project.properties`; the
-  analysis is automatic), which is the owner's to set. Whether the warning is gone is known only after the
-  next push is analysed.
+- **SonarCloud analysis warnings (2)**: `api/ce/component` reports `warningCount` 2 for the last analysis
+  (of `96af626`); the texts are on the project's warnings page, which needs a login (they are read there
+  by the reviewer, not by this check).
+  - "There are problems with file encoding in the source code". Locally every tracked text file is valid
+    UTF-8 without a byte-order mark; the only suspect bytes are U+FFFD characters, which the scanner
+    reports for any decoded replacement character. Two Go sources held one literally and now write the same
+    string as `\uFFFD` (commit 66be895). Two files cannot change: the golden
+    `utils/xlsx/testdata/utilsxlsx-writer.golden.json` (lines 31 and 61, made by `testdata/goldens/run.sh`)
+    and the vendored `js/k6/libs/crypto-js-4.2.0/docs/QuickStartGuide.wiki` (line 116, upstream text).
+    Fix made in this round: the root `.sonarcloud.properties` (read by automatic analysis from the default
+    branch) sets `sonar.exclusions` to those two exact paths. Whether the warning is gone is known only
+    after the next push is analysed.
+  - "Architecture analysis executed with errors. Analysis results may be incomplete or invalid." It may
+    affect how complete the 152-issue count is. The cause is in the scanner log, which needs a login; it
+    needs the owner to open the analysis log on SonarCloud and read the error, then an item for the cause.
 - **Awaiting**: CII badge (#98); the owner's decisions on #95, #101, #102 and the SonarCloud list; the next
   analysis for the encoding warning. The entry stays here while any is open.

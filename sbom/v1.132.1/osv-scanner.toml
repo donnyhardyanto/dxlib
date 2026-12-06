@@ -2,3 +2,11 @@
 id = "GO-2026-5932"
 ignoreUntil = 2027-04-05
 reason = "golang.org/x/crypto/openpgp is unmaintained; the advisory covers every x/crypto release (no fixed version). dxlib imports only argon2 and bcrypt from the module and govulncheck ./... reports the vulnerable package is not called. Accepted by the owner on 2026-10-05; see GO-2026-5932 in .dependency-allowlist.json. Review by 2027-04-05."
+
+[[IgnoredVulns]]
+id = "GO-2026-6865"
+reason = "CVE-2026-116591 in github.com/klauspost/compress 1.20.1, a dependency of the release recorded here; fixed in 1.20.2, which dxlib uses since v1.135.0."
+
+[[IgnoredVulns]]
+id = "GO-2026-6278"
+reason = "github.com/gorilla/websocket 1.5.3, a dependency of the release recorded here; dxlib uses a patched copy (websocket/gorillaws) since v1.136.0, see BUG-009."

@@ -17,3 +17,7 @@ reason = "A finding of v1.134.0, recorded in sbom/v1.134.0/; the current tree's 
 [[IgnoredVulns]]
 id = "GO-2026-6865"
 reason = "A finding of v1.134.0, recorded in sbom/v1.134.0/; the current tree's state is in the latest release's records."
+
+[[IgnoredVulns]]
+id = "GO-2026-6278"
+reason = "github.com/gorilla/websocket 1.5.3, a dependency of the release recorded here; dxlib uses a patched copy (websocket/gorillaws) since v1.136.0, see BUG-009."
