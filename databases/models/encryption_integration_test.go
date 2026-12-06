@@ -25,9 +25,10 @@ import (
 
 // The encryption round trip runs against live engines, one per DSN set:
 // DXLIB_MODELS_IT_POSTGRES_DSN (pgx), DXLIB_MODELS_IT_MARIADB_DSN
-// (go-sql-driver/mysql) and DXLIB_MODELS_IT_SQLSERVER_DSN (go-mssqldb).
-// testdata/integration/run.sh starts the three in containers and sets them.
-// An engine whose DSN is not set is skipped.
+// (go-sql-driver/mysql), DXLIB_MODELS_IT_SQLSERVER_DSN (go-mssqldb) and
+// DXLIB_MODELS_IT_ORACLE_APP_DSN (go-ora). testdata/integration/run.sh starts
+// them in containers and sets them. An engine whose DSN is not set is
+// skipped.
 
 type itEngine struct {
 	dbType  base.DXDatabaseType
@@ -35,6 +36,22 @@ type itEngine struct {
 	driver  string
 	setup   []string
 	sources []ModelDBKeySource
+	// setupDSN, when set, names the DSN the setup statements run on; the
+	// tests run on envDSN. On Oracle the tests run as an application user
+	// with only the grants the README names, and the setup as SYSTEM.
+	setupDSN string
+}
+
+// itOracleSetup is the Oracle setup, run as SYSTEM after the package
+// DXLIB_CRYPTO is installed (itOracleInstallCrypto). run.sh creates the
+// users: dxcrypt owns the package, dxapp is the application user, sales owns
+// the table and the views.
+var itOracleSetup = []string{
+	"CREATE OR REPLACE PUBLIC SYNONYM DXLIB_CRYPTO FOR dxcrypt.DXLIB_CRYPTO",
+	"BEGIN EXECUTE IMMEDIATE 'DROP TABLE sales.customers'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;",
+	// The model's type for an encrypted field on Oracle is BLOB.
+	"CREATE TABLE sales.customers (id NUMBER(19) PRIMARY KEY, name_encrypted BLOB, name_hash RAW(64))",
+	"GRANT SELECT, INSERT, UPDATE, DELETE ON sales.customers TO dxapp",
 }
 
 var itEngines = []itEngine{
@@ -45,16 +62,19 @@ var itEngines = []itEngine{
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted BYTEA, name_hash BYTEA)",
 		// Env on PostgreSQL reads current_setting(<name>), a setting of the
 		// session, by design: BUG-133 leaves it as it is.
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}, ""},
 	{base.DXDatabaseTypeMariaDB, "DXLIB_MODELS_IT_MARIADB_DSN", "mysql", []string{
 		"DROP TABLE IF EXISTS `sales.customers`",
 		"CREATE TABLE `sales.customers` (id BIGINT PRIMARY KEY, name_encrypted LONGBLOB, name_hash LONGBLOB)",
-	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}},
+	}, []ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}, ""},
 	{base.DXDatabaseTypeSQLServer, "DXLIB_MODELS_IT_SQLSERVER_DSN", "sqlserver", []string{
 		"IF SCHEMA_ID('sales') IS NULL EXEC('CREATE SCHEMA sales')",
 		"DROP TABLE IF EXISTS sales.customers",
 		"CREATE TABLE sales.customers (id BIGINT PRIMARY KEY, name_encrypted VARBINARY(MAX), name_hash VARBINARY(MAX))",
-	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}},
+	}, []ModelDBKeySource{ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw}, ""},
+	{base.DXDatabaseTypeOracle, "DXLIB_MODELS_IT_ORACLE_APP_DSN", "oracle", itOracleSetup,
+		[]ModelDBKeySource{ModelDBKeySourceDbSessionCurrentSetting, ModelDBKeySourceConfig, ModelDBKeySourceEnv, ModelDBKeySourceSecureMemory, ModelDBKeySourceRaw},
+		"DXLIB_MODELS_IT_ORACLE_DSN"},
 }
 
 const (
@@ -76,6 +96,12 @@ const (
 // upgrades msdb on first start, which took about 100 seconds on the runner.
 func itOpen(t *testing.T, e itEngine) *sql.DB {
 	t.Helper()
+	return itOpenDSN(t, e.dbType, e.driver, e.envDSN)
+}
+
+func itOpenDSN(t *testing.T, dbType base.DXDatabaseType, driver, envDSN string) *sql.DB {
+	t.Helper()
+	e := itEngine{dbType: dbType, driver: driver, envDSN: envDSN}
 	dsn := os.Getenv(e.envDSN)
 	if dsn == "" {
 		t.Skipf("%s not set", e.envDSN)
@@ -96,6 +122,42 @@ func itOpen(t *testing.T, e itEngine) *sql.DB {
 			t.Fatalf("%s: no answer within 5 minutes: %v", e.dbType, err)
 		}
 		time.Sleep(2 * time.Second)
+	}
+}
+
+// itSetup runs the engine's setup statements, on its setup DSN when it has
+// one; on Oracle it installs the package DXLIB_CRYPTO first.
+func itSetup(t *testing.T, e itEngine, db *sql.DB) {
+	t.Helper()
+	if e.setupDSN != "" {
+		db = itOpenDSN(t, e.dbType, e.driver, e.setupDSN)
+	}
+	if e.dbType == base.DXDatabaseTypeOracle {
+		itOracleInstallCrypto(t)
+	}
+	for _, s := range e.setup {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("%s: %s: %v", e.dbType, s, err)
+		}
+	}
+}
+
+// itOracleInstallCrypto installs DXLIB_CRYPTO as its owner, dxcrypt
+// (DXLIB_MODELS_IT_ORACLE_OWNER_DSN), and grants it as the README says.
+func itOracleInstallCrypto(t *testing.T) {
+	t.Helper()
+	owner := itOpenDSN(t, base.DXDatabaseTypeOracle, "oracle", "DXLIB_MODELS_IT_ORACLE_OWNER_DSN")
+	if err := InstallOracleCrypto(context.Background(), owner, "app"); err != nil {
+		t.Fatalf("oracle: %v", err)
+	}
+	for _, s := range []string{
+		"GRANT EXECUTE ON DXLIB_CRYPTO TO dxapp",
+		"GRANT EXECUTE ON DXLIB_CRYPTO TO sales WITH GRANT OPTION",
+		"GRANT EXECUTE ON DXLIB_CRYPTO TO system",
+	} {
+		if _, err := owner.Exec(s); err != nil {
+			t.Fatalf("oracle: %s: %v", s, err)
+		}
 	}
 }
 
@@ -219,11 +281,7 @@ func TestModelEncryptionRoundTripOnLiveEngines(t *testing.T) {
 	for _, e := range itEngines {
 		t.Run(e.dbType.String(), func(t *testing.T) {
 			db := itOpen(t, e)
-			for _, s := range e.setup {
-				if _, err := db.Exec(s); err != nil {
-					t.Fatalf("%s: %s: %v", e.dbType, s, err)
-				}
-			}
+			itSetup(t, e, db)
 			itWithSession(t, db, e.dbType, func(conn *sql.Conn) {
 				// Every statement that reads the session runs on conn; db
 				// would hand out another connection of the pool.
@@ -283,6 +341,7 @@ func TestModelEncryptionSessionConfigOnLiveEngines(t *testing.T) {
 	for _, e := range itEngines {
 		t.Run(e.dbType.String(), func(t *testing.T) {
 			db := itOpen(t, e)
+			itSetup(t, e, db) // on Oracle the setter is the package DXLIB_CRYPTO
 			db.SetMaxOpenConns(1)
 			err := WithSessionConfig(ctx, db, e.dbType, map[string]string{"app.encryption_key": itKey}, func(conn *sql.Conn) error {
 				got, err := GetSessionConfig(ctx, conn, e.dbType, "app.encryption_key")

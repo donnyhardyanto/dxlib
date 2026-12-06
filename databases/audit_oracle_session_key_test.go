@@ -40,7 +40,7 @@ func TestOracleSessionKeyIsReadWhereItIsWritten(t *testing.T) {
 			t.Fatalf("txSetSessionConfig(%q) sent %v; want one SET_CONTEXT", key, calls)
 		}
 		args := calls[0].ArgValues()
-		want := fmt.Sprintf("SYS_CONTEXT('%v', '%v')", args[0], args[1])
+		want := fmt.Sprintf("SYS_CONTEXT('%v', '%v', 4000)", args[0], args[1])
 
 		readers := map[string]string{
 			"db.SessionKeyExpression":       db.SessionKeyExpression(ora, key),

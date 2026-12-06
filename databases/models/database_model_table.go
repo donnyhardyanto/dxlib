@@ -686,9 +686,15 @@ func (t *ModelDBTable) encryptExpression(dbType base.DXDatabaseType, bound *mode
 		}
 		return fmt.Sprintf("ENCRYPTBYPASSPHRASE(%s, %s)", keyExpr, bound.bind(val)), nil
 	case base.DXDatabaseTypeOracle:
-		// The old expression, UTL_RAW.CAST_TO_RAW(value), stored the plain
-		// value and never read the key (BUG-144).
-		return "", fmt.Errorf("MODEL_ENCRYPTED_COLUMN_NOT_SUPPORTED: table=%s column=%s engine=oracle: the model cannot encrypt this column on Oracle yet and would store the plain value (BUG-144)", t.FullTableName(), fieldName)
+		// The package DXLIB_CRYPTO (OracleCryptoSetupStatements) encrypts;
+		// the old UTL_RAW.CAST_TO_RAW(value) stored the plain value (BUG-144).
+		// Oracle binds by position, so the value is bound before the key.
+		placeholder := bound.bind(val)
+		keyExpr, err := t.keyExpression(dbType, bound, fieldName, keySource, keyValue)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%s.ENCRYPT(%s, %s)", OracleCryptoPackage, placeholder, keyExpr), nil
 	case base.DXDatabaseTypeMariaDB:
 		placeholder := bound.bind(val)
 		keyExpr, err := t.keyExpression(dbType, bound, fieldName, keySource, keyValue)
@@ -734,7 +740,7 @@ func (t *ModelDBTable) hashExpression(dbType base.DXDatabaseType, bound *modelAr
 // or salt of the column fieldName. A source the database reads itself
 // (PostgreSQL's current_setting, a session variable) is written as that read;
 // key source Raw (every engine, BUG-145), Env (every engine but PostgreSQL),
-// Config (SQL Server) and SecureMemory (every engine) are resolved here to
+// Config (SQL Server, Oracle) and SecureMemory (every engine) are resolved here to
 // their value, which is bound, never written into the statement (BUG-133). A
 // source that resolves to nothing is refused.
 func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, bound *modelArgs, fieldName string, source ModelDBKeySource, value string) (string, error) {
@@ -769,10 +775,10 @@ func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, bound *modelArg
 		switch dbType {
 		case base.DXDatabaseTypePostgreSQL:
 			return fmt.Sprintf("current_setting('%s')", value), nil
-		case base.DXDatabaseTypeSQLServer:
+		case base.DXDatabaseTypeSQLServer, base.DXDatabaseTypeOracle:
+			// Oracle read SYS_CONTEXT('USERENV', <name>), a namespace that
+			// holds no application setting (ORA-02003, BUG-144).
 			return resolved()
-		case base.DXDatabaseTypeOracle:
-			return fmt.Sprintf("SYS_CONTEXT('USERENV', '%s')", value), nil
 		case base.DXDatabaseTypeMariaDB:
 			return "@" + mariaDBSessionVariable(value), nil
 		default:

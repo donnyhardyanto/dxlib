@@ -2,6 +2,31 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-144: Oracle encrypted columns are not encrypted, and the model's views cannot read them
+
+- **Reported**: 2026-12-05, with BUG-133's fix. On Oracle the model's insert and update store
+  `UTL_RAW.CAST_TO_RAW(value)`: the plain value as bytes, the key never read. The model's views decrypt the
+  column with `DBMS_CRYPTO.DECRYPT(... ENCRYPT_AES256 + CHAIN_CBC + PAD_PKCS5 ...)`, which fails on bytes
+  that were never encrypted. Key source Config on Oracle reads `SYS_CONTEXT('USERENV', '<name>')`, a
+  namespace that holds no application setting.
+- **Cause**: `databases/models/database_model_table.go` (`encryptExpression`, `keyExpression`),
+  `databases/models/database_model_view.go` (`buildDecryptExpr`).
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-144`; the commit before it refused an encrypted
+  column on Oracle until this one. The model encrypts and decrypts through the PL/SQL package `DXLIB_CRYPTO`
+  (`models.OracleCryptoSetupStatements`, `OracleCryptoSetupDDL`, `InstallOracleCrypto`): AES-256-CBC with PKCS#5
+  padding, a random IV, and an HMAC-SHA256 tag, so a wrong key fails with `ORA-20144` and not with garbage or
+  `ORA-28817`. Insert and update bind the key (Config included). The views read the key from a context bound to
+  the package and local to each session, which `WithSessionConfig` sets through `DXLIB_CRYPTO.SET_CONTEXT_VALUE`
+  (an anonymous `DBMS_SESSION.SET_CONTEXT` fails with `ORA-01031`). Rows written before are encrypted once by
+  `ModelDBTable.EncryptOraclePlainRows`, which takes a value as encrypted only when its marker, length and tag
+  verify with the configured key, and refuses with nothing changed when a value has the marker but does not
+  verify. `TestModelEncryptionOracleOnLive` checks on Oracle Free 23.26, as a user with only the README's
+  grants: the stored bytes decrypt in Go, the view reads them, a wrong key and a missing key fail with their own
+  error, a plain row fails the view until the step, the step encrypts it once, a second run changes nothing, and
+  a step with a wrong key changes nothing. **Breaking for stored data on Oracle**: README, "Next release after
+  v1.137.0", BUG-144, has the setup and the order of the one-time steps. Left open from the same cause: BUG-150
+  and BUG-151.
+
 ## BUG-145: key source Raw writes the key into the statement text
 
 - **Reported**: 2026-12-05, with BUG-133's fix. For `ModelDBKeySourceRaw` `keyExpression` writes the

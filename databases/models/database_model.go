@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/databases/db"
@@ -54,7 +53,10 @@ func mariaDBSessionVariable(key string) string {
 // Returns the SQL string with placeholders and the corresponding args slice.
 // PostgreSQL: SELECT set_config($1, $2, false)
 // SQL Server: EXEC sp_set_session_context @key = @p1, @value = @p2
-// Oracle: BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;
+// Oracle: BEGIN DXLIB_CRYPTO.SET_CONTEXT_VALUE(:1, :2, :3); END; only the
+// package a context is bound to may set it, so an anonymous block calling
+// DBMS_SESSION.SET_CONTEXT fails with ORA-01031 (BUG-144); the package and
+// its context come from OracleCryptoSetupStatements.
 // MariaDB/MySQL: SET @varName = ?
 // The key is checked with ValidateSessionConfigKey on every engine, since
 // MariaDB writes it into the statement as the variable name (BUG-134); an
@@ -70,7 +72,7 @@ func BuildSetSessionConfigSQL(dbType base.DXDatabaseType, key string, value stri
 		return "EXEC sp_set_session_context @key = @p1, @value = @p2", []any{key, value}, nil
 	case base.DXDatabaseTypeOracle:
 		namespace, attribute := parseOracleKey(key)
-		return "BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;", []any{namespace, attribute, value}, nil
+		return "BEGIN " + OracleCryptoPackage + ".SET_CONTEXT_VALUE(:1, :2, :3); END;", []any{namespace, attribute, value}, nil
 	case base.DXDatabaseTypeMariaDB:
 		// A user variable name cannot be bound; the key was validated above.
 		varName := mariaDBSessionVariable(key)
@@ -84,7 +86,8 @@ func BuildSetSessionConfigSQL(dbType base.DXDatabaseType, key string, value stri
 // The key is validated first to prevent SQL injection (key must be literal in view DDL).
 // PostgreSQL: current_setting('app.key')
 // SQL Server: SESSION_CONTEXT(N'key')
-// Oracle: SYS_CONTEXT('APP_CTX', 'key')
+// Oracle: SYS_CONTEXT('APP_CTX', 'key', 4000); without the length SYS_CONTEXT
+// returns at most 256 bytes, and a longer key would be cut.
 // MariaDB/MySQL: @key
 func BuildGetSessionConfigExpr(dbType base.DXDatabaseType, key string) (string, error) {
 	if err := ValidateSessionConfigKey(key); err != nil {
@@ -97,7 +100,7 @@ func BuildGetSessionConfigExpr(dbType base.DXDatabaseType, key string) (string, 
 		return fmt.Sprintf("CAST(SESSION_CONTEXT(N'%s') AS NVARCHAR(MAX))", key), nil
 	case base.DXDatabaseTypeOracle:
 		namespace, attribute := parseOracleKey(key)
-		return fmt.Sprintf("SYS_CONTEXT('%s', '%s')", namespace, attribute), nil
+		return fmt.Sprintf("SYS_CONTEXT('%s', '%s', 4000)", namespace, attribute), nil
 	case base.DXDatabaseTypeMariaDB:
 		varName := mariaDBSessionVariable(key)
 		return fmt.Sprintf("@%s", varName), nil
@@ -110,7 +113,7 @@ func BuildGetSessionConfigExpr(dbType base.DXDatabaseType, key string) (string, 
 // Returns the SQL string with placeholders and the corresponding args slice.
 // PostgreSQL: SELECT current_setting($1)
 // SQL Server: SELECT CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))
-// Oracle: SELECT SYS_CONTEXT(:1, :2) FROM DUAL
+// Oracle: SELECT SYS_CONTEXT(:1, :2, 4000) FROM DUAL
 // MariaDB/MySQL: SELECT @varName
 // The key is checked with ValidateSessionConfigKey on every engine, since
 // MariaDB writes it into the statement as the variable name (BUG-134); an
@@ -126,7 +129,7 @@ func BuildGetSessionConfigSQL(dbType base.DXDatabaseType, key string) (string, [
 		return "SELECT CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))", []any{key}, nil
 	case base.DXDatabaseTypeOracle:
 		namespace, attribute := parseOracleKey(key)
-		return "SELECT SYS_CONTEXT(:1, :2) FROM DUAL", []any{namespace, attribute}, nil
+		return "SELECT SYS_CONTEXT(:1, :2, 4000) FROM DUAL", []any{namespace, attribute}, nil
 	case base.DXDatabaseTypeMariaDB:
 		// A user variable name cannot be bound; the key was validated above.
 		varName := mariaDBSessionVariable(key)
@@ -248,13 +251,16 @@ func GetSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabas
 }
 
 // BuildCreateContextDDL generates DDL to create the application context (required for Oracle)
-// For other databases, this returns an empty string or comment
+// For other databases, this returns an empty string or comment. On Oracle the
+// context is bound to the package DXLIB_CRYPTO, which sets it
+// (SET_CONTEXT_VALUE), and is local to each session: a context ACCESSED
+// GLOBALLY would share the key between sessions (BUG-144).
+// OracleCryptoSetupStatements includes it.
 func BuildCreateContextDDL(dbType base.DXDatabaseType, namespace string) string {
 	switch dbType {
 	case base.DXDatabaseTypeOracle:
 		// Oracle requires creating a context before using it
-		ctxName := strings.ToUpper(namespace) + "_CTX"
-		return fmt.Sprintf("CREATE OR REPLACE CONTEXT %s USING %s_PKG ACCESSED GLOBALLY;\n", ctxName, ctxName)
+		return fmt.Sprintf("CREATE OR REPLACE CONTEXT %s USING %s;\n", oracleContextName(namespace), OracleCryptoPackage)
 	case base.DXDatabaseTypePostgreSQL:
 		// PostgreSQL doesn't require pre-creation for custom GUC variables,
 		// But you may need to add to postgresql.conf: custom_variable_classes = 'app'

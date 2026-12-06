@@ -131,7 +131,9 @@ func TestModelEncryptsWithTheConfiguredValueBound(t *testing.T) {
 	cases := []tc{
 		{base.DXDatabaseTypeMariaDB, ModelDBKeySourceEnv, keyEnv, saltEnv, true},
 		{base.DXDatabaseTypeSQLServer, ModelDBKeySourceEnv, keyEnv, saltEnv, true},
+		{base.DXDatabaseTypeOracle, ModelDBKeySourceEnv, keyEnv, saltEnv, true},
 		{base.DXDatabaseTypeSQLServer, ModelDBKeySourceConfig, "dxlibtestmodels.db_key", "dxlibtestmodels.hash_salt", true},
+		{base.DXDatabaseTypeOracle, ModelDBKeySourceConfig, "dxlibtestmodels.db_key", "dxlibtestmodels.hash_salt", true},
 	}
 	for _, c := range cases {
 		name := fmt.Sprintf("%s/source%d", c.dbType, c.source)

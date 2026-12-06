@@ -16,14 +16,14 @@ func TestModelOracleSessionSaltIsReadFromTheAppContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "SYS_CONTEXT('APP_CTX', 'hash_salt')") || strings.Contains(got, "CLIENTCONTEXT") {
-		t.Errorf("hashExpression = %q; want the salt read as SYS_CONTEXT('APP_CTX', 'hash_salt')", got)
+	if !strings.Contains(got, "SYS_CONTEXT('APP_CTX', 'hash_salt', 4000)") || strings.Contains(got, "CLIENTCONTEXT") {
+		t.Errorf("hashExpression = %q; want the salt read as SYS_CONTEXT('APP_CTX', 'hash_salt', 4000)", got)
 	}
 	got, err = tbl.keyExpression(base.DXDatabaseTypeOracle, newModelArgs(base.DXDatabaseTypeOracle), "name_encrypted", ModelDBKeySourceDbSessionCurrentSetting, "app.encryption_key")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "SYS_CONTEXT('APP_CTX', 'encryption_key')" {
-		t.Errorf("keyExpression = %q; want SYS_CONTEXT('APP_CTX', 'encryption_key')", got)
+	if got != "SYS_CONTEXT('APP_CTX', 'encryption_key', 4000)" {
+		t.Errorf("keyExpression = %q; want SYS_CONTEXT('APP_CTX', 'encryption_key', 4000)", got)
 	}
 }

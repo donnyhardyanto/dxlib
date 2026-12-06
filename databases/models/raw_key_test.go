@@ -21,6 +21,7 @@ func TestModelBindsTheRawKeyAndSalt(t *testing.T) {
 		{base.DXDatabaseTypePostgreSQL, true},
 		{base.DXDatabaseTypeMariaDB, true},
 		{base.DXDatabaseTypeSQLServer, true},
+		{base.DXDatabaseTypeOracle, true},
 	} {
 		table := customersTable(ModelDBKeySourceRaw, keyValue, ModelDBKeySourceRaw, saltValue)
 		_, values, insertArgs, err := table.buildInsertData(c.dbType, utils.JSON{"id": int64(1), "name": "Ada"})

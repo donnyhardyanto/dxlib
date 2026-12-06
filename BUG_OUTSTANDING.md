@@ -3,6 +3,27 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-151: `databases` and `databases/db` store and read Oracle "encrypted" values as plain bytes
+
+- **Reported**: 2026-12-06, with BUG-144's fix. On Oracle, `databases/database_encryption.go` encrypts with
+  `UTL_RAW.CAST_TO_RAW(<value>)` and decrypts with `UTL_RAW.CAST_TO_VARCHAR2(<field>)`, and
+  `db.DecryptExpression` (`databases/db/encryption_expression.go`) decrypts the same way: the key is never read,
+  and the column holds the plain value. This is the shape BUG-144 fixed in `databases/models`.
+- **Cause**: the Oracle branches of `databases/database_encryption.go` (encrypt and decrypt expressions) and of
+  `db.DecryptExpression`.
+- **To do**: the owner's decision, as for BUG-144: call `DXLIB_CRYPTO.ENCRYPT` and `DECRYPT`
+  (`models.OracleCryptoSetupStatements`) so both packages share the model's format, with the same one-time step
+  for rows written before.
+
+## BUG-150: `databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle
+
+- **Reported**: 2026-12-06, with BUG-144's fix. On Oracle it runs `BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3);
+  END;` from an anonymous block. Oracle lets only the package a context is bound to set it, so this fails with
+  `ORA-01031: insufficient privileges`, with or without the context (seen on Oracle Free 23.26).
+- **Cause**: `databases/database_tx_session.go` (`TxSetSessionKey`, the Oracle branch).
+- **To do**: call `DXLIB_CRYPTO.SET_CONTEXT_VALUE(:1, :2, :3)`, as `models.BuildSetSessionConfigSQL` does since
+  BUG-144, and add a live Oracle test.
+
 ## BUG-149: SQL Server key source DbSessionCurrentSetting in `databases/models` gives a sql_variant key
 
 - **Reported**: 2026-12-06, with BUG-147's fix. For `ModelDBKeySourceDbSessionCurrentSetting` on SQL Server,
@@ -19,18 +40,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: write `CAST(SESSION_CONTEXT(N'<key>') AS NVARCHAR(MAX))`, as BUG-148 did for `databases` and
   `databases/db`, so one key gives the same bytes in every package; add the key source to the SQL Server
   list of the live test; update the text pin.
-
-## BUG-144: Oracle encrypted columns are not encrypted, and the model's views cannot read them
-
-- **Reported**: 2026-12-05, with BUG-133's fix. On Oracle the model's insert and update store
-  `UTL_RAW.CAST_TO_RAW(value)`: the plain value as bytes, the key never read. The model's views decrypt the
-  column with `DBMS_CRYPTO.DECRYPT(... ENCRYPT_AES256 + CHAIN_CBC + PAD_PKCS5 ...)`, which fails on bytes
-  that were never encrypted. Key source Config on Oracle reads `SYS_CONTEXT('USERENV', '<name>')`, a
-  namespace that holds no application setting.
-- **Cause**: `databases/models/database_model_table.go` (`encryptExpression`, `keyExpression`),
-  `databases/models/database_model_view.go` (`buildDecryptExpr`).
-- **To do**: the owner's decision: encrypting changes what is stored on Oracle, and rows written so far need
-  a one-time encrypt step.
 
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 

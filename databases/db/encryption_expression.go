@@ -38,10 +38,11 @@ func MariaDBSessionVariable(key string) string {
 }
 
 // OracleSessionKeyExpression is the SYS_CONTEXT read of key, in the context
-// OracleSessionContext names.
+// OracleSessionContext names, with the length 4000: without it SYS_CONTEXT
+// returns at most 256 bytes, and a longer key or salt would be cut.
 func OracleSessionKeyExpression(key string) string {
 	namespace, attribute := OracleSessionContext(key)
-	return fmt.Sprintf("SYS_CONTEXT('%s', '%s')", namespace, attribute)
+	return fmt.Sprintf("SYS_CONTEXT('%s', '%s', 4000)", namespace, attribute)
 }
 
 // SessionKeyExpression returns database-specific session key retrieval expression

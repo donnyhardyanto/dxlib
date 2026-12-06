@@ -79,6 +79,12 @@ Everything since v1.137.0.
   with `NVARCHAR(MAX)` (BUG-133).
 - **BREAKING** (stored data, SQL Server): key source Raw binds its key and salt like the other sources. A key or salt
   with a character outside the database's code page needs a one-time re-encrypt step (BUG-145).
+- **BREAKING** (stored data, Oracle): encrypted columns of `databases/models` hold real ciphertext (AES-256-CBC with
+  an HMAC-SHA256 tag) through the new PL/SQL package `DXLIB_CRYPTO` (`models.OracleCryptoSetupStatements`,
+  `OracleCryptoSetupDDL`, `InstallOracleCrypto`), which needs a one-time setup and grants. Rows written before hold
+  the plain bytes; a model view over them fails with `ORA-20145` until `ModelDBTable.EncryptOraclePlainRows` has
+  encrypted them, once. Key source Config on Oracle is bound; the session settings and the views use a context
+  bound to `DXLIB_CRYPTO`, local to each session (BUG-144).
 - **BREAKING** (behaviour, MariaDB): views and materialized views of a schema are named `` `schema.name` `` in the
   current database, as tables have been since BUG-126 (BUG-136).
 - Changed: PostgreSQL salted hash columns can be written; both operands of `CONCAT` are cast to text (BUG-143).
@@ -87,8 +93,9 @@ Everything since v1.137.0.
   which `ENCRYPTBYPASSPHRASE` accepts (BUG-147, BUG-148). Nothing stored changes: no statement of these packages could
   encrypt on SQL Server before.
 - Added: package `auth/oidc`, OpenID Connect sign-in with PKCE for web and native apps.
-- Open and not in this release: BUG-144 (Oracle encrypted columns are stored as plain bytes) and BUG-149 (SQL Server
-  key source `DbSessionCurrentSetting` of `databases/models` gives a `sql_variant` key); both are in
+- Open and not in this release: BUG-149 (SQL Server key source `DbSessionCurrentSetting` of `databases/models` gives a
+  `sql_variant` key), BUG-150 (`databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle) and BUG-151
+  (`databases` and `databases/db` store and read Oracle "encrypted" values as plain bytes); all are in
   BUG_OUTSTANDING.md.
 - Detail for each change above: README.md, "Behaviour changes", "Next release after v1.137.0", and MIGRATION.md,
   "v1.138.0".

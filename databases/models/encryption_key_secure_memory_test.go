@@ -33,6 +33,7 @@ func TestModelEncryptsWithTheSecureMemoryValueBound(t *testing.T) {
 		{base.DXDatabaseTypePostgreSQL, true},
 		{base.DXDatabaseTypeMariaDB, true},
 		{base.DXDatabaseTypeSQLServer, true},
+		{base.DXDatabaseTypeOracle, true},
 	} {
 		name := fmt.Sprintf("%s/secure-memory", c.dbType)
 		table := customersTable(ModelDBKeySourceSecureMemory, keyEntry, ModelDBKeySourceSecureMemory, saltEntry)

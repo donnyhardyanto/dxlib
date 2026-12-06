@@ -634,13 +634,15 @@ A field of type `DataTypeEncryptedBlob` names where its key (`EncryptionKeySourc
 
 | Source | PostgreSQL | MariaDB | SQL Server | Oracle |
 |---|---|---|---|---|
-| `ModelDBKeySourceDbSessionCurrentSetting` | `current_setting('<name>')` | `@<name>`, dots as underscores (`db.MariaDBSessionVariable`) | `SESSION_CONTEXT(N'<name>')` | `SYS_CONTEXT('APP_CTX', ...)` |
-| `ModelDBKeySourceConfig` | `current_setting('<name>')` | as the session source | the value, bound | `SYS_CONTEXT('USERENV', '<name>')` (BUG-144) |
+| `ModelDBKeySourceDbSessionCurrentSetting` | `current_setting('<name>')` | `@<name>`, dots as underscores (`db.MariaDBSessionVariable`) | `SESSION_CONTEXT(N'<name>')` | `SYS_CONTEXT('<NAMESPACE>_CTX', '<attribute>', 4000)` |
+| `ModelDBKeySourceConfig` | `current_setting('<name>')` | as the session source | the value, bound | the value, bound |
 | `ModelDBKeySourceEnv` | `current_setting('<name>')` | the value, bound | the value, bound | the value, bound |
 | `ModelDBKeySourceSecureMemory` | the value, bound | the value, bound | the value, bound | the value, bound |
-| `ModelDBKeySourceRaw` | the value, written into the statement (BUG-145) | same | same | same |
+| `ModelDBKeySourceRaw` | the value, bound (BUG-145) | same | same | same |
 
 A bound key is a positional argument in the order the statement reads it, except on SQL Server and PostgreSQL, where it comes after every value and after the WHERE arguments of `Update`, so a caller numbers its WHERE placeholders after the SET values (`$3` or `@p3` after two). On SQL Server it is a named `@dxlib_key_N`, cast to `NVARCHAR(MAX)`, the type the model's views decrypt with; those views read the value back with `CONVERT(NVARCHAR(MAX), ...)`, since the driver sends it as an NVARCHAR. A source that resolves to nothing refuses the statement with `MODEL_ENCRYPTION_KEY_NOT_RESOLVED`, naming the table, the field and the setting, never the value (BUG-133).
+
+On Oracle the cipher runs in the PL/SQL package `DXLIB_CRYPTO` (BUG-144): AES-256-CBC with PKCS#5 padding, a random IV for each value and an HMAC-SHA256 tag over the marker, the IV and the ciphertext; the AES and HMAC keys are HMAC-SHA256 of the passphrase with two fixed labels. The BLOB column holds `FF 44 58 45 31 | IV (16) | ciphertext | tag (32)`. A wrong key raises `ORA-20144`, a value not in the format `ORA-20145`, no key `ORA-20146`. The model's views and `WithSessionConfig` use an application context per namespace (`app` gives `APP_CTX`), created `USING DXLIB_CRYPTO` and local to each session; only that package may set it. With a hash column the salt and the value together are at most 2000 bytes, the size of a SQL RAW for the hash's `UTL_RAW.CAST_TO_RAW`.
 
 | Identifier | Description |
 |---|---|
@@ -649,6 +651,11 @@ A bound key is a positional argument in the order the statement reads it, except
 | `SetSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabaseType, key, value string) error` | Sets one setting on a connection the caller holds, as `BuildSetSessionConfigSQL` writes it |
 | `GetSessionConfig(ctx context.Context, conn *sql.Conn, dbType base.DXDatabaseType, key string) (string, error)` | Reads one setting on the connection it was set on; a value not set reads as `""` |
 | `ResolveKeySourceValue(source ModelDBKeySource, name string) (string, error)` | The value a source names: Raw the name itself, Env the environment variable (unset or empty is an error), Config `configName.keyPath` of a loaded configuration (a string), SecureMemory the entry. `DbSessionCurrentSetting` has no value here and is an error. `DXDatabaseTx.TxSetSessionKey` and the model's insert and update use it, so both resolve a key the same way |
+| `OracleCryptoSetupStatements(namespaces ...string) ([]string, error)` | The statements that create `DXLIB_CRYPTO` and one context per namespace (`"app"` when none is given), each sent on its own. Run them as the package's owner, a user with `CREATE PROCEDURE`, `CREATE ANY CONTEXT` and a direct grant of `EXECUTE ON SYS.DBMS_CRYPTO`; the grants that follow are in the function's comment |
+| `OracleCryptoSetupDDL(namespaces ...string) (string, error)` | The same statements as one SQL*Plus script |
+| `InstallOracleCrypto(ctx context.Context, db SQLExecutor, namespaces ...string) error` | Runs the statements and returns the package's compile errors from `USER_ERRORS`, each with its line |
+| `(*ModelDBTable).EncryptOraclePlainRows(ctx context.Context, db TxBeginner) (int64, error)` | The one-time step for an Oracle table written before BUG-144 was fixed: in one transaction it encrypts every value not in the format and returns the count. Safe to repeat: a value that has the format and verifies with the configured key is left alone. A value with the format that does not verify stops it with `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY` before anything changes. Hash columns are not touched |
+| `TxBeginner` | What `EncryptOraclePlainRows` begins its transaction on: `*sql.DB`, or the `*sql.Conn` that holds a session key |
 
 ### `databases/export`: rows to CSV or a workbook
 

@@ -123,26 +123,24 @@ func TestModelReencryptOnLiveEngines(t *testing.T) {
 	}
 }
 
-// BUG-133 on Oracle: the column itself was never encrypted (BUG-144), so only
-// a hash salted from key source Env or SecureMemory was wrong (salted with the
-// setting's name). The README's Oracle step recomputes it with the configured
-// salt; the result equals what the fixed model writes, and a NULL column is
-// left alone. DXLIB_MODELS_IT_ORACLE_DSN (go-ora) connects as a user that may
-// create users and run DBMS_CRYPTO; run.sh grants it.
+// BUG-133 on Oracle: until BUG-144 was fixed the column held the plain
+// value's bytes, so only a hash salted from key source Env or SecureMemory
+// was wrong (salted with the setting's name). The README's Oracle step
+// recomputes it with the configured salt from those bytes; the result equals
+// what the fixed model writes, a NULL column is left alone, and so is a row
+// the fixed model encrypted (its first byte is 0xFF). It runs as SYSTEM
+// (DXLIB_MODELS_IT_ORACLE_DSN), which run.sh grants DBMS_CRYPTO.
 func TestModelReencryptOnLiveOracle(t *testing.T) {
-	t.Skip("BUG-144: the model refuses an encrypted column on Oracle until it encrypts there")
 	itConfigure(t)
-	e := itEngine{dbType: base.DXDatabaseTypeOracle, envDSN: "DXLIB_MODELS_IT_ORACLE_DSN", driver: "oracle", setup: []string{
-		"BEGIN EXECUTE IMMEDIATE 'CREATE USER sales NO AUTHENTICATION QUOTA UNLIMITED ON USERS'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1920 THEN RAISE; END IF; END;",
-		"BEGIN EXECUTE IMMEDIATE 'DROP TABLE sales.customers'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;",
-		"CREATE TABLE sales.customers (id NUMBER(19) PRIMARY KEY, name_encrypted RAW(2000), name_hash RAW(64))",
-	}}
-	db := itOpen(t, e)
-	for _, s := range e.setup {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("oracle: %s: %v", s, err)
+	var e itEngine
+	for _, c := range itEngines {
+		if c.dbType == base.DXDatabaseTypeOracle {
+			e = c
 		}
 	}
+	e.envDSN = e.setupDSN
+	db := itOpen(t, e)
+	itSetup(t, e, db)
 
 	const value = "Ada Lovelace 1815"
 	// The old model's statement for a salt from key source Env.
@@ -184,5 +182,8 @@ func TestModelReencryptOnLiveOracle(t *testing.T) {
 	}
 	if got := hashOf(2); got != nil {
 		t.Errorf("after oracle.sql the NULL row's hash is %x; want NULL", got)
+	}
+	if got := hashOf(3); string(got) != string(want) {
+		t.Errorf("after oracle.sql the encrypted row's hash is %x; want %x: the step must skip a row the fixed model encrypted", got, want)
 	}
 }

@@ -42,7 +42,7 @@ func TestSessionConfigSQLForAValidKey(t *testing.T) {
 	want := map[base.DXDatabaseType][2]string{
 		base.DXDatabaseTypePostgreSQL: {"SELECT set_config($1, $2, false)", "SELECT current_setting($1)"},
 		base.DXDatabaseTypeSQLServer:  {"EXEC sp_set_session_context @key = @p1, @value = @p2", "SELECT CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))"},
-		base.DXDatabaseTypeOracle:     {"BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3); END;", "SELECT SYS_CONTEXT(:1, :2) FROM DUAL"},
+		base.DXDatabaseTypeOracle:     {"BEGIN DXLIB_CRYPTO.SET_CONTEXT_VALUE(:1, :2, :3); END;", "SELECT SYS_CONTEXT(:1, :2, 4000) FROM DUAL"},
 		base.DXDatabaseTypeMariaDB:    {"SET @app_encryption_key = ?", "SELECT @app_encryption_key"},
 	}
 	for _, engine := range sessionConfigEngines {

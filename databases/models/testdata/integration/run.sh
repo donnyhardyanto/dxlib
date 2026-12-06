@@ -77,10 +77,16 @@ fi
 if wanted oracle; then
   pm run -d --name "${name}-oracle" -p 127.0.0.1::1521 \
     -e ORACLE_PASSWORD="$oracle_password" "$ORACLE_IMAGE" >/dev/null
-  dsn_env+=("DXLIB_MODELS_IT_ORACLE_DSN=oracle://system:${oracle_password}@127.0.0.1:$(host_port "${name}-oracle" 1521)/FREEPDB1")
-  # The model's Oracle hash calls DBMS_CRYPTO, which only SYS can grant: wait
-  # up to five minutes for the database to open, then grant it to SYSTEM in
-  # the pluggable database the test uses.
+  oracle_addr="127.0.0.1:$(host_port "${name}-oracle" 1521)"
+  dsn_env+=("DXLIB_MODELS_IT_ORACLE_DSN=oracle://system:${oracle_password}@${oracle_addr}/FREEPDB1")
+  dsn_env+=("DXLIB_MODELS_IT_ORACLE_OWNER_DSN=oracle://dxcrypt:${oracle_password}@${oracle_addr}/FREEPDB1")
+  dsn_env+=("DXLIB_MODELS_IT_ORACLE_APP_DSN=oracle://dxapp:${oracle_password}@${oracle_addr}/FREEPDB1")
+  # DBMS_CRYPTO can be granted only by SYS: wait up to five minutes for the
+  # database to open, then, in the pluggable database the tests use, make the
+  # users with the grants the README names: dxcrypt owns the package
+  # DXLIB_CRYPTO (the tests install it), dxapp is the application user (the
+  # model's salted hash calls DBMS_CRYPTO itself), sales owns the tables and
+  # views; SYSTEM runs the setup and the BUG-133 rehash test.
   ready=0
   for ((i = 0; i < 150; i++)); do
     if pm exec "${name}-oracle" healthcheck.sh >/dev/null 2>&1; then
@@ -94,7 +100,19 @@ if wanted oracle; then
     pm logs --tail 30 "${name}-oracle" >&2 || true
     exit 1
   fi
-  pm exec "${name}-oracle" bash -c 'printf "%s\n" "WHENEVER SQLERROR EXIT FAILURE" "ALTER SESSION SET CONTAINER = FREEPDB1;" "GRANT EXECUTE ON SYS.DBMS_CRYPTO TO SYSTEM;" "EXIT" | sqlplus -s -L / as sysdba'
+  pm exec -i "${name}-oracle" sqlplus -s -L / as sysdba <<SQL
+WHENEVER SQLERROR EXIT FAILURE
+ALTER SESSION SET CONTAINER = FREEPDB1;
+GRANT EXECUTE ON SYS.DBMS_CRYPTO TO SYSTEM;
+CREATE USER dxcrypt IDENTIFIED BY "${oracle_password}";
+GRANT CREATE SESSION, CREATE PROCEDURE, CREATE ANY CONTEXT TO dxcrypt;
+GRANT EXECUTE ON SYS.DBMS_CRYPTO TO dxcrypt;
+CREATE USER dxapp IDENTIFIED BY "${oracle_password}";
+GRANT CREATE SESSION TO dxapp;
+GRANT EXECUTE ON SYS.DBMS_CRYPTO TO dxapp;
+CREATE USER sales NO AUTHENTICATION QUOTA UNLIMITED ON USERS;
+EXIT
+SQL
 fi
 
 # The test waits up to five minutes for each engine to accept a connection.
