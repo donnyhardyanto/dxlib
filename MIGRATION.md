@@ -4,9 +4,7 @@ How to move a consumer of dxlib from an old version to a newer one, one release 
 release that changed the exported API or what a running consumer does. Releases not listed changed neither (see
 [CHANGELOG.md](CHANGELOG.md), which also names the sources and how tags are ordered).
 
-**Covered: v1.3.0 to v1.137.0, then Unreleased** (everything on `main` since v1.137.0), including the v1.27.2 to
-v1.27.12 maintenance tags. The release that follows v1.137.0 turns the `## Unreleased` section into its own version
-section. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
+**Covered: v1.3.0 to v1.138.0**, including the v1.27.2 to v1.27.12 maintenance tags. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
 the full text.
 
 Every section has the same parts, so it can be followed mechanically:
@@ -103,7 +101,7 @@ Signatures below are copied from the tags' own source; `...` stands for argument
 | v1.129.0 to v1.132.0 | v1.132.1 | [v1.132.1](#v11321) |
 | v1.132.1 to v1.135.0 | v1.136.0 | [v1.136.0](#v11360) |
 | v1.136.0 | v1.137.0 | [v1.137.0](#v11370) |
-| v1.137.0 | Unreleased (the next release) | [Unreleased](#unreleased) |
+| v1.137.0 | v1.138.0 | [v1.138.0](#v11380) |
 
 The pre-releases v1.45.0-dev to v1.47.0-dev sit on the path from v1.44.0 to v1.48.0; a consumer on v1.44.0 can go
 straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
@@ -1174,9 +1172,9 @@ straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
   release (BUG-011 to BUG-142: error paths that panicked or returned success on failure now return an error) are
   in README.md, "Behaviour changes", "Next release after v1.136.0"; read that section before going live.
 
-## Unreleased
+## v1.138.0
 
-Everything on `main` since v1.137.0. The release that follows turns this heading into its own version heading.
+Everything since v1.137.0.
 Detail and the full text of each change: README.md, "Behaviour changes", "Next release after v1.137.0".
 
 - **What changed**: `object_storage` has an S3 client of its own; the unbound IN-clause helpers are removed; session
@@ -1299,5 +1297,4 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
    section's version (`go get github.com/donnyhardyanto/dxlib@vX.Y.Z`), apply the section, then build
    (`go build ./... && go vet ./...`) and run the tests before the next bump.
 4. Do the section's data or deployment steps before deploying that version.
-5. Repeat until the latest release (v1.137.0 for the sections written here), then apply `## Unreleased` or the
-   release that replaced it. README.md's "Behaviour changes" holds the full text of every change.
+5. Repeat until the latest release (v1.138.0 for the sections written here). README.md's "Behaviour changes" holds the full text of every change.

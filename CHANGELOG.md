@@ -6,8 +6,8 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 
 ## Coverage and sources
 
-- **Covered: v1.3.0 to v1.137.0** (all 177 tags, including the v1.27.2 to v1.27.12
-  maintenance tags), plus `## Unreleased` for everything on `main` since v1.137.0.
+- **Covered: v1.3.0 to v1.138.0** (all 178 tags, including the v1.27.2 to v1.27.12
+  maintenance tags).
 - **Order**: tags are ordered by the date of the commit they point to, and tags on the same commit or the same day
   by version number. Up to v1.93.1 every tag is lightweight, so the commit date is the only date it carries; from
   v1.94.0 most tags are annotated, and their commit date is used too (the tag date differs only for v1.94.0, tagged
@@ -25,7 +25,7 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
      releases exist from v1.115.1; the bodies of v1.116.0 to v1.137.0 are commit lists, and v1.103.0 to v1.115.0 and
      v1.120.0 have no release.
   3. README.md, "Behaviour changes" and "Deprecations and migrations": they start at v1.136.0 and are the source of
-     `## Unreleased` and of the v1.136.0 and v1.137.0 sections.
+     the v1.136.0, v1.137.0 and v1.138.0 sections.
   4. BUG_HISTORY.md: one entry reaches back into the early range (BUG-096, from v1.32.0); the `BUG-NNN` entries of
      the v1.137.0 audit are named in that section.
   5. The exported API of each tag, read from the tag's own tree and compared with the tag before it (functions and
@@ -35,9 +35,9 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 - A section that says "no breaking change recorded" lists what was checked. "Same commit as vX" means the two tags
   point at one commit, so nothing changed.
 
-## Unreleased
+## v1.138.0 (2026-12-06)
 
-Everything on `main` since v1.137.0. The release that follows turns this heading into its own version heading.
+Everything since v1.137.0.
 
 - **BREAKING** (compile time): `object_storage` no longer uses minio-go; it has an S3 client of its own (SigV4 with
   SHA-256 payload hashes, no `Content-MD5`) that works with any S3-compatible server. `DXObjectStorage.Client` is
@@ -84,7 +84,7 @@ Everything on `main` since v1.137.0. The release that follows turns this heading
   key source `DbSessionCurrentSetting` of `databases/models` gives a `sql_variant` key); both are in
   BUG_OUTSTANDING.md.
 - Detail for each change above: README.md, "Behaviour changes", "Next release after v1.137.0", and MIGRATION.md,
-  "Unreleased".
+  "v1.138.0".
 
 ## v1.137.0 (2026-12-05)
 
@@ -110,7 +110,7 @@ Everything on `main` since v1.137.0. The release that follows turns this heading
   BUG-142. Many error paths that panicked, rounded numbers past 2^53 or returned success on failure now return an
   error.
 - Deprecated: the inline IN-clause helpers, in favour of the bound `...For` helpers (SQL Server takes at most 2098
-  values). They were removed after this release (see Unreleased).
+  values). They were removed after this release (see v1.138.0).
 - Checked: tag message (quoted above in substance), GitHub release notes (the same text plus the commit list),
   README.md, BUG_HISTORY.md, exported-API diff against v1.136.0 (this confirmed the `Count` and `Delete` signature
   changes and the `SQLExpression` field).
