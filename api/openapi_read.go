@@ -1032,7 +1032,7 @@ func openAPIReadSchema(n *openAPINode, pointer string) (*DXOpenAPISchema, error)
 	if s.MultipleOf, err = openAPIFloat64(n, pointer, "multipleOf"); err != nil {
 		return nil, err
 	}
-	if s.MultipleOf != nil && !(*s.MultipleOf > 0) {
+	if s.MultipleOf != nil && (math.IsNaN(*s.MultipleOf) || *s.MultipleOf <= 0) {
 		return nil, errors.Errorf("OPENAPI_MULTIPLE_OF_NOT_POSITIVE:%v:%s", *s.MultipleOf, openAPIAt(pointer+"/multipleOf", n.field("multipleOf")))
 	}
 	if s.MaxLength, err = openAPICount(n, pointer, "maxLength", "OPENAPI_NEGATIVE_MAX_LENGTH"); err != nil {

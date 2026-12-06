@@ -80,9 +80,9 @@ func statusCode(statusCode int) string {
 // It also carries dxlib's older members, so existing clients keep working:
 // status (the status text), reason (the code; the status text in upper snake
 // case when code is empty) and reason_message (the same line as error).
-func ErrorResponseBody(statusCode_ int, code string, operation string, cause string, next string) utils.JSON {
+func ErrorResponseBody(httpStatus int, code string, operation string, cause string, next string) utils.JSON {
 	if code == "" {
-		code = statusCode(statusCode_)
+		code = statusCode(httpStatus)
 	}
 	cause = RedactErrorText(cause)
 	line := errorLine(operation, cause)
@@ -93,8 +93,8 @@ func ErrorResponseBody(statusCode_ int, code string, operation string, cause str
 		"error":          line,
 		"operation":      operation,
 		"cause":          cause,
-		"status":         http.StatusText(statusCode_),
-		"status_code":    statusCode_,
+		"status":         http.StatusText(httpStatus),
+		"status_code":    httpStatus,
 		"reason":         code,
 		"reason_message": line,
 	}
@@ -306,8 +306,8 @@ const withheldCause = "withheld by this API's settings; the full error is in the
 // isBareCode answers whether s is a code with no error text in it: upper snake
 // case (CANNOT_GET_ID_FROM_ROW) or the status text in upper case that the
 // helpers default the code to ("BAD GATEWAY").
-func isBareCode(s string, statusCode_ int) bool {
-	return errorCodeKey.MatchString(s) || (s != "" && s == strings.ToUpper(http.StatusText(statusCode_)))
+func isBareCode(s string, httpStatus int) bool {
+	return errorCodeKey.MatchString(s) || (s != "" && s == strings.ToUpper(http.StatusText(httpStatus)))
 }
 
 // writeRefusal writes the answer of the older helpers (WriteResponseAndNewErrorf,
@@ -322,27 +322,27 @@ func isBareCode(s string, statusCode_ int) bool {
 // withLogRef (the helper has just logged at Error) the answer carries the
 // error_log_ref of that log line, and a withheld cause names it. A 2xx status
 // is answered as 500. Nothing is written when a response has already been sent.
-func (aepr *DXAPIEndPointRequest) writeRefusal(statusCode_ int, code string, cause string, withLogRef bool) {
+func (aepr *DXAPIEndPointRequest) writeRefusal(httpStatus int, code string, cause string, withLogRef bool) {
 	if aepr.ResponseHeaderSent {
 		return
 	}
-	if (200 <= statusCode_) && (statusCode_ < 300) {
-		statusCode_ = http.StatusInternalServerError
+	if (200 <= httpStatus) && (httpStatus < 300) {
+		httpStatus = http.StatusInternalServerError
 	}
 	cause = RedactErrorText(rowDataInText.ReplaceAllString(cause, "$1=(values in the server log)"))
 	code = RedactErrorText(rowDataInText.ReplaceAllString(code, "$1=(values in the server log)"))
 	errorLogRef := fmt.Sprintf("%d:%s", aepr.Log.LastErrorLogId, aepr.Log.LastErrorLogUid)
-	isServerFault := statusCode_ >= http.StatusInternalServerError
+	isServerFault := httpStatus >= http.StatusInternalServerError
 	if isServerFault && aepr.omitServerErrorCause() {
-		if !isBareCode(cause, statusCode_) {
+		if !isBareCode(cause, httpStatus) {
 			cause = withheldCause
 			if withLogRef {
 				cause += " entry " + errorLogRef
 			}
 		}
 		// A caller may pass the error text as the code; only a bare code stays.
-		if !isBareCode(code, statusCode_) {
-			code = statusCode(statusCode_)
+		if !isBareCode(code, httpStatus) {
+			code = statusCode(httpStatus)
 		}
 	}
 	if code == "" {
@@ -356,10 +356,10 @@ func (aepr *DXAPIEndPointRequest) writeRefusal(statusCode_ int, code string, cau
 			next = "the server failed while handling the request; send the error_log_ref to the service's operator, who can find the full error and request in the log"
 		}
 	}
-	body := ErrorResponseBody(statusCode_, code, operation, cause, next)
+	body := ErrorResponseBody(httpStatus, code, operation, cause, next)
 	body["reason_message"] = cause
 	if withLogRef {
 		body["error_log_ref"] = errorLogRef
 	}
-	aepr.WriteResponseAsJSON(statusCode_, nil, body)
+	aepr.WriteResponseAsJSON(httpStatus, nil, body)
 }

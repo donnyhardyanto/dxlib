@@ -237,7 +237,9 @@ type openAPISchemaResolver struct {
 
 func (r *openAPISchemaResolver) resolve(s *DXOpenAPISchema, pointer string) (*DXOpenAPISchema, func(), error) {
 	if s.Ref == "" {
-		return s, func() {}, nil
+		return s, func() {
+			// Nothing to release: a schema without $ref put no name in inProgress.
+		}, nil
 	}
 	name, err := openAPIRefName(s.Ref)
 	if err != nil {

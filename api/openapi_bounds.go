@@ -293,7 +293,7 @@ func (p *DXAPIEndPointParameter) checkBounds(jsonType string) error {
 			return errors.Errorf("OPENAPI_BOUND_NOT_FINITE:%s=%v:%s", name, *v, p.NameId)
 		}
 	}
-	if p.MultipleOf != nil && !(*p.MultipleOf > 0) {
+	if p.MultipleOf != nil && *p.MultipleOf <= 0 { // NaN is refused above
 		return errors.Errorf("OPENAPI_MULTIPLE_OF_NOT_POSITIVE:%v:%s", *p.MultipleOf, p.NameId)
 	}
 	if p.Pattern != "" {

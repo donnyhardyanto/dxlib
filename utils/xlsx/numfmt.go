@@ -116,11 +116,9 @@ func parseNumFmt(code string) *numFmt {
 		// A run of the same placeholder or date letter is one token.
 		if n := len(sec.items); n > 0 {
 			last := &sec.items[n-1]
-			switch {
-			case k == tZero && last.kind == tZero, k == tHash && last.kind == tHash, k == tPercent && last.kind == tPercent:
-				last.val += v
-				return
-			case k == tDateTime && last.kind == tDateTime && last.val[0] == v[0] && !isAmPm(last.val):
+			sameRun := k == last.kind && (k == tZero || k == tHash || k == tPercent ||
+				(k == tDateTime && last.val[0] == v[0] && !isAmPm(last.val)))
+			if sameRun {
 				last.val += v
 				return
 			}
