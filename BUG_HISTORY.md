@@ -15,8 +15,9 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   MariaDB. A select without a limit sends the same SQL as before on every engine. The unit test
   `TestExecuteEncryptedSelectWritesTheLimitInTheEngineForm` checks the SQL of each engine with and without a limit
   and an order; it failed on the code before the fix. The live test `TestDatabasesOracleEncryptedColumnsOnLive` now
-  asserts `SelectOneWithEncryption` and `SelectWithEncryption` with an order and a limit on Oracle Free 23.26. SQL
-  Server has no live run: its image exits under emulation on an arm64 Mac.
+  asserts `SelectOneWithEncryption` and `SelectWithEncryption` with an order and a limit on Oracle Free 23.26. On SQL
+  Server, the new live test `TestSQLServerEncryptedSelectLimitOnLive` runs a limit with and without an order and
+  `SelectOneWithEncryption` (SQL Server 2022 on an amd64 Linux host).
 
 ## BUG-154: `databases` encrypted selects on Oracle return upper-case row keys, so the decrypted value is missed
 
