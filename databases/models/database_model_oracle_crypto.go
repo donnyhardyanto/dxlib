@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
+	"github.com/donnyhardyanto/dxlib/databases/db"
 )
 
 // The model's encrypted columns on Oracle (BUG-144) go through the PL/SQL
@@ -47,7 +48,8 @@ import (
 //	ORA-20148  ENCRYPT_PLAIN was given a value already in the encrypted format
 const (
 	// OracleCryptoPackage is the name of the PL/SQL package the model calls.
-	OracleCryptoPackage = "DXLIB_CRYPTO"
+	// databases and databases/db call the same package (db.OracleCryptoPackage).
+	OracleCryptoPackage = db.OracleCryptoPackage
 )
 
 const oracleCryptoPackageSpec = `CREATE OR REPLACE PACKAGE DXLIB_CRYPTO AUTHID DEFINER AS
@@ -330,13 +332,24 @@ type TxBeginner interface {
 // before this step. Stop the writers first, and create the package
 // (OracleCryptoSetupStatements) before. A key source DbSessionCurrentSetting
 // is read from db's session, so pass the *sql.Conn that holds it.
+//
+// A table the model does not describe (one the databases or tables package
+// writes) takes EncryptOraclePlainColumns.
 func (t *ModelDBTable) EncryptOraclePlainRows(ctx context.Context, db TxBeginner) (n int64, err error) {
 	const ora = base.DXDatabaseTypeOracle
-	var columns []string
+	var columns []oraclePlainColumn
 	for _, name := range t.getOrderedFields() {
 		f := t.Fields[name]
 		if f.DecryptedFieldName != "" && f.EncryptionKeyValue != "" {
-			columns = append(columns, name)
+			name, f := name, f
+			columns = append(columns, oraclePlainColumn{
+				name:    name,
+				source:  f.EncryptionKeySource,
+				setting: keySettingForError(f),
+				key: func(bound *modelArgs) (string, error) {
+					return t.keyExpression(ora, bound, name, f.EncryptionKeySource, f.EncryptionKeyValue)
+				},
+			})
 		}
 	}
 	if len(columns) == 0 {
@@ -356,52 +369,134 @@ func (t *ModelDBTable) EncryptOraclePlainRows(ctx context.Context, db TxBeginner
 		}
 	}()
 
-	for _, col := range columns {
-		f := t.Fields[col]
-		bound := newModelArgs(ora)
-		keyExpr, err := t.keyExpression(ora, bound, col, f.EncryptionKeySource, f.EncryptionKeyValue)
-		if err != nil {
-			return 0, fmt.Errorf("EncryptOraclePlainRows: %w", err)
-		}
-		// language=text
-		q := fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s.STATE(%s, %s) = 2", tableName, OracleCryptoPackage, col, keyExpr)
-		var bad int64
-		if err := tx.QueryRowContext(ctx, q, bound.send()...).Scan(&bad); err != nil {
-			return 0, fmt.Errorf("EncryptOraclePlainRows: table=%s column=%s: check the encrypted rows: %w", tableName, col, err)
-		}
-		if bad > 0 {
-			return 0, fmt.Errorf("MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY: table=%s column=%s: %d rows are in the encrypted format but do not verify with the configured key (source=%s setting=%s): a wrong key, or rows another key wrote; nothing was changed", tableName, col, bad, keySourceName(f.EncryptionKeySource), keySettingForError(f))
-		}
-	}
-
-	for _, col := range columns {
-		f := t.Fields[col]
-		bound := newModelArgs(ora)
-		// The key is read twice; on Oracle each read is its own placeholder,
-		// bound in the order of the text.
-		setKey, err := t.keyExpression(ora, bound, col, f.EncryptionKeySource, f.EncryptionKeyValue)
-		if err != nil {
-			return 0, fmt.Errorf("EncryptOraclePlainRows: %w", err)
-		}
-		whereKey, err := t.keyExpression(ora, bound, col, f.EncryptionKeySource, f.EncryptionKeyValue)
-		if err != nil {
-			return 0, fmt.Errorf("EncryptOraclePlainRows: %w", err)
-		}
-		// language=text
-		q := fmt.Sprintf("UPDATE %s SET %s = %s.ENCRYPT_PLAIN(%s, %s) WHERE %s.STATE(%s, %s) = 0",
-			tableName, col, OracleCryptoPackage, col, setKey, OracleCryptoPackage, col, whereKey)
-		res, err := tx.ExecContext(ctx, q, bound.send()...)
-		if err != nil {
-			return 0, fmt.Errorf("EncryptOraclePlainRows: table=%s column=%s: encrypt the plain rows: %w", tableName, col, err)
-		}
-		c, err := res.RowsAffected()
-		if err != nil {
-			return 0, fmt.Errorf("EncryptOraclePlainRows: table=%s column=%s: count the encrypted rows: %w", tableName, col, err)
-		}
-		n += c
+	n, err = encryptOraclePlainColumns(ctx, tx, "EncryptOraclePlainRows", tableName, columns)
+	if err != nil {
+		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("EncryptOraclePlainRows: table=%s: commit: %w", tableName, err)
+	}
+	return n, nil
+}
+
+// OracleStepExecutor is what EncryptOraclePlainColumns runs on: a *sql.Tx,
+// or a transaction that embeds one (*sqlx.Tx).
+type OracleStepExecutor interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// OracleSessionKeyColumn names an encrypted column for
+// EncryptOraclePlainColumns and the session config key ("app.encryption_key")
+// whose value in the session is the column's key.
+type OracleSessionKeyColumn struct {
+	Column     string
+	SessionKey string
+}
+
+// EncryptOraclePlainColumns is the one-time step of EncryptOraclePlainRows
+// for an Oracle table the model does not describe: a table the databases or
+// tables package wrote before BUG-151 was fixed, when its encrypted columns
+// held the plain value's bytes. It reads each column's key from the session
+// (SYS_CONTEXT, where databases.DXDatabaseTx.TxSetSessionKey sets it), so
+// tx must be a transaction whose session holds every key named.
+//
+// It runs on tx and neither begins nor commits: the caller's transaction
+// holds the change, and the caller commits it or rolls it back. It is safe to
+// run twice, as EncryptOraclePlainRows is: it first checks every column, and
+// a value in the encrypted format that the key does not verify stops it
+// before anything changes, with MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY
+// naming the table, the column, the count and the session key's name (never
+// its value). The table and column names must be identifiers, and each
+// session key a valid session config key.
+func EncryptOraclePlainColumns(ctx context.Context, tx OracleStepExecutor, tableName string, columns []OracleSessionKeyColumn) (int64, error) {
+	const ora = base.DXDatabaseTypeOracle
+	if err := db.CheckIdentifier(ora, tableName); err != nil {
+		return 0, fmt.Errorf("EncryptOraclePlainColumns: table %q: %w", tableName, err)
+	}
+	var cols []oraclePlainColumn
+	seen := map[string]bool{}
+	for _, c := range columns {
+		if err := db.CheckIdentifier(ora, c.Column); err != nil {
+			return 0, fmt.Errorf("EncryptOraclePlainColumns: table=%s column %q: %w", tableName, c.Column, err)
+		}
+		if err := ValidateSessionConfigKey(c.SessionKey); err != nil {
+			return 0, fmt.Errorf("EncryptOraclePlainColumns: table=%s column=%s: session key: %w", tableName, c.Column, err)
+		}
+		if seen[c.Column] {
+			continue
+		}
+		seen[c.Column] = true
+		keyExpr := db.OracleSessionKeyExpression(c.SessionKey)
+		cols = append(cols, oraclePlainColumn{
+			name:    c.Column,
+			source:  ModelDBKeySourceDbSessionCurrentSetting,
+			setting: c.SessionKey,
+			key:     func(*modelArgs) (string, error) { return keyExpr, nil },
+		})
+	}
+	if len(cols) == 0 {
+		return 0, nil
+	}
+	return encryptOraclePlainColumns(ctx, tx, "EncryptOraclePlainColumns", tableName, cols)
+}
+
+// oraclePlainColumn is one encrypted column of the one-time step: its name,
+// where its key comes from (for the error text; setting is never a raw key),
+// and the SQL that reads the key, binding what it needs into bound.
+type oraclePlainColumn struct {
+	name    string
+	source  ModelDBKeySource
+	setting string
+	key     func(bound *modelArgs) (string, error)
+}
+
+// encryptOraclePlainColumns checks every column, then encrypts the plain
+// values of each, on tx. who names the caller in the error texts.
+func encryptOraclePlainColumns(ctx context.Context, tx OracleStepExecutor, who string, tableName string, columns []oraclePlainColumn) (int64, error) {
+	const ora = base.DXDatabaseTypeOracle
+	for _, col := range columns {
+		bound := newModelArgs(ora)
+		keyExpr, err := col.key(bound)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", who, err)
+		}
+		// language=text
+		q := fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s.STATE(%s, %s) = 2", tableName, OracleCryptoPackage, col.name, keyExpr)
+		var bad int64
+		if err := tx.QueryRowContext(ctx, q, bound.send()...).Scan(&bad); err != nil {
+			return 0, fmt.Errorf("%s: table=%s column=%s: check the encrypted rows: %w", who, tableName, col.name, err)
+		}
+		if bad > 0 {
+			return 0, fmt.Errorf("MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY: table=%s column=%s: %d rows are in the encrypted format but do not verify with the configured key (source=%s setting=%s): a wrong key, or rows another key wrote; nothing was changed", tableName, col.name, bad, keySourceName(col.source), col.setting)
+		}
+	}
+
+	var n int64
+	for _, col := range columns {
+		bound := newModelArgs(ora)
+		// The key is read twice; on Oracle each read is its own placeholder,
+		// bound in the order of the text.
+		setKey, err := col.key(bound)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", who, err)
+		}
+		whereKey, err := col.key(bound)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", who, err)
+		}
+		// language=text
+		q := fmt.Sprintf("UPDATE %s SET %s = %s.ENCRYPT_PLAIN(%s, %s) WHERE %s.STATE(%s, %s) = 0",
+			tableName, col.name, OracleCryptoPackage, col.name, setKey, OracleCryptoPackage, col.name, whereKey)
+		res, err := tx.ExecContext(ctx, q, bound.send()...)
+		if err != nil {
+			return 0, fmt.Errorf("%s: table=%s column=%s: encrypt the plain rows: %w", who, tableName, col.name, err)
+		}
+		c, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("%s: table=%s column=%s: count the encrypted rows: %w", who, tableName, col.name, err)
+		}
+		n += c
 	}
 	return n, nil
 }

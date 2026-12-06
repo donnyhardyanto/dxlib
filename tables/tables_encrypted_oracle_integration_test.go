@@ -25,7 +25,9 @@ import (
 // The tables package on a live Oracle, as the application user dxapp, in the
 // container and with the users databases/models/testdata/integration/run.sh
 // makes: its encrypted insert, update and select store and read real
-// ciphertext in the format of databases/models (DXLIB_CRYPTO) (BUG-153).
+// ciphertext in the format of databases/models (DXLIB_CRYPTO), and a row it
+// wrote before (the plain bytes) is encrypted once by
+// databases.DXDatabaseTx.TxEncryptOraclePlainRows (BUG-153, BUG-151).
 
 const (
 	tablesITTable    = "sales.dx_tables_people"
@@ -107,7 +109,7 @@ func TestTablesOracleEncryptedColumnsOnLive(t *testing.T) {
 			HashSaltMemoryKey: tablesITSaltEnt, HashSaltSessionKey: "app.hash_salt",
 		}}
 	}
-	const first, second = "Grace Hopper 1906 é", "Katherine Johnson 1918"
+	const plainValue, first, second = "Ada Lovelace 1815", "Grace Hopper 1906 é", "Katherine Johnson 1918"
 
 	dtx := tablesITTx(t, app)
 	if err := setSessionKeysForEncryption(dtx, column(first)); err != nil {
@@ -166,4 +168,18 @@ func TestTablesOracleEncryptedColumnsOnLive(t *testing.T) {
 		t.Fatalf("the encrypted update: %v", err)
 	}
 	read(2, second)
+
+	// A row the tables package wrote before: the plain bytes. The one-time
+	// step of databases encrypts it with the same column definition.
+	if _, err := dtx.Tx.Exec("INSERT INTO "+tablesITTable+" (id, name_encrypted) VALUES (:1, UTL_RAW.CAST_TO_RAW(:2))", int64(1), plainValue); err != nil {
+		t.Fatalf("old-shape insert: %v", err)
+	}
+	defs := []databases.EncryptionColumnDef{{FieldName: "name_encrypted", DataFieldName: "name", AliasName: "name", EncryptionKeyDef: keyDef}}
+	if n, err := dtx.TxEncryptOraclePlainRows(tablesITTable, defs); err != nil || n != 1 {
+		t.Fatalf("the one-time step: %d, %v; want 1 row", n, err)
+	}
+	if n, err := dtx.TxEncryptOraclePlainRows(tablesITTable, defs); err != nil || n != 0 {
+		t.Fatalf("the second run of the step: %d, %v; want 0 rows", n, err)
+	}
+	read(1, plainValue)
 }

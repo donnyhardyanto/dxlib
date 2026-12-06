@@ -656,6 +656,9 @@ On Oracle the cipher runs in the PL/SQL package `DXLIB_CRYPTO` (BUG-144): AES-25
 | `InstallOracleCrypto(ctx context.Context, db SQLExecutor, namespaces ...string) error` | Runs the statements and returns the package's compile errors from `USER_ERRORS`, each with its line |
 | `(*ModelDBTable).EncryptOraclePlainRows(ctx context.Context, db TxBeginner) (int64, error)` | The one-time step for an Oracle table written before BUG-144 was fixed: in one transaction it encrypts every value not in the format and returns the count. Safe to repeat: a value that has the format and verifies with the configured key is left alone. A value with the format that does not verify stops it with `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY` before anything changes. Hash columns are not touched |
 | `TxBeginner` | What `EncryptOraclePlainRows` begins its transaction on: `*sql.DB`, or the `*sql.Conn` that holds a session key |
+| `EncryptOraclePlainColumns(ctx context.Context, tx OracleStepExecutor, tableName string, columns []OracleSessionKeyColumn) (int64, error)` | The same step for an Oracle table the model does not describe (one `databases` or `tables` wrote before BUG-151 was fixed), with each column's key read from the session (`SYS_CONTEXT`). It runs on the caller's transaction and does not commit; `databases.DXDatabaseTx.TxEncryptOraclePlainRows` sets the keys from secure memory and calls it |
+| `OracleSessionKeyColumn{Column, SessionKey string}` | A column of `EncryptOraclePlainColumns` and the session config key that holds its key |
+| `OracleStepExecutor` | What `EncryptOraclePlainColumns` runs on: `ExecContext` and `QueryRowContext`, satisfied by `*sql.Tx` and `*sqlx.Tx` |
 
 ### `databases/export`: rows to CSV or a workbook
 

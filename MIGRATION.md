@@ -1378,6 +1378,48 @@ Everything on `main` since v1.138.0. The release that follows turns this heading
   application user, and create the public synonym when the callers are not the owner, as in the BUG-144 steps
   above. Nothing stored changes: no key could be set this way on Oracle before.
 
+### Oracle encrypted columns of `databases` and `databases/db` (BUG-151, breaking for stored data and setup)
+
+- **What changed**: on Oracle, `InsertWithEncryption` and `UpdateWithEncryption` write
+  `DXLIB_CRYPTO.ENCRYPT(<value>, <key>)` (was `UTL_RAW.CAST_TO_RAW(<value>)`), and `SelectWithEncryption` and
+  `db.DecryptExpression` read `DXLIB_CRYPTO.DECRYPT(<field>, <key>)` (was `UTL_RAW.CAST_TO_VARCHAR2(<field>)`). The
+  key is `SYS_CONTEXT('<NAMESPACE>_CTX', '<attribute>', 4000)` of the session key, which `TxSetSessionKey` sets.
+- **Who is affected**: every Oracle table with a column written or read through an `EncryptionColumnDef` of
+  `databases`, or read through `db.DecryptExpression`. Other engines are not affected.
+- **How to detect it**: `ORA-20145` (`the value is not in the dxlib encrypted format`) on a read over a row
+  written before; an Oracle error that names `DXLIB_CRYPTO` when the package or the grant is missing; `ORA-20144`
+  for a wrong key; `ORA-20146` when the session holds no key.
+- **Before**: the column held the plain value's bytes, and any key read it.
+- **After**: the column holds the `DXLIB_CRYPTO` format v1 of BUG-144 (a BLOB, 54 to 69 bytes longer than the
+  value), readable by the model's views with the same key. The column must take that value: a BLOB, as the model
+  uses. The salted hash column does not change.
+- **Data or deployment steps**: set up the package, its context and the grants as in the BUG-144 steps above
+  (BUG-150 needs them too). Stop the writers. Then, once per table, in a transaction:
+  `n, err := dtx.TxEncryptOraclePlainRows("sales.people", encryptionColumnDefs)`, and commit when `err` is nil.
+  It sets each key from secure memory, encrypts each plain value and returns the count; a second run returns 0.
+  A value in the format that the key does not verify stops it with `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY` and
+  nothing changes; roll back then. Without a `DXDatabaseTx`, set the keys on the transaction's session and call
+  `models.EncryptOraclePlainColumns(ctx, tx, "sales.people", []models.OracleSessionKeyColumn{{Column:
+  "name_encrypted", SessionKey: "app.encryption_key"}})`. Then start the upgraded writers.
+
+### Oracle encrypted columns of `tables` (BUG-153, breaking for stored data and setup)
+
+- **What changed**: on Oracle, the encrypted inserts and updates of `tables` (`InsertWithEncryption`,
+  `InsertWithEncryptionReturningId`, `UpdateWithEncryption`, `UpdateByIdWithEncryption` and their `Tx` forms, on
+  `DXRawTable` and `DXTable`) write `DXLIB_CRYPTO.ENCRYPT(<value>, <key>)` (was `UTL_RAW.CAST_TO_RAW(<value>)`).
+  Their encrypted selects read through `db.DecryptExpression`, which now reads `DXLIB_CRYPTO.DECRYPT` (BUG-151).
+- **Who is affected**: every Oracle table that `tables` writes or reads with an `EncryptionColumn`. Other engines
+  are not affected.
+- **How to detect it**: the same errors as BUG-151: `ORA-20145` on a read over a row written before, an Oracle
+  error that names `DXLIB_CRYPTO` when the package or the grant is missing, `ORA-20144` for a wrong key.
+- **Before**: the column held the plain value's bytes, and any key read it.
+- **After**: the column holds the `DXLIB_CRYPTO` format v1 of BUG-144, the same as `databases` and the model's
+  views. The column must be a BLOB. The salted hash column does not change.
+- **Data or deployment steps**: the steps of BUG-151 above. For the one-time step, describe each encrypted column
+  of the table as a `databases.EncryptionColumnDef` (`FieldName`, and an `EncryptionKeyDef` with the same
+  `SecureMemoryKey` and `SessionKey` as the `EncryptionColumn`), then run
+  `dtx.TxEncryptOraclePlainRows(table, defs)` once in a transaction and commit.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

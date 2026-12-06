@@ -77,7 +77,9 @@ func encryptExpression(dbType base.DXDatabaseType, argIndex int, sessionKey stri
 	case base.DXDatabaseTypeSQLServer:
 		return fmt.Sprintf("ENCRYPTBYPASSPHRASE(%s, %s)", keyExpr, ph)
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("UTL_RAW.CAST_TO_RAW(%s)", ph)
+		// The package of databases/models, as databases and db.DecryptExpression,
+		// which reads these columns, use it (BUG-153, BUG-151).
+		return fmt.Sprintf("%s.ENCRYPT(%s, %s)", db.OracleCryptoPackage, ph, keyExpr)
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("AES_ENCRYPT(%s, %s)", ph, keyExpr)
 	default:

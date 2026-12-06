@@ -23,6 +23,7 @@ const (
 	oracleITKeyEntry = "dxlib-it-databases-db-key"
 	oracleITSaltEnt  = "dxlib-it-databases-hash-salt"
 	oracleITWrongEnt = "dxlib-it-databases-wrong-key"
+	oracleITWrongKey = "wrong-key-value-7f3a"
 )
 
 // oracleITPeopleSetup re-creates the table the Oracle tests of this package
@@ -30,7 +31,7 @@ const (
 // and a wrong key in secure memory.
 func oracleITPeopleSetup(t *testing.T) (app *sql.DB, system *sql.DB) {
 	t.Helper()
-	for k, v := range map[string]string{oracleITKeyEntry: oracleITKey, oracleITSaltEnt: oracleITSalt, oracleITWrongEnt: "a wrong key"} {
+	for k, v := range map[string]string{oracleITKeyEntry: oracleITKey, oracleITSaltEnt: oracleITSalt, oracleITWrongEnt: oracleITWrongKey} {
 		if err := secure_memory.Manager.Store(k, []byte(v)); err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +95,7 @@ func TestDatabasesOracleEncryptedColumnsOnLive(t *testing.T) {
 		t.Errorf("DXLIB_CRYPTO.STATE = %v, DECRYPT = %q; want 1 and %q", state, back.String, first)
 	}
 	var hash []byte
-	if err := dtx.Tx.QueryRow("SELECT name_hash FROM "+oracleITTable+" WHERE id = 1").Scan(&hash); err != nil {
+	if err := dtx.Tx.QueryRow("SELECT name_hash FROM " + oracleITTable + " WHERE id = 1").Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
 	if want := sha256.Sum256([]byte(oracleITSalt + first)); !bytes.Equal(hash, want[:]) {
@@ -112,7 +113,7 @@ func TestDatabasesOracleEncryptedColumnsOnLive(t *testing.T) {
 		rows, err := dtx.SelectWithEncryption(oracleITTable, []string{"id"}, defs, utils.JSON{"id": id}, nil, nil)
 		if err != nil {
 			t.Errorf("SelectWithEncryption(%d): %v", id, err)
-		} else if len(rows) != 1 || fmt.Sprint(rows[0]["name"]) != want {
+		} else if len(rows) != 1 || fmt.Sprint(oracleITField(rows[0], "name")) != want {
 			t.Errorf("SelectWithEncryption(%d) = %v; want one row with name %q", id, rows, want)
 		}
 		q := fmt.Sprintf("SELECT %s FROM %s WHERE id = :1", db.DecryptExpression(ora, "name_encrypted", "app.encryption_key"), oracleITTable)
@@ -139,11 +140,27 @@ func TestDatabasesOracleEncryptedColumnsOnLive(t *testing.T) {
 		t.Logf("SelectOneWithEncryption on Oracle: %v", err)
 	}
 
-	// A wrong key fails with the package's own error.
+	// A wrong key fails with the package's own error; it reads in a
+	// transaction of its own, so the rows are committed first.
+	if err := dtx.Tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	wrong := oracleITTx(t, app)
 	if _, err := wrong.SelectWithEncryption(oracleITTable, []string{"id"}, oracleITDefs(oracleITWrongEnt), utils.JSON{"id": int64(2)}, nil, nil); err == nil || !strings.Contains(err.Error(), "ORA-20144") {
 		t.Errorf("a read with a wrong key: %v; want ORA-20144", err)
-	} else if strings.Contains(err.Error(), "a wrong key") {
+	} else if strings.Contains(err.Error(), oracleITWrongKey) {
 		t.Errorf("the error holds the key: %v", err)
 	}
+}
+
+// oracleITField reads a column of a SelectWithEncryption row by its name in
+// any case: on Oracle the keys come back upper-case (ID, NAME), a matter of
+// its own and not of the encryption.
+func oracleITField(row utils.JSON, name string) any {
+	for k, v := range row {
+		if strings.EqualFold(k, name) {
+			return v
+		}
+	}
+	return nil
 }

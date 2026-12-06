@@ -1,12 +1,14 @@
 package databases
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/databases/db"
+	"github.com/donnyhardyanto/dxlib/databases/models"
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/utils"
 )
@@ -125,6 +127,65 @@ func (dtx *DXDatabaseTx) SelectOneWithEncryption(
 }
 
 // ============================================================================
+// DXDatabaseTx One-time Oracle Step
+// ============================================================================
+
+// TxEncryptOraclePlainRows is the one-time step for an Oracle table that
+// InsertWithEncryption, UpdateWithEncryption or the tables package wrote
+// before BUG-151 was fixed, when its encrypted columns held the plain value's
+// bytes. It sets each column's key in the transaction's session from secure
+// memory, as SelectWithEncryption does, then encrypts every plain value of
+// each encrypted column of encryptionColumnDefs (models.EncryptOraclePlainColumns)
+// and returns how many column values it encrypted. A definition with
+// ViewHasDecrypt names a view's column and is skipped.
+//
+// It is safe to run twice: a value already encrypted with the key is left
+// alone. A value in the encrypted format that the key does not verify stops
+// it before anything changes (MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY);
+// roll the transaction back then. Stop the writers, run it, commit, then
+// start the upgraded writers. The salted hash columns are not touched: their
+// bytes do not change with this fix.
+func (dtx *DXDatabaseTx) TxEncryptOraclePlainRows(tableName string, encryptionColumnDefs []EncryptionColumnDef) (int64, error) {
+	dbType := dtx.Database.DatabaseType
+	if dbType != base.DXDatabaseTypeOracle {
+		return 0, errors.Errorf("ENCRYPT_ORACLE_PLAIN_ROWS_NOT_ORACLE: table=%s engine=%s: the step is for Oracle only", tableName, dbType.String())
+	}
+	if err := checkEncryptedNames(dbType, "table", tableName); err != nil {
+		return 0, err
+	}
+	var columns []models.OracleSessionKeyColumn
+	var keyDefs []EncryptionColumnDef
+	for _, def := range encryptionColumnDefs {
+		if def.ViewHasDecrypt {
+			continue
+		}
+		if err := checkEncryptedNames(dbType, "encrypted field", def.FieldName); err != nil {
+			return 0, err
+		}
+		if def.EncryptionKeyDef == nil || def.EncryptionKeyDef.SessionKey == "" {
+			return 0, errors.Errorf("ENCRYPTION_COLUMN_DEF_WITHOUT_KEY:%q", def.FieldName)
+		}
+		columns = append(columns, models.OracleSessionKeyColumn{Column: def.FieldName, SessionKey: def.EncryptionKeyDef.SessionKey})
+		keyDefs = append(keyDefs, def)
+	}
+	if len(columns) == 0 {
+		return 0, nil
+	}
+	if err := dtx.setDecryptionSessionKeys(keyDefs); err != nil {
+		return 0, err
+	}
+	ctx := dtx.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	n, err := models.EncryptOraclePlainColumns(ctx, dtx.Tx, tableName, columns)
+	if err != nil {
+		return 0, errors.Wrapf(err, "TX_ENCRYPT_ORACLE_PLAIN_ROWS_ERROR:%s", tableName)
+	}
+	return n, nil
+}
+
+// ============================================================================
 // Internal: Session Key Setup
 // ============================================================================
 
@@ -186,9 +247,6 @@ func (dtx *DXDatabaseTx) executeEncryptedInsert(
 		return nil, nil, err
 	}
 	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, data, false); err != nil {
-		return nil, nil, err
-	}
-	if err := refuseOracleEncryptedColumns(dbType, tableName, encryptionColumnDefs, data, false); err != nil {
 		return nil, nil, err
 	}
 
@@ -294,9 +352,6 @@ func (dtx *DXDatabaseTx) executeEncryptedUpdate(
 		return nil, nil, err
 	}
 	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, data, false); err != nil {
-		return nil, nil, err
-	}
-	if err := refuseOracleEncryptedColumns(dbType, tableName, encryptionColumnDefs, data, false); err != nil {
 		return nil, nil, err
 	}
 	// Like Delete, an update without a WHERE would reach every row.
@@ -427,9 +482,6 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 	if err := checkEncryptionDefs(dbType, encryptionColumnDefs, nil, true); err != nil {
 		return nil, err
 	}
-	if err := refuseOracleEncryptedColumns(dbType, tableName, encryptionColumnDefs, nil, true); err != nil {
-		return nil, err
-	}
 	if orderBy != nil {
 		if err := checkEncryptedOrderBy(dbType, *orderBy); err != nil {
 			return nil, err
@@ -551,29 +603,6 @@ func checkEncryptionDefs(dbType base.DXDatabaseType, defs []EncryptionColumnDef,
 	return nil
 }
 
-// refuseOracleEncryptedColumns refuses, on Oracle, a statement that would
-// encrypt or decrypt a column: the Oracle expressions store and read the
-// plain value and never read the key (BUG-151). The refusal names the table,
-// the column and the engine; nothing is sent. Removed when the Oracle
-// expressions encrypt.
-func refuseOracleEncryptedColumns(dbType base.DXDatabaseType, tableName string, defs []EncryptionColumnDef, data utils.JSON, forSelect bool) error {
-	if dbType != base.DXDatabaseTypeOracle {
-		return nil
-	}
-	for _, def := range defs {
-		if forSelect && def.ViewHasDecrypt {
-			continue
-		}
-		if !forSelect {
-			if _, ok := data[def.DataFieldName]; !ok {
-				continue
-			}
-		}
-		return errors.Errorf("ENCRYPTED_COLUMN_NOT_SUPPORTED: table=%s column=%s engine=%s: the Oracle encryption of the databases package stores the plain value (BUG-151); nothing was sent", tableName, def.FieldName, dbType.String())
-	}
-	return nil
-}
-
 // checkEncryptedOrderBy accepts a comma-separated list of "<identifier> [ASC|DESC]".
 func checkEncryptedOrderBy(dbType base.DXDatabaseType, orderBy string) error {
 	if strings.TrimSpace(orderBy) == "" {
@@ -638,7 +667,9 @@ func encryptExpr(dbType base.DXDatabaseType, argIndex int, sessionKey string) st
 	case base.DXDatabaseTypeSQLServer:
 		return fmt.Sprintf("ENCRYPTBYPASSPHRASE(%s, %s)", keyExpr, ph)
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("UTL_RAW.CAST_TO_RAW(%s)", ph)
+		// The package of databases/models (BUG-151): the same format as the
+		// model's columns, with the key read from the session.
+		return fmt.Sprintf("%s.ENCRYPT(%s, %s)", models.OracleCryptoPackage, ph, keyExpr)
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("AES_ENCRYPT(%s, %s)", ph, keyExpr)
 	default:
@@ -655,7 +686,7 @@ func decryptExpr(dbType base.DXDatabaseType, fieldName string, sessionKey string
 	case base.DXDatabaseTypeSQLServer:
 		return fmt.Sprintf("CONVERT(NVARCHAR(MAX), DECRYPTBYPASSPHRASE(%s, %s))", keyExpr, fieldName)
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("UTL_RAW.CAST_TO_VARCHAR2(%s)", fieldName)
+		return db.DecryptExpression(dbType, fieldName, sessionKey)
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("AES_DECRYPT(%s, %s)", fieldName, keyExpr)
 	default:

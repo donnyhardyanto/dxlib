@@ -2,6 +2,45 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-153: `tables` stores Oracle "encrypted" values as plain bytes
+
+- **Reported**: 2026-12-07, while fixing BUG-151. On Oracle, the encrypted insert and update of `tables`
+  (`tables/tables_encrypted.go`, `encryptExpression`) write `UTL_RAW.CAST_TO_RAW(<value>)`: the key is never read,
+  and the column holds the plain value. The encrypted selects of `tables` read these columns through
+  `db.DecryptExpression`, so a fix of BUG-151 alone would make every `tables` read on Oracle fail with `ORA-20145`.
+- **Cause**: the Oracle branch of `encryptExpression` in `tables/tables_encrypted.go`.
+- **Fixed**: 2026-12-07, in the commit that says `Fixes BUG-153`, with BUG-151 (the owner's decision). On Oracle,
+  `encryptExpression` writes `DXLIB_CRYPTO.ENCRYPT(<value>, <key>)` with the key read from the session, and the
+  selects read `DXLIB_CRYPTO.DECRYPT` through `db.DecryptExpression`. Rows written before are encrypted once by
+  `DXDatabaseTx.TxEncryptOraclePlainRows` (BUG-151). The live test `TestTablesOracleEncryptedColumnsOnLive`
+  (insert, update and select, the model's `DXLIB_CRYPTO` reads the row, the salted hash, a plain row encrypted by
+  the step and a second run that encrypts none) failed on the code before the fix (the column held the plain
+  bytes; `DXLIB_CRYPTO.DECRYPT` gave `ORA-20145`) and passes after it.
+
+## BUG-151: `databases` and `databases/db` store and read Oracle "encrypted" values as plain bytes
+
+- **Reported**: 2026-12-06, with BUG-144's fix. On Oracle, `databases/database_encryption.go` encrypts with
+  `UTL_RAW.CAST_TO_RAW(<value>)` and decrypts with `UTL_RAW.CAST_TO_VARCHAR2(<field>)`, and
+  `db.DecryptExpression` (`databases/db/encryption_expression.go`) decrypts the same way: the key is never read,
+  and the column holds the plain value. This is the shape BUG-144 fixed in `databases/models`.
+- **Cause**: the Oracle branches of `databases/database_encryption.go` (encrypt and decrypt expressions) and of
+  `db.DecryptExpression`.
+- **Fixed**: 2026-12-07, in the commit that says `Fixes BUG-151`. On Oracle, `InsertWithEncryption` and
+  `UpdateWithEncryption` write `DXLIB_CRYPTO.ENCRYPT(<value>, <key>)`, and `SelectWithEncryption` and
+  `db.DecryptExpression` read `DXLIB_CRYPTO.DECRYPT(<field>, <key>)`, the package and the format of
+  `databases/models` (BUG-144), with the key read from the session (`SYS_CONTEXT('APP_CTX', '<attribute>',
+  4000)`, where `TxSetSessionKey` sets it since BUG-150). A wrong key fails with `ORA-20144`, a plain row with
+  `ORA-20145`, no key with `ORA-20146`. Rows written before hold the plain bytes: the new one-time step
+  `DXDatabaseTx.TxEncryptOraclePlainRows(table, defs)` sets the keys from secure memory and encrypts them through
+  `models.EncryptOraclePlainColumns`, the core of `ModelDBTable.EncryptOraclePlainRows` for a table the model does
+  not describe. It is safe to run twice, and a value in the format that the key does not verify stops it before
+  anything changes; its error names the session key, never the key. The commit before it refused an encrypted
+  column on Oracle (`ENCRYPTED_COLUMN_NOT_SUPPORTED`); the fix removes that refusal. The live tests
+  `TestDatabasesOracleEncryptedColumnsOnLive` (write, update and read through both decrypt expressions, a row in
+  the model's form read back, a wrong key) failed on the code before the fix and pass after it;
+  `TestDatabasesOracleEncryptPlainRowsOnLive` covers the step (a wrong key changes nothing, one plain row
+  encrypted, a second run encrypts none). The salted hash is unchanged.
+
 ## BUG-150: `databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle
 
 - **Reported**: 2026-12-06, with BUG-144's fix. On Oracle it runs `BEGIN DBMS_SESSION.SET_CONTEXT(:1, :2, :3);

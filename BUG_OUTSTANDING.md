@@ -3,29 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-153: `tables` stores Oracle "encrypted" values as plain bytes
-
-- **Reported**: 2026-12-07, while fixing BUG-151. On Oracle, the encrypted insert and update of `tables`
-  (`tables/tables_encrypted.go`, `encryptExpression`) write `UTL_RAW.CAST_TO_RAW(<value>)`: the key is never read,
-  and the column holds the plain value. The encrypted selects of `tables` read these columns through
-  `db.DecryptExpression`, so they read whatever `db.DecryptExpression` reads (BUG-151).
-- **Cause**: the Oracle branch of `encryptExpression` in `tables/tables_encrypted.go`.
-- **To do**: the owner's decision (2026-12-07): fix it with BUG-151, in the same commit, so `tables` writes
-  `DXLIB_CRYPTO.ENCRYPT` and reads `DXLIB_CRYPTO.DECRYPT` with the key from the session; the one-time step of
-  BUG-151 covers its tables. `TestTablesOracleEncryptedColumnsOnLive` shows the bug on a live Oracle.
-
-## BUG-151: `databases` and `databases/db` store and read Oracle "encrypted" values as plain bytes
-
-- **Reported**: 2026-12-06, with BUG-144's fix. On Oracle, `databases/database_encryption.go` encrypts with
-  `UTL_RAW.CAST_TO_RAW(<value>)` and decrypts with `UTL_RAW.CAST_TO_VARCHAR2(<field>)`, and
-  `db.DecryptExpression` (`databases/db/encryption_expression.go`) decrypts the same way: the key is never read,
-  and the column holds the plain value. This is the shape BUG-144 fixed in `databases/models`.
-- **Cause**: the Oracle branches of `databases/database_encryption.go` (encrypt and decrypt expressions) and of
-  `db.DecryptExpression`.
-- **To do**: the owner's decision, as for BUG-144: call `DXLIB_CRYPTO.ENCRYPT` and `DECRYPT`
-  (`models.OracleCryptoSetupStatements`) so both packages share the model's format, with the same one-time step
-  for rows written before.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

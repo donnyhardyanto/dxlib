@@ -62,8 +62,19 @@ heading into its own version heading.
   `DBMS_SESSION.SET_CONTEXT` block and always failed with `ORA-01031`. They now need the package `DXLIB_CRYPTO`, its
   context and the `EXECUTE` grant (`models.OracleCryptoSetupStatements`). For key source Raw, the log lines of
   `TxSetSessionKey` no longer print the source value, which is the key (BUG-150).
-- Open: BUG-151 (`databases` and `databases/db` store and read Oracle "encrypted" values as plain bytes); it is in
-  BUG_OUTSTANDING.md.
+- **BREAKING** (stored data, Oracle): the encrypted statements of `databases` (`InsertWithEncryption`,
+  `UpdateWithEncryption`, `SelectWithEncryption`) and `db.DecryptExpression` encrypt and decrypt through
+  `DXLIB_CRYPTO`, the package and format of `databases/models`, with the key read from the session. Before, they
+  stored `UTL_RAW.CAST_TO_RAW(value)`, the plain value, and never read the key. Rows written before hold the plain
+  bytes; a read over them fails with `ORA-20145` until the new one-time step `DXDatabaseTx.TxEncryptOraclePlainRows`
+  (or `models.EncryptOraclePlainColumns`) has encrypted them, once. Needs the package, its context and the grants of
+  BUG-144 (BUG-151).
+- **BREAKING** (stored data, Oracle): the encrypted inserts and updates of `tables` (`InsertWithEncryption`,
+  `InsertWithEncryptionReturningId`, `UpdateWithEncryption`, `UpdateByIdWithEncryption` and their `Tx` forms, on
+  `DXRawTable` and `DXTable`) write `DXLIB_CRYPTO.ENCRYPT(value, key)` with the key read from the session. Before,
+  they stored `UTL_RAW.CAST_TO_RAW(value)`, the plain value, and never read the key. Their encrypted selects read
+  through `db.DecryptExpression`, which decrypts since BUG-151. Rows written before hold the plain bytes and are
+  encrypted once by `DXDatabaseTx.TxEncryptOraclePlainRows`, as for BUG-151 (BUG-153).
 
 ## v1.138.0 (2026-12-06)
 

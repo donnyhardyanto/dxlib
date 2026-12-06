@@ -28,6 +28,21 @@ release.
 
 ### Next release after v1.138.0
 
+- **BUG-151: encrypted columns of `databases` and `databases/db` on Oracle hold real ciphertext. Breaking for
+  stored data on Oracle.** Before: `InsertWithEncryption` and `UpdateWithEncryption` stored
+  `UTL_RAW.CAST_TO_RAW(value)`, the plain value's bytes, and `SelectWithEncryption` and `db.DecryptExpression` read
+  them with `UTL_RAW.CAST_TO_VARCHAR2`; the key was never read. Now: they call `DXLIB_CRYPTO.ENCRYPT` and
+  `DECRYPT`, the package and format of `databases/models` (BUG-144 below), with the key from the session, so the
+  model's views and these statements read each other's rows. Affected: every Oracle table these statements write.
+  Do, once: the setup of step 1 of BUG-144; stop the writers; in a transaction, `dtx.TxEncryptOraclePlainRows(table,
+  defs)` and commit (safe to repeat; a wrong key stops it before anything changes); start the upgraded writers.
+  Until then a read over an old row fails with `ORA-20145`. The column must be a BLOB, as in the model.
+- **BUG-153: encrypted columns of `tables` on Oracle hold real ciphertext. Breaking for stored data on Oracle.**
+  Before: the encrypted inserts and updates of `tables` stored `UTL_RAW.CAST_TO_RAW(value)`, the plain value's
+  bytes. Now: they call `DXLIB_CRYPTO.ENCRYPT` with the key from the session, and the encrypted selects decrypt
+  through `db.DecryptExpression` (BUG-151). Affected: every Oracle table that `tables` writes with an
+  `EncryptionColumn`. Do, once: the same steps as BUG-151 above, with the table's columns as
+  `databases.EncryptionColumnDef` values for `dtx.TxEncryptOraclePlainRows(table, defs)`.
 - **BUG-150: `databases.DXDatabaseTx.TxSetSessionKey` sets a key on Oracle.** Before: it ran
   `DBMS_SESSION.SET_CONTEXT` from an anonymous block, which Oracle refuses (`ORA-01031`), so
   `TxSetSessionKey`, `TxSetSessionKeyFromSecureMemory` and every encrypted statement of `databases` and `tables`

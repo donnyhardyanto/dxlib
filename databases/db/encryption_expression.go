@@ -46,6 +46,10 @@ func OracleSessionKeyExpression(key string) string {
 	return fmt.Sprintf("SYS_CONTEXT('%s', '%s', 4000)", namespace, attribute)
 }
 
+// OracleCryptoPackage is the PL/SQL package that encrypts and decrypts on
+// Oracle; models.OracleCryptoPackage names the same package.
+const OracleCryptoPackage = "DXLIB_CRYPTO"
+
 // SessionKeyExpression returns database-specific session key retrieval expression
 func SessionKeyExpression(dbType base.DXDatabaseType, sessionKey string) string {
 	switch dbType {
@@ -72,7 +76,12 @@ func DecryptExpression(dbType base.DXDatabaseType, fieldName string, sessionKey 
 	case base.DXDatabaseTypeSQLServer:
 		return fmt.Sprintf("CONVERT(NVARCHAR(MAX), DECRYPTBYPASSPHRASE(%s, %s))", keyExpr, fieldName)
 	case base.DXDatabaseTypeOracle:
-		return fmt.Sprintf("UTL_RAW.CAST_TO_VARCHAR2(%s)", fieldName)
+		// DXLIB_CRYPTO, the PL/SQL package databases/models creates
+		// (models.OracleCryptoSetupStatements), decrypts the format its
+		// ENCRYPT writes and refuses a wrong key (ORA-20144), a plain value
+		// (ORA-20145) and no key (ORA-20146) (BUG-151). The name is written
+		// here since this package cannot import databases/models.
+		return fmt.Sprintf("%s.DECRYPT(%s, %s)", OracleCryptoPackage, fieldName, keyExpr)
 	case base.DXDatabaseTypeMariaDB:
 		return fmt.Sprintf("AES_DECRYPT(%s, %s)", fieldName, keyExpr)
 	default:
