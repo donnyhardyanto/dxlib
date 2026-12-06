@@ -2,6 +2,39 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-155: `databases` encrypted select with a limit fails on Oracle with ORA-03049
+
+- **Reported**: 2026-12-07, seen in the same live Oracle run as BUG-154. `DXDatabaseTx.SelectOneWithEncryption`,
+  and `SelectWithEncryption` with a limit, fail with `ENCRYPTED_SELECT_ERROR: ORA-03049: SQL keyword 'LIMIT' is not
+  syntactically valid` (Oracle Free 23.26).
+- **Cause**: `databases/database_encryption.go`, `executeEncryptedSelect`, appends ` LIMIT n` for every engine.
+- **Fixed**: 2026-12-07, in the commit that says `Fixes BUG-154, BUG-155`. `executeEncryptedSelect` writes the
+  limit through `db.DBDriverGenerateLimitOffsetClause`, as `databases/db` does: ` offset 0 rows fetch next n rows
+  only` on Oracle, ` order by (select null) offset 0 rows fetch next n rows only` on SQL Server (T-SQL has no LIMIT
+  either, so the old form could not run there; with the caller's ORDER BY, only that one), ` limit n offset 0` on PostgreSQL and
+  MariaDB. A select without a limit sends the same SQL as before on every engine. The unit test
+  `TestExecuteEncryptedSelectWritesTheLimitInTheEngineForm` checks the SQL of each engine with and without a limit
+  and an order; it failed on the code before the fix. The live test `TestDatabasesOracleEncryptedColumnsOnLive` now
+  asserts `SelectOneWithEncryption` and `SelectWithEncryption` with an order and a limit on Oracle Free 23.26. SQL
+  Server has no live run: its image exits under emulation on an arm64 Mac.
+
+## BUG-154: `databases` encrypted selects on Oracle return upper-case row keys, so the decrypted value is missed
+
+- **Reported**: 2026-12-07, seen in the live Oracle run of BUG-151's test on Oracle Free 23.26 (before its fix).
+  `DXDatabaseTx.SelectWithEncryption` returns each row with upper-case keys (`map[ID:1 NAME:...]`), because
+  Oracle reports unquoted column names and aliases in upper case. `row["name"]` is then nil, and
+  `db.TextColumnToString(row, def.AliasName)` does not find the decrypted alias. `SelectOneWithEncryption` takes
+  the same path, but on Oracle it fails on BUG-155 before it returns a row.
+- **Cause**: `databases/database_encryption.go`, `executeEncryptedSelect`: the row keys are taken as the driver
+  gives them. The queries of `databases/db` lower-case each row key (`db.DeformatKeys`); this path does not.
+- **Fixed**: 2026-12-07, in the commit that says `Fixes BUG-154, BUG-155`. On Oracle, `executeEncryptedSelect`
+  lower-cases each row key with `db.DeformatKeys`, as `databases/db` does, after the row normaliser (whose plan is
+  keyed by the driver's names); the decrypted alias is converted to a string under its lower-case key. The other
+  engines keep the keys the driver gives. The unit test `TestExecuteEncryptedSelectGivesOracleRowsLowerCaseKeys`
+  failed on the code before the fix. The live tests `TestDatabasesOracleEncryptedColumnsOnLive` and
+  `TestDatabasesOracleEncryptPlainRowsOnLive` read `row["name"]` and `row["id"]` directly; the case-blind helper they
+  used is removed.
+
 ## BUG-153: `tables` stores Oracle "encrypted" values as plain bytes
 
 - **Reported**: 2026-12-07, while fixing BUG-151. On Oracle, the encrypted insert and update of `tables`

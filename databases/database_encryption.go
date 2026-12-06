@@ -511,12 +511,26 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 		sqlStr += " WHERE " + strings.Join(whereClauses, " AND ")
 	}
 
-	if orderBy != nil && *orderBy != "" {
+	hasOrderBy := orderBy != nil && *orderBy != ""
+	if hasOrderBy {
 		sqlStr += " ORDER BY " + *orderBy
 	}
 
+	driverName := base.NormalizeDriverName(strings.ToLower(dtx.Tx.DriverName()))
+
+	// The row limit in the engine's own form, as databases/db writes it:
+	// LIMIT on PostgreSQL and MariaDB, OFFSET/FETCH on Oracle and SQL Server
+	// (BUG-155). SQL Server takes OFFSET/FETCH only after an ORDER BY, so
+	// without the caller's the helper's "order by (select null)" goes in.
 	if limit != nil && *limit > 0 {
-		sqlStr += fmt.Sprintf(" LIMIT %d", *limit)
+		limitClause, helperOrderBy, err := db.DBDriverGenerateLimitOffsetClause(driverName, int64(*limit), 0, true, "", nil)
+		if err != nil {
+			return nil, errors.Wrapf(err, "ENCRYPTED_SELECT_LIMIT_CLAUSE:%s", dbType)
+		}
+		if !hasOrderBy {
+			sqlStr += helperOrderBy
+		}
+		sqlStr += limitClause
 	}
 
 	// Execute
@@ -526,6 +540,12 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 	}
 	defer rows.Close()
 
+	// Oracle reports unquoted column names and aliases in upper case; the
+	// rows are given lower-case keys there, as databases/db gives them
+	// (db.DeformatKeys), so row[def.AliasName] finds the decrypted value
+	// (BUG-154). The other engines keep the keys as the driver gives them.
+	lowerKeys := driverName == "oracle"
+
 	normalizeRow := db.NewRowNormalizer(dtx.Tx.DriverName(), rows)
 
 	var results []utils.JSON
@@ -534,8 +554,17 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 		if err := rows.MapScan(row); err != nil {
 			return nil, errors.Wrapf(err, "ENCRYPTED_SELECT_SCAN_ERROR")
 		}
+		// The normaliser's plan is keyed by the driver's own column names, so
+		// it runs before the keys are lower-cased.
 		if normalizeRow != nil {
 			normalizeRow(row)
+		}
+		if lowerKeys {
+			lowered, err := db.DeformatKeys(row, driverName, nil)
+			if err != nil {
+				return nil, errors.Wrapf(err, "ENCRYPTED_SELECT_ROW_KEYS_ERROR")
+			}
+			row = lowered
 		}
 		// The decrypted output columns still need []byte -> string on their own:
 		// MariaDB's AES_DECRYPT() yields a binary string that the driver reports
@@ -543,7 +572,11 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 		// the decrypted aliases — the blanket loop this replaces ran over every
 		// column and silently corrupted genuine binary data.
 		for _, def := range encryptionColumnDefs {
-			db.TextColumnToString(row, def.AliasName)
+			alias := def.AliasName
+			if lowerKeys {
+				alias = strings.ToLower(alias)
+			}
+			db.TextColumnToString(row, alias)
 		}
 		results = append(results, row)
 	}

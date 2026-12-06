@@ -106,9 +106,8 @@ func TestDatabasesOracleEncryptPlainRowsOnLive(t *testing.T) {
 	}
 	got := map[string]sql.NullString{}
 	for _, r := range rows {
-		v := oracleITField(r, "name")
-		s, ok := v.(string)
-		got[fmt.Sprint(oracleITField(r, "id"))] = sql.NullString{String: s, Valid: ok}
+		s, ok := r["name"].(string)
+		got[fmt.Sprint(r["id"])] = sql.NullString{String: s, Valid: ok}
 	}
 	for id, want := range map[string]sql.NullString{"1": {String: plainValue, Valid: true}, "2": {String: newValue, Valid: true}, "3": {}} {
 		if got[id] != want {

@@ -26,6 +26,18 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 to follow when you upgrade, by version, see [MIGRATION.md](MIGRATION.md); [CHANGELOG.md](CHANGELOG.md) lists every
 release.
 
+### Next release after v1.139.0
+
+- **BUG-154: the encrypted selects of `databases` return lower-case row keys on Oracle. Breaking for Oracle code that
+  reads upper-case keys.** Before: `DXDatabaseTx.SelectWithEncryption` and `SelectOneWithEncryption` returned
+  Oracle's upper-case names (`ID`, `NAME`), so `row["name"]` was nil. Now: the keys are lower case, as in the
+  queries of `databases/db`; other engines keep the driver's keys. Affected: Oracle code that reads `row["NAME"]`;
+  read `row["name"]`. Details: MIGRATION.md, "Unreleased".
+- **BUG-155: the same selects write a limit in the engine's own form.** Before: ` LIMIT n` for every engine, so
+  `SelectOneWithEncryption`, and `SelectWithEncryption` with a limit, failed on Oracle with `ORA-03049` and could not
+  run on SQL Server. Now: `offset 0 rows fetch next n rows only` on Oracle and SQL Server (after `order by (select
+  null)` on SQL Server when the caller gives no order), ` limit n offset 0` on PostgreSQL and MariaDB. Nothing to do.
+
 ### Next release after v1.138.0
 
 - **BUG-002: five switches refuse a value they do not handle.** Before: `login_system.LoginSystem.Start` with an

@@ -1457,7 +1457,21 @@ Everything since v1.138.0.
 
 Everything on `main` since v1.139.0. The release that follows turns this heading into its own version heading.
 
-No breaking or behaviour change recorded yet.
+### Oracle row keys of the encrypted selects of `databases` are lower case (BUG-154, behaviour; BUG-155, fix)
+
+- **What changed**: on Oracle, `DXDatabaseTx.SelectWithEncryption` and `SelectOneWithEncryption` return each row with
+  lower-case keys, and both write a limit as `offset 0 rows fetch next n rows only` instead of ` LIMIT n`
+  (SQL Server: the same, after `order by (select null)` when the caller gives no order).
+- **Who is affected**: Oracle code that reads a row of these two methods by an upper-case key (`row["NAME"]`,
+  `row["ID"]`), or by a mixed-case alias as written in `EncryptionColumnDef.AliasName`. PostgreSQL, MariaDB and SQL
+  Server rows keep the keys the driver gives. Code that used a limit on Oracle or SQL Server could not run before, so
+  it has nothing to change.
+- **How to detect it**: `grep -rn 'SelectWithEncryption\|SelectOneWithEncryption' --include='*.go' .` in the consumer,
+  then look for upper-case keys on the returned rows. At run time, such a read gives nil on Oracle.
+- **Before**: `rows, _ := dtx.SelectWithEncryption("t", []string{"id"}, defs, where, nil, nil); name := rows[0]["NAME"]`
+  on Oracle; `dtx.SelectOneWithEncryption(...)` failed with `ENCRYPTED_SELECT_ERROR: ORA-03049`.
+- **After**: `name := rows[0]["name"]` (the alias in lower case); `SelectOneWithEncryption` returns the row.
+- **Data or deployment steps**: none.
 
 ## Upgrade checklist
 

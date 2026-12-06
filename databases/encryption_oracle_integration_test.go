@@ -113,7 +113,7 @@ func TestDatabasesOracleEncryptedColumnsOnLive(t *testing.T) {
 		rows, err := dtx.SelectWithEncryption(oracleITTable, []string{"id"}, defs, utils.JSON{"id": id}, nil, nil)
 		if err != nil {
 			t.Errorf("SelectWithEncryption(%d): %v", id, err)
-		} else if len(rows) != 1 || fmt.Sprint(oracleITField(rows[0], "name")) != want {
+		} else if len(rows) != 1 || rows[0]["name"] != want {
 			t.Errorf("SelectWithEncryption(%d) = %v; want one row with name %q", id, rows, want)
 		}
 		q := fmt.Sprintf("SELECT %s FROM %s WHERE id = :1", db.DecryptExpression(ora, "name_encrypted", "app.encryption_key"), oracleITTable)
@@ -135,9 +135,24 @@ func TestDatabasesOracleEncryptedColumnsOnLive(t *testing.T) {
 	}
 	readBoth(1, second)
 
-	// SelectOneWithEncryption appends LIMIT 1; recorded, not asserted here.
-	if _, err := dtx.SelectOneWithEncryption(oracleITTable, []string{"id"}, defs, utils.JSON{"id": int64(1)}); err != nil {
-		t.Logf("SelectOneWithEncryption on Oracle: %v", err)
+	// SelectOneWithEncryption limits the read to one row in Oracle's form,
+	// FETCH NEXT 1 ROWS ONLY (BUG-155), and its row has lower-case keys
+	// (BUG-154).
+	one, err := dtx.SelectOneWithEncryption(oracleITTable, []string{"id"}, defs, utils.JSON{"id": int64(1)})
+	if err != nil {
+		t.Errorf("SelectOneWithEncryption: %v", err)
+	} else if got, ok := one["name"].(string); !ok || got != second || fmt.Sprint(one["id"]) != "1" {
+		t.Errorf("SelectOneWithEncryption = %v; want id 1 and name %q under lower-case keys", one, second)
+	}
+
+	// SelectWithEncryption with an order and a limit returns that many rows,
+	// in that order, each with the decrypted value under its alias.
+	limit, order := 1, "id DESC"
+	rows, err := dtx.SelectWithEncryption(oracleITTable, []string{"id"}, defs, nil, &order, &limit)
+	if err != nil {
+		t.Errorf("SelectWithEncryption with a limit: %v", err)
+	} else if len(rows) != 1 || fmt.Sprint(rows[0]["id"]) != "2" || rows[0]["name"] != modelValue {
+		t.Errorf("SelectWithEncryption(id DESC, limit 1) = %v; want only row 2 with name %q", rows, modelValue)
 	}
 
 	// A wrong key fails with the package's own error; it reads in a
@@ -151,16 +166,4 @@ func TestDatabasesOracleEncryptedColumnsOnLive(t *testing.T) {
 	} else if strings.Contains(err.Error(), oracleITWrongKey) {
 		t.Errorf("the error holds the key: %v", err)
 	}
-}
-
-// oracleITField reads a column of a SelectWithEncryption row by its name in
-// any case: on Oracle the keys come back upper-case (ID, NAME), a matter of
-// its own and not of the encryption.
-func oracleITField(row utils.JSON, name string) any {
-	for k, v := range row {
-		if strings.EqualFold(k, name) {
-			return v
-		}
-	}
-	return nil
 }

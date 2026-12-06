@@ -3,29 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-154: `databases` encrypted selects on Oracle return upper-case row keys, so the decrypted value is missed
-
-- **Reported**: 2026-12-07, seen in the live Oracle run of BUG-151's test on Oracle Free 23.26 (before its fix).
-  `DXDatabaseTx.SelectWithEncryption` returns each row with upper-case keys (`map[ID:1 NAME:...]`), because
-  Oracle reports unquoted column names and aliases in upper case. `row["name"]` is then nil, and
-  `db.TextColumnToString(row, def.AliasName)` does not find the decrypted alias. `SelectOneWithEncryption` takes
-  the same path, but on Oracle it fails on BUG-155 before it returns a row.
-- **Cause**: `databases/database_encryption.go`, `executeEncryptedSelect`: the row keys are taken as the driver
-  gives them. The queries of `databases/db` lower-case each row key (`db.DeformatKeys`); this path does not.
-- **To do**: lower-case the Oracle row keys in `executeEncryptedSelect` as `databases/db` does, with a
-  live Oracle test that reads `row[def.AliasName]` directly. BUG-151's live test reads the keys without regard to
-  case, so it checks the encryption only.
-
-## BUG-155: `databases` encrypted select with a limit fails on Oracle with ORA-03049
-
-- **Reported**: 2026-12-07, seen in the same live Oracle run as BUG-154. `DXDatabaseTx.SelectOneWithEncryption`,
-  and `SelectWithEncryption` with a limit, fail with `ENCRYPTED_SELECT_ERROR: ORA-03049: SQL keyword 'LIMIT' is not
-  syntactically valid` (Oracle Free 23.26).
-- **Cause**: `databases/database_encryption.go`, `executeEncryptedSelect`, appends ` LIMIT n` for every engine.
-- **To do**: build the clause per engine, as `databases/db` does with `db.DBDriverGenerateLimitOffsetClause`
-  (`FETCH FIRST n ROWS ONLY` on Oracle; check the SQL Server form at the same time), with a live Oracle test of
-  `SelectOneWithEncryption`.
-
 ## BUG-156: `databases` encrypted insert and update with RETURNING fields are likely invalid on Oracle (not yet run)
 
 - **Reported**: 2026-12-07, found by reading the code while fixing BUG-151; not run on Oracle yet, so not

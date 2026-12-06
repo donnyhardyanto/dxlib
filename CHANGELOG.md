@@ -40,7 +40,15 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 Everything on `main` since v1.139.0; the next release is planned as v1.139.1 (1.139.1-dev until then). The release
 that follows turns this heading into its own version heading.
 
-- No change recorded yet.
+- **BREAKING** (behaviour, Oracle): `databases.DXDatabaseTx.SelectWithEncryption` and `SelectOneWithEncryption`
+  return each row with lower-case keys on Oracle (`id`, `name`), as the queries of `databases/db` do, so the
+  decrypted value is found under its alias. Before, the keys were Oracle's upper-case names (`ID`, `NAME`) and
+  `row["name"]` was nil. The other engines keep the keys the driver gives (BUG-154).
+- Fixed (behaviour, Oracle and SQL Server): the same selects write a limit in the engine's own form (`offset 0 rows
+  fetch next n rows only`; on SQL Server after `order by (select null)` when the caller gives no order). Before, they
+  wrote ` LIMIT n` for every engine: `SelectOneWithEncryption`, and `SelectWithEncryption` with a limit, failed on
+  Oracle with `ORA-03049` and could not run on SQL Server. PostgreSQL and MariaDB get ` limit n offset 0`, the same
+  rows (BUG-155).
 
 ## v1.139.0 (2026-12-07)
 
