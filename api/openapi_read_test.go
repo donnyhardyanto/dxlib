@@ -396,6 +396,158 @@ paths:
       responses:
         2XX: {description: d}
 `, []string{"OPENAPI_UNSUPPORTED_CONSTRUCT:response-code-2XX"}},
+		{"duplicate parameter", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+`, []string{"OPENAPI_DUPLICATE_PARAMETER:q", "/paths/~1x/get/parameters/1"}},
+		{"unknown parameter location", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      parameters:
+        - {name: q, in: body, schema: {type: string}}
+`, []string{"OPENAPI_BAD_PARAMETER_LOCATION", "body", "/paths/~1x/get/parameters/0/in"}},
+		{"parameter without schema", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      parameters:
+        - {name: q, in: query}
+`, []string{"/paths/~1x/get/parameters/0", "schema"}},
+		{"requestBody without content", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    post:
+      operationId: x
+      requestBody: {content: {}}
+`, []string{"OPENAPI_REQUEST_BODY_WITHOUT_CONTENT", "/paths/~1x/post/requestBody/content"}},
+		{"request content type beside requestBody", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    post:
+      operationId: x
+      x-dxlib-request-content-type: application/json
+      requestBody:
+        content:
+          application/json: {schema: {type: object}}
+`, []string{"OPENAPI_REQUEST_CONTENT_TYPE_CONTRADICTS_REQUEST_BODY", "/paths/~1x/post/x-dxlib-request-content-type"}},
+		{"unknown request content type", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    post:
+      operationId: x
+      x-dxlib-request-content-type: application/xml
+`, []string{"OPENAPI_UNSUPPORTED_MEDIA_TYPE", "application/xml", "/paths/~1x/post/x-dxlib-request-content-type"}},
+		{"x-dxlib-parameters with a bad schema", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    post:
+      operationId: x
+      x-dxlib-parameters: {type: object, properties: {a: {type: string, format: uuid}}}
+`, []string{"OPENAPI_UNSUPPORTED_FORMAT", "uuid"}},
+		{"x-dxlib-parameters not an object", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    post:
+      operationId: x
+      x-dxlib-parameters: {type: string}
+`, []string{"OPENAPI_X_DXLIB_PARAMETERS_MUST_BE_AN_OBJECT_SCHEMA", "/paths/~1x/post/x-dxlib-parameters"}},
+		{"empty responses", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      responses: {}
+`, []string{"OPENAPI_EMPTY_RESPONSES", "/paths/~1x/get/responses"}},
+		{"response header with a bad schema", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      responses:
+        "200":
+          description: d
+          headers:
+            X-A: {schema: {type: string, format: uuid}}
+`, []string{"OPENAPI_UNSUPPORTED_FORMAT", "uuid", "/paths/~1x/get/responses/200/headers/X-A/schema"}},
+		{"two response media types", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      responses:
+        "200":
+          description: d
+          content:
+            application/json: {schema: {type: object}}
+            application/xml: {schema: {type: object}}
+`, []string{"OPENAPI_UNSUPPORTED_CONSTRUCT:multiple-media-types", "/paths/~1x/get/responses/200/content"}},
+		{"response media type not JSON", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      responses:
+        "200":
+          description: d
+          content:
+            application/xml: {schema: {type: object}}
+`, []string{"OPENAPI_UNSUPPORTED_CONSTRUCT:response-media-type-application/xml", "/paths/~1x/get/responses/200/content/application~1xml"}},
+		{"response without schema", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      responses:
+        "200":
+          description: d
+          content:
+            application/json: {}
+`, []string{"/paths/~1x/get/responses/200/content/application~1json", "schema"}},
+		{"response with a bad schema", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      responses:
+        "200":
+          description: d
+          content:
+            application/json: {schema: {type: object, properties: {a: {type: string, format: uuid}}}}
+`, []string{"OPENAPI_UNSUPPORTED_FORMAT", "uuid"}},
+		{"response schema not an object", `openapi: 3.1.0
+info: {title: a, version: "1"}
+paths:
+  /x:
+    get:
+      operationId: x
+      responses:
+        "200":
+          description: d
+          content:
+            application/json: {schema: {type: array, items: {type: string}}}
+`, []string{"OPENAPI_RESPONSE_SCHEMA_MUST_BE_AN_OBJECT", "/paths/~1x/get/responses/200/content/application~1json/schema"}},
 		{"unknown format", `openapi: 3.1.0
 info: {title: a, version: "1"}
 paths:
