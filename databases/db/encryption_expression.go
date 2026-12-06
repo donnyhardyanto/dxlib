@@ -50,7 +50,7 @@ func SessionKeyExpression(dbType base.DXDatabaseType, sessionKey string) string 
 	case base.DXDatabaseTypePostgreSQL:
 		return fmt.Sprintf("current_setting('%s')", sessionKey)
 	case base.DXDatabaseTypeSQLServer:
-		return fmt.Sprintf("SESSION_CONTEXT(N'%s')", sessionKey)
+		return fmt.Sprintf("CAST(SESSION_CONTEXT(N'%s') AS NVARCHAR(MAX))", sessionKey)
 	case base.DXDatabaseTypeOracle:
 		return OracleSessionKeyExpression(sessionKey)
 	case base.DXDatabaseTypeMariaDB:

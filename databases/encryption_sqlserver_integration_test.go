@@ -20,7 +20,10 @@ import (
 // back through both decrypt expressions: decryptExpr (this package) and
 // db.DecryptExpression. go-mssqldb sends a Go string as NVARCHAR, so the
 // encrypted bytes are UTF-16; each expression must return the text as it was
-// written (BUG-147).
+// written (BUG-147). The key expression casts SESSION_CONTEXT, a sql_variant,
+// to NVARCHAR(MAX): ENCRYPTBYPASSPHRASE refuses a sql_variant passphrase
+// (BUG-148), and a salted hash must give the same bytes with the cast as
+// without it, so hashes stored before BUG-148 still match.
 //
 // It runs when DXLIB_MODELS_IT_SQLSERVER_DSN is set, as
 // databases/models/testdata/integration/run.sh sets it.
@@ -74,6 +77,18 @@ func TestSQLServerDecryptExpressionsReadBackTheText(t *testing.T) {
 	if _, err := conn.ExecContext(ctx, insert, text); err != nil {
 		t.Fatalf("%s: %v", insert, err)
 	}
+
+	t.Run("salted hash unchanged by the key cast", func(t *testing.T) {
+		bare := fmt.Sprintf("HASHBYTES('SHA2_256', CONCAT(SESSION_CONTEXT(N'%s'), @p1))", sessionKey)
+		q := fmt.Sprintf("SELECT %s, %s", bare, hashExpr(dbType, 1, sessionKey))
+		var before, after []byte
+		if err := conn.QueryRowContext(ctx, q, text).Scan(&before, &after); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		if len(before) == 0 || string(before) != string(after) {
+			t.Errorf("%s:\n bare SESSION_CONTEXT %x\n hashExpr            %x", q, before, after)
+		}
+	})
 
 	for _, c := range []struct {
 		name string

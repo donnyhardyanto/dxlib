@@ -79,3 +79,13 @@ func TestOracleSessionKeyIsReadWhereItIsWritten(t *testing.T) {
 		_ = sqldb.Close()
 	}
 }
+
+// The SQL Server key read by encryptExpr, decryptExpr and hashExpr is cast
+// from SESSION_CONTEXT's sql_variant to NVARCHAR(MAX) (BUG-148).
+func TestSessionKeyExprSQLServerCastsToNVarchar(t *testing.T) {
+	got := sessionKeyExpr(base.DXDatabaseTypeSQLServer, "app.encryption_key")
+	want := "CAST(SESSION_CONTEXT(N'app.encryption_key') AS NVARCHAR(MAX))"
+	if got != want {
+		t.Errorf("sessionKeyExpr(SQLServer):\n got  %s\n want %s", got, want)
+	}
+}

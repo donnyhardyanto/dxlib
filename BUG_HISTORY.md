@@ -2,6 +2,23 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-148: SQL Server encrypt and decrypt in `databases` and `databases/db` passed a sql_variant passphrase
+
+- **Reported**: 2026-12-06, by `TestSQLServerDecryptExpressionsReadBackTheText` on SQL Server 2022, while
+  BUG-147 was being proven. `sessionKeyExpr` (`databases`) and `SessionKeyExpression` (`databases/db`) gave
+  the bare `SESSION_CONTEXT(N'<key>')`, which returns a `sql_variant`, as the passphrase of
+  `ENCRYPTBYPASSPHRASE` and `DECRYPTBYPASSPHRASE`. SQL Server refuses it: `Argument data type sql_variant is
+  invalid for argument 1 of EncryptByPassPhrase function. (8116)`. So encrypted inserts, updates and reads
+  through these two packages could not run on SQL Server at all.
+- **Cause**: `databases/database_encryption.go` (`sessionKeyExpr`), `databases/db/encryption_expression.go`
+  (`SessionKeyExpression`).
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-148`. Both now give
+  `CAST(SESSION_CONTEXT(N'<key>') AS NVARCHAR(MAX))`, the type the models package binds its key as;
+  `ENCRYPTBYPASSPHRASE` derives a different key from a `VARCHAR` passphrase, so `NVARCHAR` keeps both packages'
+  data readable by the model's views. A salted hash reads the salt through the same expression; the live test
+  shows `HASHBYTES` gives the same bytes with the cast as without it, so stored hashes still match.
+  PostgreSQL, MariaDB and Oracle are unchanged.
+
 ## BUG-146: a session setting made through a `*sql.DB` is lost on SQL Server and may land on another connection
 
 - **Reported**: 2026-12-05, by `TestModelEncryptionRoundTripOnLiveEngines` on SQL Server 2022.
