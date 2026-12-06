@@ -12,6 +12,15 @@ GO-2026-5932 advisory. Only what is specific to dxlib is written here.
 
     go build ./... && go vet ./... && go test -race ./...
 
+## Changelog and migration guide
+
+- Every breaking or behaviour change (a compile break, a changed default or answer, a stored-data effect, a `go`
+  directive move) adds its entry to `MIGRATION.md` and `CHANGELOG.md` under `## Unreleased` in the same commit, in the
+  format the files already use: in `CHANGELOG.md` a bullet marked **BREAKING** with its type in brackets; in
+  `MIGRATION.md` the parts What changed, Who is affected, How to detect it, Before and After, Data or deployment
+  steps. Keep the heading named exactly `## Unreleased`: the release commit turns it into the version heading and
+  adds the index row. Never write a claim you have not checked in the code.
+
 ## Bugs
 
 - Tracked in `BUG_OUTSTANDING.md` and `BUG_HISTORY.md` at the repo root (public repo, GitHub issues disabled),

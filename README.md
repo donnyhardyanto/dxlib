@@ -12,13 +12,19 @@ import it by module path and pin a release tag in their `go.mod`.
 
 Released under the MIT License; see [LICENSE](LICENSE). Third-party credits are in [NOTICE](NOTICE).
 
+- [CHANGELOG.md](CHANGELOG.md): every release, newest first, with each breaking change marked **BREAKING**.
+- [MIGRATION.md](MIGRATION.md): how to move a consumer from any old version to the latest, one breaking release at a
+  time, with how to detect each change, the before and after code, and the data steps.
+
 []: # with the following snippet from README.md:
 []: # # dxlib
 
 ## Behaviour changes
 
 Every change a consumer can notice, newest release first: what it did before, what it does now, who is
-affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.md) hold the detail.
+affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.md) hold the detail. For the steps
+to follow when you upgrade, by version, see [MIGRATION.md](MIGRATION.md); [CHANGELOG.md](CHANGELOG.md) lists every
+release.
 
 ### Next release after v1.137.0
 
@@ -788,6 +794,9 @@ listed in `.trivyignore` with its review date as the expiry (`GO-2026-5932 exp:2
 entry expires Trivy reports the finding again, which is the prompt to review it.
 
 ## Deprecations and migrations
+
+Upgrading across several releases: follow [MIGRATION.md](MIGRATION.md), which has one section per breaking
+release and an upgrade checklist. The notes below are the deprecations in progress.
 
 ### `object_storage`: from MinIO to any S3-compatible server
 

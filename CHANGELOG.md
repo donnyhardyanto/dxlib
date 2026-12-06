@@ -6,8 +6,8 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 
 ## Coverage and sources
 
-- **Covered so far: v1.3.0 to v1.102.0** (the oldest 120 tags by date, including the v1.27.2 to v1.27.12
-  maintenance tags). Releases after v1.102.0 (v1.103.0 onwards) are not written up here yet.
+- **Covered: v1.3.0 to v1.137.0** (all 177 tags, including the v1.27.2 to v1.27.12
+  maintenance tags), plus `## Unreleased` for everything on `main` since v1.137.0.
 - **Order**: tags are ordered by the date of the commit they point to, and tags on the same commit or the same day
   by version number. Up to v1.93.1 every tag is lightweight, so the commit date is the only date it carries; from
   v1.94.0 most tags are annotated, and their commit date is used too (the tag date differs only for v1.94.0, tagged
@@ -20,19 +20,552 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
   1. The tag message. Lightweight tags (all up to v1.93.1, and v1.100.0, v1.100.1) carry the commit subject; those
      were read, and none states a consumer-facing warning. The annotated messages from v1.94.0 on are quoted or
      summarised in their sections.
-  2. The GitHub release notes (`gh release view <tag> -R donnyhardyanto/dxlib`). Only v1.6.0, v1.9.0, v1.11.0,
-     v1.74.0 (a compare link) and v1.80.1 ("Security fix") have a body. v1.3.0 has no release, and no release exists
-     from v1.94.0 on.
-  3. README.md, "Behaviour changes" and "Deprecations and migrations": they start at v1.136.0, so they say nothing
-     about this range.
-  4. BUG_HISTORY.md: one entry reaches back into this range (BUG-096, from v1.32.0); none names a version from
-     v1.64.0 to v1.102.0.
+  2. The GitHub release notes (`gh release view <tag> -R donnyhardyanto/dxlib`). Up to v1.102.0 only v1.6.0, v1.9.0,
+     v1.11.0, v1.74.0 (a compare link) and v1.80.1 ("Security fix") have a body, and v1.3.0 has no release. GitHub
+     releases exist from v1.115.1; the bodies of v1.116.0 to v1.137.0 are commit lists, and v1.103.0 to v1.115.0 and
+     v1.120.0 have no release.
+  3. README.md, "Behaviour changes" and "Deprecations and migrations": they start at v1.136.0 and are the source of
+     `## Unreleased` and of the v1.136.0 and v1.137.0 sections.
+  4. BUG_HISTORY.md: one entry reaches back into the early range (BUG-096, from v1.32.0); the `BUG-NNN` entries of
+     the v1.137.0 audit are named in that section.
   5. The exported API of each tag, read from the tag's own tree and compared with the tag before it (functions and
      methods with their parameter and result types, struct fields, interface methods, constants, variables,
      packages), plus the code of each behaviour change named below. For v1.66.0 to v1.73.0, `gofmt -e` of every Go
      file, since some packages of those tags do not parse.
 - A section that says "no breaking change recorded" lists what was checked. "Same commit as vX" means the two tags
   point at one commit, so nothing changed.
+
+## Unreleased
+
+Everything on `main` since v1.137.0. The release that follows turns this heading into its own version heading.
+
+- **BREAKING** (compile time): `object_storage` no longer uses minio-go; it has an S3 client of its own (SigV4 with
+  SHA-256 payload hashes, no `Content-MD5`) that works with any S3-compatible server. `DXObjectStorage.Client` is
+  `*object_storage.S3Client`; `UploadStream` returns `*object_storage.UploadInfo`; `DownloadStream` returns
+  `*object_storage.Object` and a missing object is an error of `DownloadStream` itself
+  (`*object_storage.ErrorResponse`, `Code` `NoSuchKey`). The `Minio` const is removed (use `S3`, same value 1),
+  `DXObjectStorageType.String()` gives `"s3"`, `StringToDXObjectStorageType("minio")` returns
+  `UnknownObjectStorageType`, the error strings `MINIO_CLIENT_CONNECT_ERROR`, `MINIO_ERROR` and
+  `MINIO_OBJECT_STAT_ERROR` are `OBJECT_STORAGE_CLIENT_CONNECT_ERROR`, `OBJECT_STORAGE_ERROR` and
+  `OBJECT_STORAGE_OBJECT_STAT_ERROR`, and the traces and metrics are named `dxlib.object_storage` and
+  `object_storage.*` with `peer.service` `s3`. Configuration is unchanged; `type` (`"s3"`) and `region` are new
+  optional keys.
+- **BREAKING** (compile time): `databases/db/query/utils` loses `SQLBuildWhereInClauseStrings` and
+  `SQLBuildWhereInClauseInt64` (BUG-024 follow-up); use `SQLBuildWhereInClauseStringsFor` and
+  `SQLBuildWhereInClauseInt64For`.
+- **BREAKING** (compile time): `databases/models.BuildSetSessionConfigSQL` and `BuildGetSessionConfigSQL` return
+  `(string, []any, error)` and refuse an invalid key or an unknown database type (BUG-134).
+- **BREAKING** (compile time): `databases/models.SetSessionConfig` and `GetSessionConfig` take
+  `(ctx context.Context, conn *sql.Conn, dbType, ...)`; new `models.WithSessionConfig` sets settings on one held
+  connection and clears them before the connection returns to the pool. `ModelDBTable.Insert`, `Update`, `Delete`,
+  `SelectOne` and `SelectMany` take a `models.SQLExecutor` (`*sql.DB`, `*sql.Conn` and `*sql.Tx` satisfy it)
+  (BUG-146).
+- **BREAKING** (compile time): `state_diagram.StateDiagramInterface` declares `SetState(...) error`,
+  `Action(...) error` and `ActionTo(actionNameId, actorNameId, toStateNameId string) error`; `*StateDiagram`
+  implements it and gains `ActionTo` (BUG-096).
+- **BREAKING** (stored data): MariaDB encrypted columns of `databases/models` read the key from one session variable
+  everywhere (`db.MariaDBSessionVariable`; `app.encryption_key` is `@app_encryption_key`). Rows written before hold
+  NULL for those key sources (BUG-132).
+- **BREAKING** (stored data): `ModelDBKeySourceEnv`, `Config` and `SecureMemory` encrypt with the value the source
+  names, bound as an argument, not with the setting's name; an unresolved source refuses the write with
+  `MODEL_ENCRYPTION_KEY_NOT_RESOLVED`. Rows written before need a one-time re-encrypt step; SQL Server views decrypt
+  with `NVARCHAR(MAX)` (BUG-133).
+- **BREAKING** (stored data, SQL Server): key source Raw binds its key and salt like the other sources. A key or salt
+  with a character outside the database's code page needs a one-time re-encrypt step (BUG-145).
+- **BREAKING** (behaviour, MariaDB): views and materialized views of a schema are named `` `schema.name` `` in the
+  current database, as tables have been since BUG-126 (BUG-136).
+- Changed: PostgreSQL salted hash columns can be written; both operands of `CONCAT` are cast to text (BUG-143).
+- Changed (SQL Server): `databases` and `databases/db` read a decrypted value as `NVARCHAR(MAX)` (was `VARCHAR(MAX)`,
+  which put a NUL after each character) and give the session key as `CAST(SESSION_CONTEXT(...) AS NVARCHAR(MAX))`,
+  which `ENCRYPTBYPASSPHRASE` accepts (BUG-147, BUG-148). Nothing stored changes: no statement of these packages could
+  encrypt on SQL Server before.
+- Added: package `auth/oidc`, OpenID Connect sign-in with PKCE for web and native apps.
+- Open and not in this release: BUG-144 (Oracle encrypted columns are stored as plain bytes) and BUG-149 (SQL Server
+  key source `DbSessionCurrentSetting` of `databases/models` gives a `sql_variant` key); both are in
+  BUG_OUTSTANDING.md.
+- Detail for each change above: README.md, "Behaviour changes", "Next release after v1.137.0", and MIGRATION.md,
+  "Unreleased".
+
+## v1.137.0 (2026-12-05)
+
+- Added: `messaging/fcm.StoreApplicationVersion` takes the credential's version and client options and replaces the
+  cached client when the version changes; `DXDatabase.CredentialProvider` (PostgreSQL), `DXDatabase.RotateCredentials`
+  and `DXRedis.CredentialProvider` (single node) take a credential from a provider on every new connection; `vault`
+  AppRole client (`NewAppRoleClient`, token renewal, CA file, KV v2 reads by path and version); bound IN-clause
+  helpers `SQLBuildWhereInClauseStringsFor`, `SQLBuildWhereInClauseInt64For`, `SQLInClauseParameterLimit`;
+  `db.SQLExpression.Arguments`; `base.BuiltInSecurityFields`; `DXTable.UpsertWithAudit`, `TxUpsertWithAudit`;
+  `tables/query_builder` `LikeCondition`, `ILikeCondition`, `LikeContainsPattern`; `task.DXTask.IsActive`.
+- **BREAKING** (compile time): `db.Count` takes `havingClause utils.JSON` (was `string`) and binds it (BUG-142).
+  `databases/models.ModelDBTable.Delete` takes the engine: `Delete(db, dbType, where, args...)` (BUG-135).
+  `db.SQLExpression` gained an `Arguments` field, so it is no longer comparable and the unkeyed literal
+  `db.SQLExpression{"NOW()"}` no longer compiles (BUG-024).
+- **BREAKING** (behaviour): every update refuses an empty WHERE (BUG-141); `db.Update` and `db.TxUpdate` on SQL Server
+  return the values after the update (BUG-140); built-in security fields (`is_deleted`, `created_*`,
+  `last_modified_*`) can no longer come from a request, an endpoint that declares one fails at startup with
+  `BUILT_IN_SECURITY_FIELD_DECLARED_AS_PARAMETER`, and rows written by an endpoint open to anyone record
+  `-1`/`ANONYMOUS` instead of `0`/`SYSTEM` (BUG-044).
+- Changed (behaviour; each has its `BUG-NNN` entry in BUG_HISTORY.md and its paragraph in README.md, "Behaviour
+  changes", "Next release after v1.136.0"): the `databases`, `tables`, `api`, `login_system`, `sso`, `redis`,
+  `vault`, `object_storage`, `task`, `log`, `configuration`, `utils` and `databases/models` audits, BUG-011 to
+  BUG-142. Many error paths that panicked, rounded numbers past 2^53 or returned success on failure now return an
+  error.
+- Deprecated: the inline IN-clause helpers, in favour of the bound `...For` helpers (SQL Server takes at most 2098
+  values). They were removed after this release (see Unreleased).
+- Checked: tag message (quoted above in substance), GitHub release notes (the same text plus the commit list),
+  README.md, BUG_HISTORY.md, exported-API diff against v1.136.0 (this confirmed the `Count` and `Delete` signature
+  changes and the `SQLExpression` field).
+
+## v1.136.0 (2026-12-02)
+
+- Changed: `websocket/client` and `api` use `websocket/gorillaws`, a copy of gorilla/websocket v1.5.3 with the
+  upstream fix for GO-2026-6278 applied (BSD-2-Clause, credited in NOTICE; its README lists every difference).
+  `github.com/gorilla/websocket` is no longer in dxlib's `go.mod`.
+- **BREAKING** (compile time): code that passes the `Dialer` or `Conn` of `websocket/client` or `api` as
+  `github.com/gorilla/websocket` types must import `github.com/donnyhardyanto/dxlib/websocket/gorillaws`. The
+  exported-API diff shows no signature change, because the package keeps the name `websocket`; the import path of
+  the types changed.
+- Added (from the exported-API diff against v1.135.0): `DXAPIEndPoint.DeclaredListColumns`; `DXAPIEndPointParameter`
+  `Enum` is checked on every item of an array parameter.
+- Checked: tag message, GitHub release notes, exported-API diff against v1.135.0, the import lines of `api` and
+  `websocket/client` in both tags.
+
+## v1.135.0 (2026-11-16)
+
+- Fixed: `github.com/klauspost/compress` (indirect) v1.20.1 to v1.20.2 for GO-2026-6865. v1.134.0 and earlier shipped
+  the flagged version (module level only; dxlib does not call the vulnerable code). Only `go.mod` and `go.sum`
+  changed.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.134.0: none).
+
+## v1.134.0 (2026-11-15)
+
+- Added: TLS for `DXRedis` (Valkey and Redis over TLS): `DXRedis.TLSConfig`, `DXRedis.TLS`,
+  `DXRedis.SetTLSFromBlock`, and an optional `"tls"` object in a Redis configuration entry read with the same
+  vocabulary as the API and HTTP client tls blocks (`tls-policy`, `ca-trust`, `ca-files`, `cert-file`, `key-file`,
+  `server-name`). A `MinVersion` below TLS 1.2 is raised to TLS 1.2 on a clone.
+- Fixed: a failed `DXRedis.Connect` on a single node no longer leaves a heartbeat goroutine pinging the dead address
+  (BUG-003). `Connect` probes with a one-connection client and builds the ring only once it answers.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.133.0:
+  additions only).
+
+## v1.133.0 (2026-10-28)
+
+- Added: `utils/crypto/aes` `EncryptAESGCM`, `DecryptAESGCM`, `IsAESGCMFormat` and the `AESGCM*` constants
+  (AES-256-GCM, 32-byte key, 96-bit random nonce; output is a format byte, the nonce, the ciphertext and the tag);
+  `utils/crypto/datablock.PackLVPayloadAESGCM`. `UnpackLVPayload` reads both formats; `PackLVPayload` still writes the
+  CBC format.
+- Changed: `NewDataBlockFromLV` refuses a data block LV of fewer than five elements.
+- Deprecated: `EncryptAES`, `DecryptAES`, `Pad`, `RemovePad` (AES-CBC); they keep working with the same output.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.132.1:
+  additions only; the five-element check refuses what could not be read before).
+
+## v1.132.1 (2026-10-28)
+
+- Fixed: `golang.org/x/net` 0.62.0 (GO-2026-6866, GO-2026-6860), `go-jose/v4` 4.1.6 (GHSA-mgcc-cww5-fp2q).
+- **BREAKING** (build): the `go` directive moves from 1.27.2 to 1.27.3, so a consumer's `go.mod` is raised to at least
+  `go 1.27.3` when it takes this version.
+- No API change (exported-API diff against v1.132.0: none).
+
+## v1.132.0 (2026-10-27)
+
+- Added: `utils/xlsx.Reader.GetRowsRaw`, which returns each cell's stored value without its number format, under the
+  same `ReaderLimits` as `GetRows`.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.131.0).
+
+## v1.131.0 (2026-10-27)
+
+- Added: `utils/xlsx` reads untrusted workbooks: `Open`, `OpenReader`, `OpenBytes`, `Reader.GetSheetList`,
+  `Reader.GetRows`, `ReaderLimits`, `DefaultReaderLimits`, `LimitError`; limits against zip bombs and oversized
+  sheets. `GetRows` renders cells with their number format, as excelize's `GetRows` does.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.130.0:
+  additions only).
+
+## v1.130.0 (2026-10-27)
+
+- Added: `utils/xlsx.SheetOptions.DefaultRowHeight`, written as `sheetFormatPr`, with `customHeight` only when it
+  differs from Excel's 15 pt.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.129.0).
+
+## v1.129.0 (2026-10-27)
+
+- Added: `utils/xlsx` writes several sheets (`NewWorkbook`, `Workbook`, `WorkbookOptions`, `SheetOptions`), numeric
+  cells (`Number`), custom number formats, cell styles (`CellStyle`, `Font`, `Border`), merges, row heights and frozen
+  panes. `Writer` is now a layer over `Workbook`. Also `utils.MaskForAnswer`, `utils.MaskHeaderValueForAnswer`,
+  `api/oam.EchoHandler`, `api/oam.MaskedRequest`, `DXAPI.EchoRawRequest`.
+- **BREAKING** (behaviour): `oam.Ping` no longer echoes the request, and what `oam.Echo` answers is masked (the debug
+  log override is kept out of it); `DXAPI.EchoRawRequest` turns the raw echo back on. Parameter error values are masked
+  in the answer, not in the log.
+- Changed: the 5xx cause is answered by default again: the intermediate commits withheld it, and the released default
+  of `DXAPI.OmitServerErrorCause` is `false`, as in v1.128.0 (`api/api.go`, key `omit-server-error-cause`).
+- Checked: tag message, GitHub release notes, exported-API diff against v1.128.0, `api/api.go` in both tags.
+
+## v1.128.0 (2026-10-12)
+
+- Added: `api.DXAPIError`, `api.NewAPIError`, `api.ErrorResponseBody`, `api.RedactErrorText`,
+  `DXAPIEndPointRequest.WriteResponseAsAPIError`, `DXAPI.OmitServerErrorCause` (configuration key
+  `omit-server-error-cause`, default `false`); `login_system` `ErrSessionNotFound`, `ErrSessionExpired`,
+  `IsSessionNotFound`, `ShortSessionKey`; `api/oam.RequestForLog`.
+- **BREAKING** (behaviour): the body of a 5xx answer written by the route handler changes from `reason` and
+  `reason_message` `INTERNAL_SERVER_ERROR` plus `error_log_ref` to the members of `ErrorResponseBody` (the reason, the
+  operation, the cause, what to do next and `error_log_ref`), and the refusal helpers answer through the same writer.
+  A client that matches the old body shape must be checked. Logs mask the request dump (query by key, body by field,
+  credential headers), `oam.Ping` logs its request through `RequestForLog`, and a request body that cannot be read or
+  parsed no longer echoes its bytes into the error text.
+- Checked: tag message, GitHub release notes, exported-API diff against v1.127.1, `api/api_endpoint_request_error_answer.go`,
+  `api/api_endpoint_request.go`, `api/api.go`.
+
+## v1.127.1 (2026-10-10)
+
+- Fixed: dependency update (pgx 5.11.0, OpenTelemetry 1.47.0, x/crypto 0.58.0, google.golang.org/api 0.301.0).
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.127.0: none).
+
+## v1.127.0 (2026-10-10)
+
+- Changed: `databases/export` writes the XLS and XLSX workbook through `utils/xlsx` and drops excelize and the modules
+  only it needed. A `SheetName` other than `Sheet1` now works (excelize made only `Sheet1`), `ExportQueryResults`
+  accepts xlsx, and a workbook file that fails half way is removed.
+- Added: package `utils/xlsx` (`NewWriter`, `Writer`, `Options`, `Style`, limits `MaxRows`, `MaxColumns`,
+  `MaxCellUnits`, `MaxSheetNameUnits`).
+- **BREAKING** (build): no API change (exported-API diff against v1.126.9: additions only), but a consumer that
+  imported `github.com/xuri/excelize/v2` through dxlib's `go.mod` must require it itself.
+- Checked: commit message (the tag message), GitHub release notes, exported-API diff, `go.mod`.
+
+## v1.126.9 (2026-10-09)
+
+- Changed: `utils.MaskFrontBack` masks a value of `front+back+3` runes or fewer down to its first rune (`P***`), or to
+  nothing when `front` is 0 (BUG-639); longer values keep front and back as before, so at least four runes are hidden
+  between them. The e-mail local part keeps its own threshold, so `MaskEmail2by2` output is unchanged.
+- **BREAKING** (behaviour): a log line or answer that used the old partial masks shows less of short values. Nothing
+  to change in code.
+- Checked: commit message (the tag message), GitHub release notes, exported-API diff against v1.126.8: none.
+
+## v1.126.8 (2026-10-09)
+
+- Fixed: `databases/export` neutralises formula cells in the CSV export: a cell starting with `=`, `@`, a tab or a
+  carriage return, or with `+` or `-` that is not a plain number, gets a single quote in front (CWE-1236).
+- **BREAKING** (behaviour): CSV cells of that form change text. A consumer that reads its own CSV back must strip the
+  leading quote.
+- Checked: tag message, GitHub release notes, `databases/export` diff against v1.126.7.
+
+## v1.126.7 (2026-10-09)
+
+- Added: OpenAPI keywords on parameters and schemas (`Minimum`, `Maximum`, `MinLength`, `Pattern`, `ReadOnly`, and the
+  rest in the diff), `DXAPI.ProblemDetailsEnabled` (configuration key `problem-details`, default `false`, answers
+  refusals as `application/problem+json`), `DXAPI.ProblemTypeBaseURI`, endpoint idempotency key
+  (`SetEndPointIdempotencyKey`), `DXAPI.FindEndPoint`, `NewProblemDetails`, `GetParameterValueAsNullableInt32`,
+  `DXApp.ModelDBs`, the catalogue and OpenAPI dump environment variables (`DXLIB_CATALOGUE_PATH`,
+  `DXLIB_CATALOGUE_COMMIT`, `DXLIB_OPENAPI_DUMP`), `ModelDB.CatalogueAsJSON`.
+- **BREAKING** (build): `go` directive 1.27.1 to 1.27.2; `golang.org/x/net` v0.60.0; excelize 2.11.0 advisories
+  accepted until 2026-10-23.
+- Checked: tag message, GitHub release notes, exported-API diff against v1.126.6, `go.mod`, `api/api.go` (the new
+  switches default to off).
+
+## v1.126.6 (2026-10-08)
+
+- **BREAKING** (behaviour): `DXRawTable.DoCreate` answers a fixed reason code for a refused insert
+  (`ERROR_DB_DUPLICATE_KEY` 409, `ERROR_DB_CONSTRAINT_VIOLATION` 422) or the sanitised 500 with `error_log_ref`,
+  instead of the database error text, which named the table, the columns, the constraint and the driver message
+  (those go to the log). New: `DXAPIEndPointRequest.WriteResponseAsDomainError`, `WriteResponseAsInternalServerError`.
+  Fixes #20.
+- Checked: tag message, GitHub release notes, exported-API diff against v1.126.5, `tables/tables_raw_table_insert.go`.
+
+## v1.126.5 (2026-10-08)
+
+- **BREAKING** (behaviour): a refused insert answers 409 only for a duplicate key, 422 for a foreign-key, check or
+  not-null violation (MariaDB error 4025 counts), and 500 for anything else; `DXTable` and `DXTableAuditOnly` do the
+  same in `DoCreate`, `DoCreateReturnId` and `DoCreateReturnUid`. The standard response possibilities label an invalid
+  credential 401, not 409, and list a 409 for Create, CreateByUid and Update. Fixes #15 and #17.
+- Changed: the nine parameter string types emit `VARCHAR2` on Oracle (#16); `int64` request parameters refuse a
+  negative fraction and a JSON number out of range (#18); one standard function per log mask rule, each with a fixed
+  `***` marker; secrets show as `***REDACTED***` in every log and config dump.
+- Added: `tables.ErrInsertRefused`, `databases.IsConstraintViolationError`, `types.OracleVARCHAR255`,
+  `types.OracleVARCHAR1024`, the `utils.Mask*` functions and `Rule*` variables.
+- Checked: tag message, GitHub release notes, exported-API diff against v1.126.4, `tables` response possibilities.
+
+## v1.126.4 (2026-10-08)
+
+- Fixed: `int32` and money request parameters resolve instead of refusing every value (Fixes #13, #14); money must
+  arrive as a JSON string. New: `GetParameterValueAsInt32`, `GetParameterValueAsDecimal`.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.126.3:
+  additions only; the refused values could not be used before).
+
+## v1.126.3 (2026-10-07)
+
+- Changed: credential headers are masked in every log dump, and the name mask is the first letter plus three asterisks
+  per word. New: `utils.IsCredentialHeader`, `MaskHeaderValue`, `SetCredentialHeaders`, `WriteHeadersForLog`.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff against v1.126.2:
+  additions only; log text only).
+
+## v1.126.2 (2026-10-07)
+
+- Changed: the masked response dump keeps every digit of a number; the decrypted-body dump is masked at every depth with
+  e-mail, initials and location rules; the non-200 response dump uses the host's rules at every depth. New:
+  `utils.MaskKind`, `MaskRule.Kind`, `MaskForLog`.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.126.1: additions only; log
+  text only).
+
+## v1.126.1 (2026-10-05)
+
+- Changed: text files are checked out with LF; the HTTP/2 client's lost connection is classified `TRANSPORT` with
+  TLS 1.3 advice; the accepted GO-2026-5932 is ignored in Trivy scans.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.126.0: none).
+
+## v1.126.0 (2026-10-05)
+
+- Changed: the X25519 helper is built on `crypto/ecdh` instead of `golang.org/x/crypto/curve25519`; GO-2026-5932 is
+  recorded as accepted.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.125.1: none, and
+  `GenerateKeyPair` still returns raw 32-byte slices).
+
+## v1.125.1 (2026-10-04)
+
+- Added: the MIT `LICENSE` file, so the module carries licence metadata.
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff: none).
+
+## v1.125.0 (2026-10-03)
+
+- Added: `DXDatabaseManager.Set`, `Names`, `Snapshot`; `login_system.SessionTTLField` and
+  `LoginSystem.InstanceRegisterWithTTL`.
+- **BREAKING** (build): `go` directive 1.27.0 to 1.27.1.
+- **BREAKING** (behaviour): JSON and octet-stream request bodies are held to the endpoint's `RequestMaxContentLength`
+  as they are read, so a chunked request over the limit now answers 413 `REQUEST_MAX_CONTENT_LENGTH_EXCEEDED`; a V2
+  payload with fewer than two elements answers 422 `DATA_CORRUPT`; a session registered with its own TTL keeps it for
+  registration and every sliding renewal.
+- Fixed: an absent optional parameter on an octet-stream endpoint no longer dereferences nil; the login system's sync
+  goroutine ends on `Stop`; a rate-limited attempt is checked, counted and blocked in one Redis script; the database
+  registry is read under its lock in `NewDatabase`.
+- Checked: GitHub release notes (a commit list, no tag message text), exported-API diff against v1.124.0, `go.mod`,
+  `api` and `login_system` diffs.
+
+## v1.124.0 (2026-09-04)
+
+- Added: `DXApp.RunAndExit`, which runs the application and ends the process with a non-zero status if it fails. Use
+  it as the last statement of `main`.
+- No breaking change recorded (tag message says so; exported-API diff against v1.123.1: one addition).
+
+## v1.123.1 (2026-09-04)
+
+- Fixed: `databases/utils` `KillConnections`, `DropDatabase` and `CreateDatabase` quote and bind the database name per
+  engine (it was interpolated unescaped).
+- **BREAKING** (behaviour): a database name outside the allowlist is refused: letters, digits, underscore, dollar,
+  hash, hyphen and dot, starting with a letter or underscore, up to 63 characters. New: `ValidateDatabaseName`.
+- Checked: tag message, GitHub release notes, exported-API diff against v1.123.0, `databases/utils/utils.go`.
+
+## v1.123.0 (2026-09-04)
+
+- Added: mutual TLS for the `api` package and its HTTP and WebSocket clients (a `tls` block with `mode` `http`,
+  `https` or `mtls`, named trust source, named handshake policy with deny lists, certificate and CA-pool reload, SAN
+  allow-list, certificate denies by SPKI hash or issuer and serial, a preflight); OpenAPI 3.1 for the registered
+  endpoints in both directions (emit a document, read one back and bind it to handlers by `operationId`).
+- No breaking change recorded (tag message: "No breaking change to the Go API. The tls block is new"; exported-API
+  diff against v1.122.0: 335 additions, no removal or changed signature).
+
+## v1.122.0 (2026-09-03)
+
+- Added: `utils.SetMaskDefaultDeny`, `MaskDefaultDeny`, `SetLogAllowedFields`: a switch for the log-mask default for
+  fields that match no rule (BUG-SEC-220). The default stays allow.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.121.0, `utils/utils.go`:
+  the default `false` keeps the old output).
+
+## v1.121.0 (2026-09-01)
+
+- Fixed: `object_storage` `SendStreamObject` marks the response committed before the body is written and copies the
+  object straight through; a failed copy aborts the response (`http.ErrAbortHandler`) instead of appending a JSON error
+  to a half-sent file. The same ordering is applied to the spreadsheet download in `tables`.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.120.3: none, the diff of
+  `object_storage` and `tables`).
+
+## v1.120.3 (2026-09-01)
+
+- Fixed: `databases/export` accepts `XLSX` (it answered "unsupported export format: xlsx"); it writes the same bytes
+  as `XLS`. New: the `XLSX` constant.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff).
+
+## v1.120.2 (2026-09-01)
+
+- Fixed: `DXTable.RequestSearchPagingDownload` applies `search_text`, `filter_key_values` and `order_by` once (it
+  applied them twice on one builder; the rows were the same).
+- No breaking change recorded (checked: GitHub release notes, `tables` diff against v1.120.1).
+
+## v1.120.1 (2026-09-01)
+
+- Fixed: a grouped count counts the groups, not the first group's rows (HAVING travels inside the wrapper).
+- No breaking change recorded (checked: GitHub release notes, diff against v1.120.0).
+
+## v1.120.0 (2026-08-31)
+
+- **BREAKING** (stored data, MariaDB): `types.DataTypeISO8601` maps to `VARCHAR(35)` ISO-8601 text on MariaDB (was
+  `DATETIME`, which drops the offset). Other engines are unchanged. Stored `DATETIME` values are not ISO-8601 text and
+  need converting per deployment, since the old column did not record the zone.
+- Added: `models.NormalizeFieldValueForDBType` (converts a time value into the form the column stores, on insert and
+  update; required) and `types.ISO8601TextLayout` (UTC, fixed width, so byte order is chronological order).
+- Checked: tag message, GitHub release notes (none), exported-API diff against v1.119.0, `types/types.go`.
+
+## v1.119.0 (2026-08-31)
+
+- Fixed: POST and PUT read multipart requests (every endpoint registered to take a file answered 422 before its
+  handler ran); an `int64` parameter also resolves from a decimal string (a query-string parameter is always a string).
+- No breaking change recorded (checked: tag message, GitHub release notes, exported-API diff: none).
+
+## v1.118.3 (2026-08-31)
+
+- Fixed: `HTTPClientDo` answers 502 (was 422) when the exchange with the downstream fails, which also lets three
+  callers that already meant 502 write it. New: `api.HTTPClientDoTimeout` (zero means no timeout, the behaviour of
+  every earlier release).
+- **BREAKING** (behaviour): a client that treats 422 from a proxy endpoint as "downstream failed" must now read 502.
+- Checked: tag message, GitHub release notes, exported-API diff against v1.118.2, `api/api_endpoint_request_proxy.go`.
+
+## v1.118.2 (2026-08-31)
+
+- Fixed: a transaction is rolled back when its callback panics.
+- No breaking change recorded (checked: GitHub release notes, `databases/database.go` diff, exported-API diff: none).
+
+## v1.118.1 (2026-08-30)
+
+- Fixed: two goroutines no longer write one WebSocket; the database map is guarded. New:
+  `DXDatabaseManager.Get`.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.118.0: one addition).
+
+## v1.118.0 (2026-08-30)
+
+- Added: the WebSocket lifecycle runs in the library: `DXAPI.NewWSEndPoint`, `DXAPIEndPoint.OnWSOpen`, `OnWSMessage`,
+  `OnWSClose`, `OnWSPeriodic`, `WSPeriodicInterval`, `WSBroadcast`, `WSClients`.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.117.0: additions only).
+
+## v1.117.0 (2026-08-30)
+
+- Added: an optional JSONL log stream, `log.SetJSONLFileLogger(directory)`; off unless called.
+- No breaking change recorded (checked: GitHub release notes, exported-API diff against v1.116.1: one addition).
+
+## v1.116.1 (2026-08-30)
+
+- Fixed: the `lib/pq` `go.sum` hash is recorded.
+- No breaking change recorded (checked: GitHub release notes; the diff against v1.116.0 changes `go.sum` only).
+
+## v1.116.0 (2026-08-30)
+
+- **BREAKING** (build): built on Go 1.27: the `go` directive moves from 1.26.6 to 1.27.0.
+- No API change (exported-API diff against v1.115.1: none).
+
+## v1.115.1 (2026-08-29)
+
+- Added: a CI workflow that builds without `-mod=mod` and with `GOWORK=off`; GoReleaser makes the releases from here
+  (a checksummed source archive).
+- No breaking change recorded: nothing in the library changed (tag message; exported-API diff against v1.115.0: none).
+
+## v1.115.0 (2026-08-29)
+
+- **BREAKING** (behaviour): `db.SQLExpression.String()` returns the expression exactly as written; it used to double
+  every colon. A caller that builds SQL for a statement that passes through `sqlx.Named` must call
+  `StringForNamedQuery()`, or `SQLExpressionForDriver(expr, driverName)` (new, with `SQLExpressionForDatabaseType`),
+  which picks per engine. Inside the library everything is already updated. The old behaviour made an Oracle predicate
+  such as `name = 'a:b'` run as `'a::b'` and match no row, with no error.
+- Changed: dependencies refreshed; DB_UPDATE and DB_DELETE debug lines no longer print doubled colons.
+- Checked: tag message, GitHub release notes (none), exported-API diff against v1.114.0 (the signature of `String()`
+  differs only by a named result).
+
+## v1.114.0 (2026-08-29)
+
+- **BREAKING** (behaviour): `utils/json.GetBool` no longer returns `true` for zero of any integer or float type (it
+  did for every width except plain `int`). `enable-browser-security-headers` set to `0` in a JSON configuration
+  switched the headers on; it now switches them off as written.
+- **BREAKING** (behaviour): rows read through `databases/db` have the same Go type on every engine. On MariaDB,
+  Oracle and SQL Server: text and CLOB become `string`, every integer width `int64`, float `float64`, DECIMAL, NUMERIC
+  and MONEY `string` (never parsed); BLOB, JSON, XML and timestamps are untouched, NULL stays `nil`. PostgreSQL is
+  byte-identical. A type assertion written against another engine's type must be revisited. New:
+  `db.NewRowNormalizer`, `BuildRowNormalizer`, `TextColumnToString`, `ColumnTypesProvider`.
+- **BREAKING** (build): `go` directive 1.26.4 to 1.26.6.
+- Fixed: encrypted select, insert and update, the SQL file runner, and the other items named in the tag message
+  (thirteen fixes in the database and helper layers).
+- Checked: tag message, exported-API diff against v1.113.0, `utils/json` tests, `databases/db/normalize.go`,
+  `go.mod`.
+
+## v1.113.0 (2026-08-12)
+
+- **BREAKING** (behaviour): `api.GetIPAddress` reads `X-Proxy-Client-IP` first, then `X-Forwarded-For`, `X-Real-IP`,
+  `RemoteAddr`, and takes the first entry of a comma-separated chain. Every consumer's audit log changes: it shows the
+  client the proxy resolved instead of the proxy's own address. The proxy builds its upstream request under a default
+  deny allowlist, so a client cannot set that header on the proxied path; a service reachable by another ingress could
+  still be sent a forged one.
+- Checked: tag message, exported-API diff against v1.112.1 (none), the diff of `GetIPAddress`.
+
+## v1.112.1 (2026-08-03)
+
+- Fixed: `vault.VaultGetData` returns an error instead of a nil dereference for a missing Vault path or an
+  uninitialised client, so the Vault, env, default fallback is reachable. New: `DXHashicorpVault.SafePath`.
+- No breaking change recorded (tag message: "Patch release: bug fix only"; exported-API diff: one addition).
+
+## v1.112.0 (2026-07-30)
+
+- Fixed: three reachable vulnerabilities (grpc GO-2026-6061, excelize GO-2026-5960, x/text GO-2026-5970) and four
+  advisory-only bumps; `govulncheck` clean.
+- No breaking change recorded (checked: tag message; the diff against v1.111.0 changes `go.mod` only; exported-API
+  diff: none).
+
+## v1.111.0 (2026-07-30)
+
+- Changed: `vault` `Get*OrEnvOrDefault` logs which tier (VAULT, ENV, DEFAULT) supplied each configuration value, never
+  the value, and reports environment variables that are set but unparseable (`strconv.ParseBool` rejects yes, no, on
+  and off), which used to fall back to the default silently.
+- No breaking change recorded (checked: tag message, `vault/vault.go` diff, exported-API diff: none). A value that
+  fell back silently before is now logged, but is still read the same way.
+
+## v1.110.0 (2026-07-15)
+
+- Fixed: boot no longer fails on an unusable address of a database that is neither `must_connected` nor
+  `is_connect_at_start`; it logs a warning and goes on without a connection string.
+- No breaking change recorded (checked: tag message (a merge commit), `databases/database.go` diff, exported-API diff:
+  none).
+
+## v1.109.0 (2026-07-15)
+
+- **BREAKING** (behaviour, MariaDB): the connection string gets `?parseTime=true`, so DATETIME and TIMESTAMP columns
+  scan as `time.Time` (the driver default is `[]byte`, which serialised as base64 in every timestamp read); an explicit
+  `parseTime` in `ConnectionOptions` wins, and options now follow `&` instead of `?`.
+- Checked: tag message (a merge commit), `databases/database.go` diff, exported-API diff: none.
+
+## v1.108.0 (2026-07-15)
+
+- Fixed: Oracle runtime: named-bind handling (`OracleSafeBindNames`), select-list fields (`OracleSelectListField`),
+  upsert, raw exec and query. New: `databases/utils.CreateOracleUser`, `DropOracleUser`.
+- No breaking change recorded (checked: tag message (a merge commit), exported-API diff against v1.107.0: additions
+  only).
+
+## v1.107.0 (2026-07-14)
+
+- **BREAKING** (behaviour, SQL Server): the connection string uses the keyword `database=` (it wrote `databases=`,
+  which go-mssqldb ignored, so the login's default database, `master`, was used). A consumer that relied on landing in
+  the login's default database must now name it. A nullable UNIQUE column gets a filtered unique index in generated
+  DDL, and `FOR UPDATE` becomes the `UPDLOCK` table hint.
+- Checked: tag message, `databases/database.go` and `databases/models/database_model_table.go` diffs, exported-API
+  diff: none.
+
+## v1.106.0 (2026-07-14)
+
+- **BREAKING** (behaviour, MariaDB): executed SQL names a table of a schema as one backtick identifier `schema.table`
+  in the current database, through `db.QualifyTableNameForExec` (new); the named parameters of SELECT, COUNT, UPDATE
+  and DELETE are bound by the original field name, not the engine-formatted one (a case-folding engine failed with
+  `could not find name`). PostgreSQL, SQL Server and Oracle names are unchanged.
+- Checked: tag message, `databases/db/utils.go` diff, exported-API diff against v1.105.0 (one addition).
+
+## v1.105.0 (2026-07-14)
+
+- **BREAKING** (behaviour, generated DDL): `models` `CreateDDL` quotes identifiers per engine (backticks on MariaDB,
+  brackets on SQL Server, double quotes on PostgreSQL and Oracle), creates the MariaDB virtual schema, uses
+  per-engine defaults, and `types.DataTypeString8096` is `VARCHAR(MAX)` on SQL Server (its `VARCHAR` cap is 8000).
+  DDL generated before differs from DDL generated now; compare before applying to an existing database.
+- Checked: tag message, `databases/models` and `types/types.go` diffs, exported-API diff: none.
+
+## v1.104.0 (2026-07-14)
+
+- Fixed: `SelectPaging` and `RawCount` read the count by position (MariaDB failed with `count column COUNT(*) not
+  found`).
+- No breaking change recorded (checked: tag message, exported-API diff against v1.103.0: none).
+
+## v1.103.0 (2026-07-14)
+
+- Fixed: Oracle `:name` parameter handling in `QueryRows`, `TxQueryRows` and `RawCount` (every parameterised Oracle
+  query failed with ORA-00936).
+- No breaking change recorded (checked: tag message, exported-API diff against v1.102.0: none).
 
 ## v1.102.0 (2026-07-13)
 
