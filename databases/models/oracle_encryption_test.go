@@ -79,9 +79,10 @@ func TestOracleFormatRoundTripAndWrongKey(t *testing.T) {
 	}
 }
 
-// The one-time step tells a plain row from an encrypted one by the marker's
-// first byte, 0xFF, which UTF-8 never holds: a plain value written in
-// AL32UTF8 can never be taken for an encrypted one.
+// The marker's first byte, 0xFF, is a byte UTF-8 never holds: a plain value
+// written in AL32UTF8 never starts with the marker. (In a single-byte
+// character set it may; the one-time step also checks the length and the
+// HMAC tag, and the rehash compares the whole five-byte marker.)
 func TestOracleFormatMarkerNeverStartsUTF8(t *testing.T) {
 	for r := rune(0); r <= utf8.MaxRune; r++ {
 		if !utf8.ValidRune(r) {

@@ -1223,6 +1223,8 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
      `ORA-20145` from a model view (a row written before, not yet encrypted). Before: the column held
      `UTL_RAW.CAST_TO_RAW(value)`; key source Config read `SYS_CONTEXT('USERENV', ...)`. After: the column holds
      the `DXLIB_CRYPTO` format v1; Config is bound, one more positional argument after the value on Oracle.
+     Every Oracle `SYS_CONTEXT` read of a session setting gives the length 4000; a setting longer than 256 bytes,
+     which Oracle cut before, is read whole.
 - **Data or deployment steps**: run these once, right after upgrading and before the upgraded application writes
   to the table, in one transaction per encrypted column. Replace `sales.customers`, `name_encrypted` and
   `name_hash` with the table and its columns, `KEY_SETTING_NAME` with the name the field's `EncryptionKeyValue`
@@ -1271,13 +1273,13 @@ Detail and the full text of each change: README.md, "Behaviour changes", "Next r
     ```
   - **Oracle, a hash salt from Env or SecureMemory only (BUG-133)**: the column held the plain value's bytes until
     BUG-144 was fixed, so only the hash is recomputed, from them. Run it before `EncryptOraclePlainRows` (next
-    step); it skips a row already encrypted (its first byte is 0xFF, which a UTF-8 value never holds):
+    step); it skips a row already encrypted (it starts with the marker `FF 44 58 45 31`):
 
     ```sql
     UPDATE sales.customers
     SET name_hash = DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('SALT_VALUE' || UTL_RAW.CAST_TO_VARCHAR2(name_encrypted)), 4)
     WHERE name_encrypted IS NOT NULL
-      AND DBMS_LOB.SUBSTR(name_encrypted, 1, 1) <> HEXTORAW('FF');
+      AND DBMS_LOB.SUBSTR(name_encrypted, 5, 1) <> HEXTORAW('FF44584531');
     ```
   - **Oracle, every encrypted column (BUG-144)**: as a DBA, create the package's owner (`CREATE SESSION`, `CREATE
     PROCEDURE`, `CREATE ANY CONTEXT`, a direct `GRANT EXECUTE ON SYS.DBMS_CRYPTO`); as the owner, run

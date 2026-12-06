@@ -236,13 +236,13 @@ WHERE name_encrypted IS NOT NULL;
 
 Oracle, a hash salt from Env or SecureMemory only: the column held the plain value's bytes until BUG-144 was
 fixed, so the hash is recomputed from them. Run it before `EncryptOraclePlainRows` (BUG-144, below); it skips a
-row already encrypted (its first byte is 0xFF, which a UTF-8 value never holds):
+row already encrypted (it starts with the five-byte marker `FF 44 58 45 31`):
 
 ```sql
 UPDATE sales.customers
 SET name_hash = DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW('SALT_VALUE' || UTL_RAW.CAST_TO_VARCHAR2(name_encrypted)), 4)
 WHERE name_encrypted IS NOT NULL
-  AND DBMS_LOB.SUBSTR(name_encrypted, 1, 1) <> HEXTORAW('FF');
+  AND DBMS_LOB.SUBSTR(name_encrypted, 5, 1) <> HEXTORAW('FF44584531');
 ```
 
 - **BUG-144: encrypted columns of `databases/models` on Oracle hold real ciphertext. Breaking for stored data

@@ -28,9 +28,13 @@ import (
 // "dxlib-oracle-enc-v1"), and the HMAC key is the same with
 // "dxlib-oracle-mac-v1".
 //
-// A UTF-8 value never holds the byte 0xFF, so a plain value can never start
-// with the marker; a row that starts with it and is not a whole number of
-// AES blocks, or whose tag does not verify, is not taken for plain.
+// A plain value in AL32UTF8 never holds the byte 0xFF, so it never starts
+// with the marker. In a single-byte character set a plain value may start
+// with 0xFF, so the marker alone does not decide: the one-time step takes a
+// value as encrypted only when its marker, its length and its HMAC tag all
+// verify with the configured key, and a value with the marker whose length
+// or tag does not verify stops the step. The BUG-133 rehash skips a value
+// that starts with the whole five-byte marker.
 //
 // Errors the package raises:
 //

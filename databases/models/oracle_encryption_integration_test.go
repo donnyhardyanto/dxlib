@@ -85,6 +85,16 @@ func TestModelEncryptionOracleOnLive(t *testing.T) {
 		}
 	}
 
+	// The cause of the limit, without the model: the hash's own expression
+	// takes 2000 bytes and refuses 2001 with ORA-06502.
+	var digest []byte
+	if err := app.QueryRow("SELECT DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW(:p1), 4) FROM dual", strings.Repeat("h", 2000)).Scan(&digest); err != nil || len(digest) != 32 {
+		t.Fatalf("hash of 2000 bytes: %d-byte digest, %v", len(digest), err)
+	}
+	if err := app.QueryRow("SELECT DBMS_CRYPTO.HASH(UTL_RAW.CAST_TO_RAW(:p1), 4) FROM dual", strings.Repeat("h", 2001)).Scan(&digest); err == nil || !strings.Contains(err.Error(), "ORA-06502") {
+		t.Fatalf("hash of 2001 bytes: %v; want ORA-06502", err)
+	}
+
 	// The package alone, without the hash: a 4000-byte value with a
 	// two-byte character at the end makes the round trip.
 	package4000 := strings.Repeat("z", 3998) + "é"

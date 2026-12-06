@@ -128,7 +128,7 @@ func TestModelReencryptOnLiveEngines(t *testing.T) {
 // was wrong (salted with the setting's name). The README's Oracle step
 // recomputes it with the configured salt from those bytes; the result equals
 // what the fixed model writes, a NULL column is left alone, and so is a row
-// the fixed model encrypted (its first byte is 0xFF). It runs as SYSTEM
+// the fixed model encrypted (it starts with the marker FF 44 58 45 31). It runs as SYSTEM
 // (DXLIB_MODELS_IT_ORACLE_DSN), which run.sh grants DBMS_CRYPTO.
 func TestModelReencryptOnLiveOracle(t *testing.T) {
 	itConfigure(t)

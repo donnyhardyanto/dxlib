@@ -92,6 +92,10 @@ Everything since v1.137.0.
   which put a NUL after each character) and give the session key as `CAST(SESSION_CONTEXT(...) AS NVARCHAR(MAX))`,
   which `ENCRYPTBYPASSPHRASE` accepts (BUG-147, BUG-148). Nothing stored changes: no statement of these packages could
   encrypt on SQL Server before.
+- Changed (Oracle): every `SYS_CONTEXT` read of a session key or setting gives the length 4000
+  (`db.OracleSessionKeyExpression`, `db.SessionKeyExpression` and the `databases/models` session
+  SQL), so `GetSessionConfig` and `BuildGetSessionConfigSQL` return a value longer than
+  256 bytes whole; before, Oracle cut it at 256 bytes (BUG-144).
 - Added: package `auth/oidc`, OpenID Connect sign-in with PKCE for web and native apps.
 - Open and not in this release: BUG-149 (SQL Server key source `DbSessionCurrentSetting` of `databases/models` gives a
   `sql_variant` key), BUG-150 (`databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle) and BUG-151
