@@ -1394,13 +1394,15 @@ Everything on `main` since v1.138.0. The release that follows turns this heading
   value), readable by the model's views with the same key. The column must take that value: a BLOB, as the model
   uses. The salted hash column does not change.
 - **Data or deployment steps**: set up the package, its context and the grants as in the BUG-144 steps above
-  (BUG-150 needs them too). Stop the writers. Then, once per table, in a transaction:
+  (BUG-150 needs them too). Stop every process of the old version that reads or writes these columns, not only
+  the writers: on the old version, a read through `SelectWithEncryption` or `db.DecryptExpression` gives the new
+  ciphertext back as text, with no error. Then, once per table, in a transaction:
   `n, err := dtx.TxEncryptOraclePlainRows("sales.people", encryptionColumnDefs)`, and commit when `err` is nil.
   It sets each key from secure memory, encrypts each plain value and returns the count; a second run returns 0.
   A value in the format that the key does not verify stops it with `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY` and
   nothing changes; roll back then. Without a `DXDatabaseTx`, set the keys on the transaction's session and call
   `models.EncryptOraclePlainColumns(ctx, tx, "sales.people", []models.OracleSessionKeyColumn{{Column:
-  "name_encrypted", SessionKey: "app.encryption_key"}})`. Then start the upgraded writers.
+  "name_encrypted", SessionKey: "app.encryption_key"}})`. Then start the upgraded processes.
 
 ### Oracle encrypted columns of `tables` (BUG-153, breaking for stored data and setup)
 

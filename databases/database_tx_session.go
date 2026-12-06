@@ -94,12 +94,6 @@ func txSetSessionConfig(dtx *DXDatabaseTx, dbType base.DXDatabaseType, key strin
 	}
 }
 
-// parseOracleKey splits a key like "app.encryption_key" into namespace and
-// attribute for the Oracle context; db.OracleSessionContext is the one rule.
-func parseOracleKey(key string) (namespace string, attribute string) {
-	return db.OracleSessionContext(key)
-}
-
 // TxSetSessionKeyFromSecureMemory is a convenience method to set session key from secure memory
 // This simplifies the common case of loading encryption keys from secure memory into DB session
 // DatabaseType is obtained from dtx.Database.DatabaseType

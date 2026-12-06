@@ -3,6 +3,40 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-154: `databases` encrypted selects on Oracle return upper-case row keys, so the decrypted value is missed
+
+- **Reported**: 2026-12-07, seen in the live Oracle run of BUG-151's test on Oracle Free 23.26 (before its fix).
+  `DXDatabaseTx.SelectWithEncryption` and `SelectOneWithEncryption` return each row with upper-case keys
+  (`map[ID:1 NAME:...]`), because Oracle reports unquoted column names and aliases in upper case.
+  `row["name"]` is then nil, and `db.TextColumnToString(row, def.AliasName)` does not find the decrypted alias, so
+  the decrypted value stays `[]byte` under the upper-case key.
+- **Cause**: `databases/database_encryption.go`, `executeEncryptedSelect`: the row keys are taken as the driver
+  gives them. The queries of `databases/db` lower-case each row key (`db.DeformatKeys`); this path does not.
+- **To do**: lower-case the Oracle row keys in `executeEncryptedSelect` as `databases/db` does, with a
+  live Oracle test that reads `row[def.AliasName]` directly. BUG-151's live test reads the keys without regard to
+  case, so it checks the encryption only.
+
+## BUG-155: `databases` encrypted select with a limit fails on Oracle with ORA-03049
+
+- **Reported**: 2026-12-07, seen in the same live Oracle run as BUG-154. `DXDatabaseTx.SelectOneWithEncryption`,
+  and `SelectWithEncryption` with a limit, fail with `ENCRYPTED_SELECT_ERROR: ORA-03049: SQL keyword 'LIMIT' is not
+  syntactically valid` (Oracle Free 23.26).
+- **Cause**: `databases/database_encryption.go`, `executeEncryptedSelect`, appends ` LIMIT n` for every engine.
+- **To do**: build the clause per engine, as `databases/db` does with `db.DBDriverGenerateLimitOffsetClause`
+  (`FETCH FIRST n ROWS ONLY` on Oracle; check the SQL Server form at the same time), with a live Oracle test of
+  `SelectOneWithEncryption`.
+
+## BUG-156: `databases` encrypted insert and update with RETURNING fields are likely invalid on Oracle (not yet run)
+
+- **Reported**: 2026-12-07, found by reading the code while fixing BUG-151; not run on Oracle yet, so not
+  confirmed. `DXDatabaseTx.InsertWithEncryption` and `UpdateWithEncryption` with RETURNING field names append
+  ` RETURNING <fields>` and read the result as a row (`QueryRowx`). Oracle has no RETURNING that returns a result
+  set: it takes `RETURNING ... INTO` with out binds only.
+- **Cause**: `databases/database_encryption.go`, the insert and update builders (the `RETURNING` clause).
+- **To do**: first run both with RETURNING fields on a live Oracle to confirm. If it fails, build the Oracle form
+  with out binds (`RETURNING ... INTO :n`, `sql.Out`), or refuse RETURNING fields on Oracle with an error that
+  names the table and the engine.
+
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
