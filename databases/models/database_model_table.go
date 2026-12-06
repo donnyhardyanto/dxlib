@@ -522,6 +522,10 @@ func (t *ModelDBTable) Insert(db SQLExecutor, dbType base.DXDatabaseType, data u
 	args := bound.send()
 	values = bound.number(values, 0)
 
+	if err := bound.checkSessions(context.Background(), db); err != nil {
+		return err
+	}
+
 	tableName := t.referenceName(dbType)
 	// language=text
 	query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", tableName, columns, values)
@@ -532,8 +536,11 @@ func (t *ModelDBTable) Insert(db SQLExecutor, dbType base.DXDatabaseType, data u
 // Update updates existing rows in the table, on db as Insert. An empty where is refused before
 // anything is sent: it would write "WHERE " with nothing after it (BUG-141).
 func (t *ModelDBTable) Update(db SQLExecutor, dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) error {
-	query, args, err := t.updateStatement(dbType, data, where, whereArgs...)
+	query, args, bound, err := t.updateStatementBound(dbType, data, where, whereArgs...)
 	if err != nil {
+		return err
+	}
+	if err := bound.checkSessions(context.Background(), db); err != nil {
 		return err
 	}
 	_, err = db.ExecContext(context.Background(), query, args...)
@@ -542,12 +549,19 @@ func (t *ModelDBTable) Update(db SQLExecutor, dbType base.DXDatabaseType, data u
 
 // updateStatement is the UPDATE that Update sends and its arguments.
 func (t *ModelDBTable) updateStatement(dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) (string, []any, error) {
+	query, args, _, err := t.updateStatementBound(dbType, data, where, whereArgs...)
+	return query, args, err
+}
+
+// updateStatementBound is updateStatement with the statement's bound
+// arguments, which name the session settings it reads.
+func (t *ModelDBTable) updateStatementBound(dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) (string, []any, *modelArgs, error) {
 	if strings.TrimSpace(where) == "" {
-		return "", nil, fmt.Errorf("UPDATE without WHERE clause is not allowed: table=%s", t.referenceName(dbType))
+		return "", nil, nil, fmt.Errorf("UPDATE without WHERE clause is not allowed: table=%s", t.referenceName(dbType))
 	}
 	setClause, bound, err := t.buildUpdate(dbType, data)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 
 	// The caller numbers its WHERE placeholders after the SET values; a key
@@ -556,7 +570,7 @@ func (t *ModelDBTable) updateStatement(dbType base.DXDatabaseType, data utils.JS
 	setClause = bound.number(setClause, len(whereArgs))
 	tableName := t.referenceName(dbType)
 	// language=text
-	return fmt.Sprintf("UPDATE %s SET %s WHERE %s", tableName, setClause, where), args, nil
+	return fmt.Sprintf("UPDATE %s SET %s WHERE %s", tableName, setClause, where), args, bound, nil
 }
 
 // Delete deletes the rows matching where. dbType names the table as CREATE
@@ -791,7 +805,13 @@ func (t *ModelDBTable) keyExpression(dbType base.DXDatabaseType, bound *modelArg
 		case base.DXDatabaseTypePostgreSQL:
 			return fmt.Sprintf("current_setting('%s')", value), nil
 		case base.DXDatabaseTypeSQLServer:
-			return fmt.Sprintf("SESSION_CONTEXT(N'%s')", value), nil
+			// SESSION_CONTEXT is a sql_variant, which ENCRYPTBYPASSPHRASE
+			// (error 8116) and CONCAT (error 257) refuse; the cast is the
+			// form databases and databases/db write, so one key gives the
+			// same bytes in every package (BUG-149). Insert and Update
+			// refuse the statement when the session does not hold it.
+			bound.readsSession(t.FullTableName(), fieldName, value)
+			return fmt.Sprintf("CAST(SESSION_CONTEXT(N'%s') AS NVARCHAR(MAX))", value), nil
 		case base.DXDatabaseTypeOracle:
 			return db.OracleSessionKeyExpression(value), nil
 		case base.DXDatabaseTypeMariaDB:

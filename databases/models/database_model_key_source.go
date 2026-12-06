@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -105,10 +106,54 @@ func keySourceName(source ModelDBKeySource) string {
 // (@dxlib_key_N); on PostgreSQL the statement holds a marker until number
 // gives it its $N.
 type modelArgs struct {
-	dbType base.DXDatabaseType
-	next   int
-	args   []any
-	late   []any
+	dbType   base.DXDatabaseType
+	next     int
+	args     []any
+	late     []any
+	sessions []sessionRead
+}
+
+// sessionRead is a session setting a statement reads as its key or salt
+// (key source DbSessionCurrentSetting), with the table and field it is for.
+type sessionRead struct {
+	table, field, setting string
+}
+
+// readsSession records that the statement reads setting from the session.
+func (a *modelArgs) readsSession(table, field, setting string) {
+	for _, r := range a.sessions {
+		if r.setting == setting {
+			return
+		}
+	}
+	a.sessions = append(a.sessions, sessionRead{table, field, setting})
+}
+
+// checkSessions reads each session setting the statement needs on db, the
+// executor the statement runs on, and refuses one the session does not hold.
+// It runs on SQL Server only: there SESSION_CONTEXT reads NULL for such a
+// setting, ENCRYPTBYPASSPHRASE then stores NULL and CONCAT reads the NULL
+// salt as an empty string, so the row would be written without its key or
+// salt and no error would come back (BUG-149). PostgreSQL's current_setting
+// refuses an unknown setting itself.
+func (a *modelArgs) checkSessions(ctx context.Context, db SQLExecutor) error {
+	if a.dbType != base.DXDatabaseTypeSQLServer {
+		return nil
+	}
+	for _, r := range a.sessions {
+		query, args, err := BuildGetSessionConfigSQL(a.dbType, r.setting)
+		if err != nil {
+			return fmt.Errorf("MODEL_ENCRYPTION_KEY_NOT_SET: table=%s field=%s source=%s setting=%s: %w", r.table, r.field, keySourceName(ModelDBKeySourceDbSessionCurrentSetting), r.setting, err)
+		}
+		var v sql.NullString
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
+			return fmt.Errorf("MODEL_ENCRYPTION_KEY_NOT_SET: table=%s field=%s source=%s setting=%s: reading the setting failed: %w", r.table, r.field, keySourceName(ModelDBKeySourceDbSessionCurrentSetting), r.setting, err)
+		}
+		if !v.Valid || v.String == "" {
+			return fmt.Errorf("MODEL_ENCRYPTION_KEY_NOT_SET: table=%s field=%s source=%s setting=%s: the session holds no value for it; set it with WithSessionConfig and run the statement on the connection it gives", r.table, r.field, keySourceName(ModelDBKeySourceDbSessionCurrentSetting), r.setting)
+		}
+	}
+	return nil
 }
 
 func newModelArgs(dbType base.DXDatabaseType) *modelArgs {

@@ -8,7 +8,9 @@ import (
 
 // BUG-143: PostgreSQL's CONCAT takes "any" and cannot type a bound $n, so a
 // salted hash was refused with SQLSTATE 42P18. On PostgreSQL both operands
-// are cast to text; the other engines write what they wrote before.
+// are cast to text. On SQL Server a session salt is cast to NVARCHAR, since
+// CONCAT refuses the sql_variant SESSION_CONTEXT gives (error 257, BUG-149);
+// MariaDB writes what it wrote before.
 func TestSaltedHashCastsOnPostgreSQLOnly(t *testing.T) {
 	tbl := &ModelDBTable{}
 	cases := []struct {
@@ -19,7 +21,7 @@ func TestSaltedHashCastsOnPostgreSQLOnly(t *testing.T) {
 		{base.DXDatabaseTypePostgreSQL, ModelDBKeySourceDbSessionCurrentSetting, "digest(CONCAT(current_setting('app.hash_salt')::text, $1::text), 'sha256')"},
 		{base.DXDatabaseTypePostgreSQL, ModelDBKeySourceConfig, "digest(CONCAT(current_setting('app.hash_salt')::text, $1::text), 'sha256')"},
 		{base.DXDatabaseTypeMariaDB, ModelDBKeySourceDbSessionCurrentSetting, "SHA2(CONCAT(@app_hash_salt, ?), 256)"},
-		{base.DXDatabaseTypeSQLServer, ModelDBKeySourceDbSessionCurrentSetting, "HASHBYTES('SHA2_256', CONCAT(SESSION_CONTEXT(N'app.hash_salt'), @p1))"},
+		{base.DXDatabaseTypeSQLServer, ModelDBKeySourceDbSessionCurrentSetting, "HASHBYTES('SHA2_256', CONCAT(CAST(SESSION_CONTEXT(N'app.hash_salt') AS NVARCHAR(MAX)), @p1))"},
 	}
 	for _, c := range cases {
 		bound := newModelArgs(c.dbType)

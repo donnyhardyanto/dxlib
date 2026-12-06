@@ -1334,6 +1334,31 @@ Everything on `main` since v1.138.0. The release that follows turns this heading
     `MODEL_ORACLE_ENCRYPTED_ROWS_DO_NOT_VERIFY` and nothing changes), re-create the model's views, and start the
     upgraded writers. With a hash column, the salt and the value together are at most 2000 bytes on Oracle.
 
+### SQL Server key source `DbSessionCurrentSetting` of `databases/models` (BUG-149, behaviour)
+
+- **What changed**: on SQL Server, key source `DbSessionCurrentSetting` of `databases/models` writes the session key
+  and salt as `CAST(SESSION_CONTEXT(N'<setting>') AS NVARCHAR(MAX))` (was a bare `SESSION_CONTEXT(N'<setting>')`), and
+  `ModelDBTable.Insert` and `Update` read each session setting the statement uses on the same executor before they
+  send it, refusing the statement when the session holds no value for it.
+- **Who is affected**: code that writes an encrypted or salted-hash column of a `databases/models` table on SQL
+  Server with `EncryptionKeySource` or `HashSaltKeySource` set to `ModelDBKeySourceDbSessionCurrentSetting`. Other
+  engines and other key sources are not affected.
+- **How to detect it**: before, every such write failed with `Argument data type sql_variant is invalid for argument
+  1 of EncryptByPassPhrase function. (8116)` or `Implicit conversion from data type sql_variant to nvarchar is not
+  allowed. (257)`. After, a write on a connection that does not hold the setting fails with
+  `MODEL_ENCRYPTION_KEY_NOT_SET: table=<table> field=<field> source=db-session setting=<setting>: the session holds
+  no value for it`. Each write sends one `SELECT CAST(SESSION_CONTEXT(@p1) AS NVARCHAR(MAX))` per session setting
+  before the statement.
+- **Before**: `table.Insert(db, base.DXDatabaseTypeSQLServer, row)` failed with error 8116 or 257, also with the
+  setting held.
+- **After**: set the key and the salt on a held connection and write on it:
+  `models.WithSessionConfig(ctx, db, base.DXDatabaseTypeSQLServer, map[string]string{"app.encryption_key": key,
+  "app.hash_salt": salt}, func(conn *sql.Conn) error { return table.Insert(conn, base.DXDatabaseTypeSQLServer, row)
+  })`. A write on `*sql.DB` is refused, since the read and the statement can run on different pooled connections
+  and go-mssqldb resets the session each time the pool hands a connection out (BUG-146).
+- **Data or deployment steps**: none. No row could be written with this key source on SQL Server before, so nothing
+  stored changes; the key bytes are the same as those of `databases` and `databases/db`.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

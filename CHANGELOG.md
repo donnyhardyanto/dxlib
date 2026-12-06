@@ -50,9 +50,15 @@ heading into its own version heading.
   (`db.OracleSessionKeyExpression`, `db.SessionKeyExpression` and the `databases/models` session
   SQL), so `GetSessionConfig` and `BuildGetSessionConfigSQL` return a value longer than
   256 bytes whole; before, Oracle cut it at 256 bytes (BUG-144).
-- Open: BUG-149 (SQL Server key source `DbSessionCurrentSetting` of `databases/models` gives a `sql_variant` key),
-  BUG-150 (`databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle) and BUG-151 (`databases` and
-  `databases/db` store and read Oracle "encrypted" values as plain bytes); all are in BUG_OUTSTANDING.md.
+- Changed (behaviour, SQL Server): key source `DbSessionCurrentSetting` of `databases/models` reads the session key
+  and salt as `CAST(SESSION_CONTEXT(N'<setting>') AS NVARCHAR(MAX))`, the form `databases` and `databases/db` write
+  (BUG-148). Before, `Insert` and `Update` with this key source failed on SQL Server with error 8116 (key) or 257
+  (salt). Before each `Insert` and `Update` that reads a session setting, the model now reads that setting on the
+  same executor and refuses the statement with `MODEL_ENCRYPTION_KEY_NOT_SET` when the session holds no value:
+  `ENCRYPTBYPASSPHRASE` would store NULL, and `CONCAT` would store the hash without its salt (BUG-149). Nothing
+  stored changes: no row could be written with this key source on SQL Server before.
+- Open: BUG-150 (`databases.DXDatabaseTx.TxSetSessionKey` cannot set a key on Oracle) and BUG-151 (`databases` and
+  `databases/db` store and read Oracle "encrypted" values as plain bytes); both are in BUG_OUTSTANDING.md.
 
 ## v1.138.0 (2026-12-06)
 

@@ -85,7 +85,7 @@ func BuildSetSessionConfigSQL(dbType base.DXDatabaseType, key string, value stri
 // BuildGetSessionConfigExpr returns the SQL expression to retrieve a session configuration value.
 // The key is validated first to prevent SQL injection (key must be literal in view DDL).
 // PostgreSQL: current_setting('app.key')
-// SQL Server: SESSION_CONTEXT(N'key')
+// SQL Server: CAST(SESSION_CONTEXT(N'key') AS NVARCHAR(MAX))
 // Oracle: SYS_CONTEXT('APP_CTX', 'key', 4000); without the length SYS_CONTEXT
 // returns at most 256 bytes, and a longer key would be cut.
 // MariaDB/MySQL: @key

@@ -24,23 +24,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **To do**: call `DXLIB_CRYPTO.SET_CONTEXT_VALUE(:1, :2, :3)`, as `models.BuildSetSessionConfigSQL` does since
   BUG-144, and add a live Oracle test.
 
-## BUG-149: SQL Server key source DbSessionCurrentSetting in `databases/models` gives a sql_variant key
-
-- **Reported**: 2026-12-06, with BUG-147's fix. For `ModelDBKeySourceDbSessionCurrentSetting` on SQL Server,
-  `keyExpression` writes a bare `SESSION_CONTEXT(N'<key>')` as the key or salt expression. `SESSION_CONTEXT`
-  returns a sql_variant, and SQL Server refuses it in both places the model uses it: `ENCRYPTBYPASSPHRASE`
-  gives error 8116 (`Argument data type sql_variant is invalid for argument 1 of EncryptByPassPhrase
-  function`), and `CONCAT` for the salted hash gives error 257 (`Implicit conversion from data type
-  sql_variant to nvarchar is not allowed`). Both errors were seen on SQL Server 2022 for the same bare form
-  in `databases` and `databases/db` (BUG-148).
-- **Cause**: `databases/models/database_model_table.go` (`keyExpression`, the SQL Server branch of
-  `ModelDBKeySourceDbSessionCurrentSetting`). `databases/models/salted_hash_text_test.go` pins the bare form,
-  and the models live test leaves this key source out of its SQL Server list
-  (`databases/models/encryption_integration_test.go`), so no run covers it.
-- **To do**: write `CAST(SESSION_CONTEXT(N'<key>') AS NVARCHAR(MAX))`, as BUG-148 did for `databases` and
-  `databases/db`, so one key gives the same bytes in every package; add the key source to the SQL Server
-  list of the live test; update the text pin.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

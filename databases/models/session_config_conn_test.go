@@ -23,6 +23,9 @@ type sessionDriver struct {
 	closed    map[int]bool
 	calls     []sessionCall
 	failClear bool
+	// nullRead makes every query read one NULL, as SESSION_CONTEXT reads a
+	// setting the session does not hold.
+	nullRead bool
 }
 
 type sessionCall struct {
@@ -78,10 +81,10 @@ func (c *sessionConn) QueryContext(_ context.Context, q string, args []driver.Na
 	if err := c.d.record(c.id, q, args); err != nil {
 		return nil, err
 	}
-	return &sessionRows{}, nil
+	return &sessionRows{null: c.d.nullRead}, nil
 }
 
-type sessionRows struct{ done bool }
+type sessionRows struct{ done, null bool }
 
 func (r *sessionRows) Columns() []string { return []string{"v"} }
 func (r *sessionRows) Close() error      { return nil }
@@ -90,6 +93,10 @@ func (r *sessionRows) Next(dest []driver.Value) error {
 		return io.EOF
 	}
 	r.done = true
+	if r.null {
+		dest[0] = nil
+		return nil
+	}
 	dest[0] = "value"
 	return nil
 }

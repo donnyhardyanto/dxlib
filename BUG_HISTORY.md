@@ -2,6 +2,33 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-149: SQL Server key source DbSessionCurrentSetting in `databases/models` gives a sql_variant key
+
+- **Reported**: 2026-12-06, with BUG-147's fix. For `ModelDBKeySourceDbSessionCurrentSetting` on SQL Server,
+  `keyExpression` writes a bare `SESSION_CONTEXT(N'<key>')` as the key or salt expression. `SESSION_CONTEXT`
+  returns a sql_variant, and SQL Server refuses it in both places the model uses it: `ENCRYPTBYPASSPHRASE`
+  gives error 8116 (`Argument data type sql_variant is invalid for argument 1 of EncryptByPassPhrase
+  function`), and `CONCAT` for the salted hash gives error 257 (`Implicit conversion from data type
+  sql_variant to nvarchar is not allowed`). Both errors were seen on SQL Server 2022 for the same bare form
+  in `databases` and `databases/db` (BUG-148).
+- **Cause**: `databases/models/database_model_table.go` (`keyExpression`, the SQL Server branch of
+  `ModelDBKeySourceDbSessionCurrentSetting`). `databases/models/salted_hash_text_test.go` pins the bare form,
+  and the models live test leaves this key source out of its SQL Server list
+  (`databases/models/encryption_integration_test.go`), so no run covers it.
+- **Fixed**: 2026-12-06, in the commit that says `Fixes BUG-149`. The SQL Server branch writes
+  `CAST(SESSION_CONTEXT(N'<key>') AS NVARCHAR(MAX))`, the form of `databases` and `databases/db`, so one key
+  gives the same bytes in every package. `SESSION_CONTEXT` reads NULL for a setting the session does not
+  hold, and then `ENCRYPTBYPASSPHRASE` stores NULL and `CONCAT` stores the hash without its salt, with no
+  error. So `Insert` and `Update` now read each session setting the statement uses on the same executor
+  first, and refuse the statement with `MODEL_ENCRYPTION_KEY_NOT_SET`, naming the table, field, key source
+  (`db-session`) and setting. The live test runs the key source in its SQL Server list, and
+  `TestModelEncryptionSessionKeyOnLiveSQLServer` takes the key and the salt from the session one at a time:
+  on the code before the fix they failed with 8116 and 257, and they pass after it.
+  `TestModelEncryptionSessionKeyNotSetOnLiveSQLServer` checks the refusal and that nothing is written. The
+  text pin in `salted_hash_text_test.go` holds the cast form. Nothing stored changes: no row could be written
+  with this key source on SQL Server before. PostgreSQL, MariaDB and Oracle, and the other key sources, are
+  unchanged.
+
 ## BUG-144: Oracle encrypted columns are not encrypted, and the model's views cannot read them
 
 - **Reported**: 2026-12-05, with BUG-133's fix. On Oracle the model's insert and update store
