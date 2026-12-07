@@ -4,9 +4,8 @@ How to move a consumer of dxlib from an old version to a newer one, one release 
 release that changed the exported API or what a running consumer does. Releases not listed changed neither (see
 [CHANGELOG.md](CHANGELOG.md), which also names the sources and how tags are ordered).
 
-**Covered: v1.3.0 to v1.139.0, then Unreleased** (everything on `main` since v1.139.0), including the v1.27.2 to
-v1.27.12 maintenance tags. The release that follows v1.139.0 turns the `## Unreleased` section into its own version
-section. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
+**Covered: v1.3.0 to v1.140.0**, including the v1.27.2 to
+v1.27.12 maintenance tags. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
 the full text.
 
 Every section has the same parts, so it can be followed mechanically:
@@ -105,7 +104,7 @@ Signatures below are copied from the tags' own source; `...` stands for argument
 | v1.136.0 | v1.137.0 | [v1.137.0](#v11370) |
 | v1.137.0 | v1.138.0 | [v1.138.0](#v11380) |
 | v1.138.0 | v1.139.0 | [v1.139.0](#v11390) |
-| v1.139.0 | Unreleased (the next release, planned as v1.139.1) | [Unreleased](#unreleased) |
+| v1.139.0 | v1.140.0 | [v1.140.0](#v11400) |
 
 The pre-releases v1.45.0-dev to v1.47.0-dev sit on the path from v1.44.0 to v1.48.0; a consumer on v1.44.0 can go
 straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
@@ -1453,9 +1452,9 @@ Everything since v1.138.0.
   `SecureMemoryKey` and `SessionKey` as the `EncryptionColumn`), then run
   `dtx.TxEncryptOraclePlainRows(table, defs)` once in a transaction and commit.
 
-## Unreleased
+## v1.140.0
 
-Everything on `main` since v1.139.0. The release that follows turns this heading into its own version heading.
+Everything since v1.139.0.
 
 ### Oracle row keys of the encrypted selects of `databases` are lower case (BUG-154, behaviour; BUG-155, fix)
 
@@ -1501,4 +1500,4 @@ Everything on `main` since v1.139.0. The release that follows turns this heading
    section's version (`go get github.com/donnyhardyanto/dxlib@vX.Y.Z`), apply the section, then build
    (`go build ./... && go vet ./...`) and run the tests before the next bump.
 4. Do the section's data or deployment steps before deploying that version.
-5. Repeat until the latest release (v1.139.0 for the sections written here). README.md's "Behaviour changes" holds the full text of every change.
+5. Repeat until the latest release (v1.140.0 for the sections written here). README.md's "Behaviour changes" holds the full text of every change.
