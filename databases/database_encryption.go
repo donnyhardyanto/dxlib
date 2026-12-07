@@ -43,7 +43,8 @@ type EncryptionColumnDef struct {
 // ============================================================================
 
 // InsertWithEncryption inserts with encrypted columns
-// Automatically sets session keys and builds encryption expressions
+// Automatically sets session keys and builds encryption expressions.
+// On Oracle, returningFieldNames must be empty (refuseOracleReturning).
 func (dtx *DXDatabaseTx) InsertWithEncryption(
 	tableName string,
 	data utils.JSON,
@@ -51,6 +52,9 @@ func (dtx *DXDatabaseTx) InsertWithEncryption(
 	returningFieldNames []string,
 ) (sql.Result, utils.JSON, error) {
 	dbType := dtx.Database.DatabaseType
+	if err := refuseOracleReturning(dbType, "INSERT", tableName, returningFieldNames); err != nil {
+		return nil, nil, err
+	}
 
 	// Set session keys
 	if err := dtx.setEncryptionSessionKeys(encryptionColumnDefs); err != nil {
@@ -65,7 +69,8 @@ func (dtx *DXDatabaseTx) InsertWithEncryption(
 // DXDatabaseTx Encrypted Update
 // ============================================================================
 
-// UpdateWithEncryption updates with encrypted columns
+// UpdateWithEncryption updates with encrypted columns.
+// On Oracle, returningFieldNames must be empty (refuseOracleReturning).
 func (dtx *DXDatabaseTx) UpdateWithEncryption(
 	tableName string,
 	data utils.JSON,
@@ -74,6 +79,9 @@ func (dtx *DXDatabaseTx) UpdateWithEncryption(
 	returningFieldNames []string,
 ) (sql.Result, []utils.JSON, error) {
 	dbType := dtx.Database.DatabaseType
+	if err := refuseOracleReturning(dbType, "UPDATE", tableName, returningFieldNames); err != nil {
+		return nil, nil, err
+	}
 
 	// Set session keys
 	if err := dtx.setEncryptionSessionKeys(encryptionColumnDefs); err != nil {
@@ -592,6 +600,23 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 // ============================================================================
 
 // checkEncryptedNames refuses any name that is not an identifier of the engine.
+// refuseOracleReturning refuses RETURNING field names for an encrypted INSERT
+// or UPDATE on Oracle before anything is sent (BUG-156). Oracle has no
+// RETURNING that gives a result set: it returns DML values only into typed out
+// binds (RETURNING ... INTO), and the driver takes one row per statement (an
+// update of two rows fails with "more than one row affected with return
+// clause", an array out bind with ORA-01484). These statements know only the
+// field names, not their types, and an update may change many rows.
+func refuseOracleReturning(dbType base.DXDatabaseType, statement, tableName string, returningFieldNames []string) error {
+	if dbType != base.DXDatabaseTypeOracle || len(returningFieldNames) == 0 {
+		return nil
+	}
+	return errors.Errorf("ENCRYPTED_%s_RETURNING_NOT_SUPPORTED_ON_ORACLE: table %q, engine %s, RETURNING fields %s: "+
+		"Oracle returns DML values only through typed out binds (RETURNING ... INTO), one row per statement; "+
+		"nothing was sent: call it without RETURNING fields and read the row with SelectWithEncryption in the same transaction",
+		statement, tableName, dbType, strings.Join(returningFieldNames, ", "))
+}
+
 // The encrypted statements write table, column, WHERE and RETURNING names into
 // the SQL as they are, so a key taken from a request body must not carry SQL.
 func checkEncryptedNames(dbType base.DXDatabaseType, what string, names ...string) error {

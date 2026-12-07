@@ -37,6 +37,13 @@ release.
   `SelectOneWithEncryption`, and `SelectWithEncryption` with a limit, failed on Oracle with `ORA-03049` and could not
   run on SQL Server. Now: `offset 0 rows fetch next n rows only` on Oracle and SQL Server (after `order by (select
   null)` on SQL Server when the caller gives no order), ` limit n offset 0` on PostgreSQL and MariaDB. Nothing to do.
+- **BUG-156: encrypted insert and update with RETURNING fields are refused on Oracle.** Before:
+  `DXDatabaseTx.InsertWithEncryption` and `UpdateWithEncryption` with RETURNING field names sent
+  `... RETURNING <fields>` and failed in the driver with `incorrect array type`. Now: on Oracle both refuse
+  RETURNING fields before anything is sent, with an error that names the table and the engine. Oracle returns DML
+  values only into typed out binds, one row per statement. Affected: Oracle callers that pass RETURNING fields;
+  those calls never worked. Do: pass `nil` and read the row with `SelectWithEncryption` in the same transaction.
+  Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.138.0
 

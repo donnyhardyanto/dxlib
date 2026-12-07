@@ -1471,6 +1471,25 @@ Everything on `main` since v1.139.0. The release that follows turns this heading
 - **Before**: `rows, _ := dtx.SelectWithEncryption("t", []string{"id"}, defs, where, nil, nil); name := rows[0]["NAME"]`
   on Oracle; `dtx.SelectOneWithEncryption(...)` failed with `ENCRYPTED_SELECT_ERROR: ORA-03049`.
 - **After**: `name := rows[0]["name"]` (the alias in lower case); `SelectOneWithEncryption` returns the row.
+
+### Oracle encrypted insert and update with RETURNING fields of `databases` (BUG-156, behaviour)
+
+- **What changed**: on Oracle, `DXDatabaseTx.InsertWithEncryption` and `UpdateWithEncryption` with a non-empty
+  `returningFieldNames` return `ENCRYPTED_INSERT_RETURNING_NOT_SUPPORTED_ON_ORACLE` or
+  `ENCRYPTED_UPDATE_RETURNING_NOT_SUPPORTED_ON_ORACLE`, naming the table, the engine and the fields, before any
+  statement is sent (the session keys are not set either).
+- **Who is affected**: Oracle callers that pass RETURNING field names to these two calls. Those calls never worked
+  on Oracle: the statement failed in the driver with `ENCRYPTED_INSERT_RETURNING_ERROR` or
+  `ENCRYPTED_UPDATE_RETURNING_ERROR: incorrect array type`. Calls without RETURNING fields, and every other
+  engine, are not affected.
+- **How to detect it**: search for `InsertWithEncryption(` and `UpdateWithEncryption(` calls with a last argument
+  that is not `nil` or empty, in code that runs on Oracle; or the new error names in the logs.
+- **Before**: `_, row, err := dtx.InsertWithEncryption("sales.people", data, defs, []string{"id"})` failed on
+  Oracle with `ENCRYPTED_INSERT_RETURNING_ERROR: incorrect array type`.
+- **After**: the same call fails at once with `ENCRYPTED_INSERT_RETURNING_NOT_SUPPORTED_ON_ORACLE`. Pass `nil` and
+  read the row in the same transaction: `dtx.InsertWithEncryption("sales.people", data, defs, nil)`, then
+  `dtx.SelectOneWithEncryption("sales.people", []string{"id"}, defs, utils.JSON{"id": id})` with a key you know;
+  on Oracle its keys are lower case (BUG-154 above).
 - **Data or deployment steps**: none.
 
 ## Upgrade checklist

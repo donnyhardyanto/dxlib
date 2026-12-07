@@ -49,6 +49,11 @@ that follows turns this heading into its own version heading.
   wrote ` LIMIT n` for every engine: `SelectOneWithEncryption`, and `SelectWithEncryption` with a limit, failed on
   Oracle with `ORA-03049` and could not run on SQL Server. PostgreSQL and MariaDB get ` limit n offset 0`, the same
   rows (BUG-155).
+- Changed (behaviour, Oracle): `DXDatabaseTx.InsertWithEncryption` and `UpdateWithEncryption` of `databases` with
+  RETURNING field names are refused on Oracle before anything is sent
+  (`ENCRYPTED_INSERT_RETURNING_NOT_SUPPORTED_ON_ORACLE`, `ENCRYPTED_UPDATE_RETURNING_NOT_SUPPORTED_ON_ORACLE`, with
+  the table and the engine); before, the statement went to the driver and failed with `incorrect array type`.
+  Without RETURNING fields, and on other engines, nothing changes (BUG-156).
 
 ## v1.139.0 (2026-12-07)
 

@@ -3,16 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-156: `databases` encrypted insert and update with RETURNING fields are likely invalid on Oracle (not yet run)
-
-- **Reported**: 2026-12-07, found by reading the code while fixing BUG-151; not run on Oracle yet, so not
-  confirmed. `DXDatabaseTx.InsertWithEncryption` and `UpdateWithEncryption` with RETURNING field names append
-  ` RETURNING <fields>` and read the result as a row (`QueryRowx`). Oracle has no RETURNING that returns a result
-  set: it takes `RETURNING ... INTO` with out binds only.
-- **Cause**: `databases/database_encryption.go`, the insert and update builders (the `RETURNING` clause).
-- **To do**: first run both with RETURNING fields on a live Oracle to confirm. If it fails, build the Oracle form
-  with out binds (`RETURNING ... INTO :n`, `sql.Out`), or refuse RETURNING fields on Oracle with an error that
-  names the table and the engine.
 
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 

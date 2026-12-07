@@ -2,6 +2,31 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-156: `databases` encrypted insert and update with RETURNING fields fail on Oracle
+
+- **Reported**: 2026-12-07, found by reading the code while fixing BUG-151. `DXDatabaseTx.InsertWithEncryption`
+  and `UpdateWithEncryption` with RETURNING field names append ` RETURNING <fields>` and read the result as a row
+  (`QueryRowx`, `Queryx`). Oracle has no RETURNING that returns a result set: it takes `RETURNING ... INTO` with
+  out binds only.
+- **Confirmed**: 2026-12-07, on a live Oracle Free 23.26 (`databases/models/testdata/integration/run.sh`), as the
+  application user, with the live test `TestDatabasesOracleEncryptedReturningOnLive` on the code before the fix:
+  the insert failed with `ENCRYPTED_INSERT_RETURNING_ERROR: incorrect array type` and the update with
+  `ENCRYPTED_UPDATE_RETURNING_ERROR: incorrect array type` (the go-ora driver's error).
+- **Why not out binds**: a probe in the same run showed the driver's out binds (`sql.Out`) give back one row
+  (an `int64`, a RAW as `[]byte`), but an update of two rows fails with `more than one row affected with return
+  clause`, and a slice destination with `ORA-01484: arrays can only be bound to PL/SQL statements`.
+  `UpdateWithEncryption` returns every changed row, and these statements know only the field names, not their
+  types, so out binds cannot keep that contract.
+- **Cause**: `databases/database_encryption.go`, the insert and update builders (the `RETURNING` clause).
+- **Fixed**: 2026-12-07, in the commit that says `Fixes BUG-156`. On Oracle, `InsertWithEncryption` and
+  `UpdateWithEncryption` refuse RETURNING field names before anything is sent, with
+  `ENCRYPTED_INSERT_RETURNING_NOT_SUPPORTED_ON_ORACLE` or `ENCRYPTED_UPDATE_RETURNING_NOT_SUPPORTED_ON_ORACLE`, the
+  table, the engine and the fields; without RETURNING fields they work as before, and other engines are not
+  changed. `TestOracleEncryptedReturningRefused` checks the refusal and that nothing is sent;
+  the live test checks the refusal, that the refused insert and update write nothing, and that both work without
+  RETURNING fields. The same `RETURNING` clause in the `tables` package's encrypted insert and update is not
+  changed here.
+
 ## BUG-155: `databases` encrypted select with a limit fails on Oracle with ORA-03049
 
 - **Reported**: 2026-12-07, seen in the same live Oracle run as BUG-154. `DXDatabaseTx.SelectOneWithEncryption`,

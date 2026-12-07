@@ -68,3 +68,43 @@ func TestTxEncryptOraclePlainRowsRefusals(t *testing.T) {
 		t.Errorf("the refused steps sent %v", calls)
 	}
 }
+
+// BUG-156: on Oracle an encrypted insert or update with RETURNING fields is
+// refused before anything is sent, with the table and the engine named; on the
+// other engines and without RETURNING fields it is not.
+func TestOracleEncryptedReturningRefused(t *testing.T) {
+	sqldb, rec := fakesql.Open("oracle", func(string, []driver.NamedValue) fakesql.Result { return fakesql.Result{RowsAffected: 1} })
+	defer func() { _ = sqldb.Close() }()
+	tx, err := sqldb.Beginx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	defs := []EncryptionColumnDef{{FieldName: "name_enc", DataFieldName: "name", EncryptionKeyDef: &EncryptionKeyDef{SecureMemoryKey: "not-stored", SessionKey: "app.encryption_key"}}}
+	ora := &DXDatabaseTx{Tx: tx, Database: &DXDatabase{DatabaseType: base.DXDatabaseTypeOracle}}
+
+	_, _, err = ora.InsertWithEncryption("sales.people", map[string]any{"id": 1, "name": "x"}, defs, []string{"id"})
+	for _, want := range []string{"ENCRYPTED_INSERT_RETURNING_NOT_SUPPORTED_ON_ORACLE", `"sales.people"`, "engine oracle", "RETURNING fields id"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("InsertWithEncryption with RETURNING on Oracle: %v; want it to name %s", err, want)
+		}
+	}
+	_, _, err = ora.UpdateWithEncryption("sales.people", map[string]any{"name": "x"}, defs, map[string]any{"id": 1}, []string{"id", "name_hash"})
+	for _, want := range []string{"ENCRYPTED_UPDATE_RETURNING_NOT_SUPPORTED_ON_ORACLE", `"sales.people"`, "engine oracle", "RETURNING fields id, name_hash"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("UpdateWithEncryption with RETURNING on Oracle: %v; want it to name %s", err, want)
+		}
+	}
+	if calls := rec.Calls(); len(calls) != 0 {
+		t.Errorf("the refused statements sent %v", calls)
+	}
+
+	for _, typ := range []base.DXDatabaseType{base.DXDatabaseTypePostgreSQL, base.DXDatabaseTypeSQLServer, base.DXDatabaseTypeMariaDB} {
+		if err := refuseOracleReturning(typ, "INSERT", "t", []string{"id"}); err != nil {
+			t.Errorf("%s: %v; want no refusal", typ, err)
+		}
+	}
+	if err := refuseOracleReturning(base.DXDatabaseTypeOracle, "UPDATE", "t", nil); err != nil {
+		t.Errorf("Oracle without RETURNING fields: %v; want no refusal", err)
+	}
+}
