@@ -599,7 +599,6 @@ func (dtx *DXDatabaseTx) executeEncryptedSelect(
 // Internal: Name Checks
 // ============================================================================
 
-// checkEncryptedNames refuses any name that is not an identifier of the engine.
 // refuseOracleReturning refuses RETURNING field names for an encrypted INSERT
 // or UPDATE on Oracle before anything is sent (BUG-156). Oracle has no
 // RETURNING that gives a result set: it returns DML values only into typed out
@@ -617,6 +616,7 @@ func refuseOracleReturning(dbType base.DXDatabaseType, statement, tableName stri
 		statement, tableName, dbType, strings.Join(returningFieldNames, ", "))
 }
 
+// checkEncryptedNames refuses any name that is not an identifier of the engine.
 // The encrypted statements write table, column, WHERE and RETURNING names into
 // the SQL as they are, so a key taken from a request body must not carry SQL.
 func checkEncryptedNames(dbType base.DXDatabaseType, what string, names ...string) error {

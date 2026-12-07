@@ -1471,6 +1471,7 @@ Everything on `main` since v1.139.0. The release that follows turns this heading
 - **Before**: `rows, _ := dtx.SelectWithEncryption("t", []string{"id"}, defs, where, nil, nil); name := rows[0]["NAME"]`
   on Oracle; `dtx.SelectOneWithEncryption(...)` failed with `ENCRYPTED_SELECT_ERROR: ORA-03049`.
 - **After**: `name := rows[0]["name"]` (the alias in lower case); `SelectOneWithEncryption` returns the row.
+- **Data or deployment steps**: none.
 
 ### Oracle encrypted insert and update with RETURNING fields of `databases` (BUG-156, behaviour)
 
