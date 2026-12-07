@@ -115,7 +115,7 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   - "There are problems with file encoding in the source code". Locally every tracked text file is valid
     UTF-8 without a byte-order mark; the only suspect bytes are U+FFFD characters, which the scanner
     reports for any decoded replacement character. Two Go sources held one literally and now write the same
-    string as `�` (commit 63217e1). Two files cannot change: the golden
+    string as `\uFFFD` (commit 63217e1). Two files cannot change: the golden
     `utils/xlsx/testdata/utilsxlsx-writer.golden.json` (lines 31 and 61, made by `testdata/goldens/run.sh`)
     and the vendored `js/k6/libs/crypto-js-4.2.0/docs/QuickStartGuide.wiki` (line 116, upstream text). The
     root `.sonarcloud.properties` (read by automatic analysis from the default branch) sets
