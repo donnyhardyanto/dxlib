@@ -160,6 +160,20 @@ type DXAPI struct {
 	// that can read the answer reads the Cookie header, HttpOnly or not.
 	// oam.Ping never echoes the request, whatever this says.
 	EchoRawRequest bool
+	// OuterMiddleware, when set, wraps the whole request multiplexer: the
+	// server's handler becomes OuterMiddleware(mux), so it sees every request
+	// before dxlib or Go's ServeMux answers anything. That includes the 200
+	// dxlib gives every OPTIONS request, the redirect the ServeMux gives a path
+	// it cleans ("//x", "/a/../b") or a subtree path without its slash ("/ui"
+	// when "/ui/" is registered), the ServeMux's 404, and "OPTIONS *", which
+	// the server then hands to this handler instead of answering it itself. A
+	// guard that refuses by client address or Host name goes here, so no
+	// request is answered before it refuses. It is read once, by
+	// StartAndWait: set it before the API starts (before StartAll); a change
+	// after that has no effect. The guard runs before routing, so r.Pattern
+	// is still empty. Returning a nil handler makes StartAndWait fail with
+	// OUTER_MIDDLEWARE_RETURNED_NIL. nil keeps the server as before.
+	OuterMiddleware func(next http.Handler) http.Handler
 }
 
 var SpecFormat = "MarkDown"
