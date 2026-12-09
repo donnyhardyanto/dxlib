@@ -6,8 +6,8 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 
 ## Coverage and sources
 
-- **Covered: v1.3.0 to v1.140.0** (all 180 tags, including the v1.27.2 to v1.27.12
-  maintenance tags), plus `## Unreleased` for everything on `main` since v1.140.0.
+- **Covered: v1.3.0 to v1.141.0** (all 181 tags, including the v1.27.2 to v1.27.12
+  maintenance tags).
 - **Order**: tags are ordered by the date of the commit they point to, and tags on the same commit or the same day
   by version number. Up to v1.93.1 every tag is lightweight, so the commit date is the only date it carries; from
   v1.94.0 most tags are annotated, and their commit date is used too (the tag date differs only for v1.94.0, tagged
@@ -35,10 +35,9 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 - A section that says "no breaking change recorded" lists what was checked. "Same commit as vX" means the two tags
   point at one commit, so nothing changed.
 
-## Unreleased
+## v1.141.0 (2026-12-09)
 
-Everything on `main` since v1.140.0; the next release is planned as v1.140.1 (1.140.1-dev until then). The release
-that follows turns this heading into its own version heading.
+Everything since v1.140.0.
 
 - Added (api, security): `DXAPI.OuterMiddleware func(next http.Handler) http.Handler`. When set before the API starts,
   the server's handler is `OuterMiddleware(mux)`, so a guard that refuses by client address or Host name sees every
