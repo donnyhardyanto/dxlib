@@ -4,8 +4,9 @@ How to move a consumer of dxlib from an old version to a newer one, one release 
 release that changed the exported API or what a running consumer does. Releases not listed changed neither (see
 [CHANGELOG.md](CHANGELOG.md), which also names the sources and how tags are ordered).
 
-**Covered: v1.3.0 to v1.141.0**, including the v1.27.2 to
-v1.27.12 maintenance tags. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
+**Covered: v1.3.0 to v1.141.0, then Unreleased** (everything on `main` since v1.141.0), including the v1.27.2 to
+v1.27.12 maintenance tags. The release that follows v1.141.0 turns the `## Unreleased` section into its own version
+section. For the behaviour changes of v1.137.0 that are not breaking in code, README.md ("Behaviour changes") holds
 the full text.
 
 Every section has the same parts, so it can be followed mechanically:
@@ -106,6 +107,7 @@ Signatures below are copied from the tags' own source; `...` stands for argument
 | v1.138.0 | v1.139.0 | [v1.139.0](#v11390) |
 | v1.139.0 | v1.140.0 | [v1.140.0](#v11400) |
 | v1.140.0 | v1.141.0 | none: no breaking change recorded |
+| v1.141.0 | Unreleased (the next release, planned as v1.141.1) | [Unreleased](#unreleased) |
 
 The pre-releases v1.45.0-dev to v1.47.0-dev sit on the path from v1.44.0 to v1.48.0; a consumer on v1.44.0 can go
 straight to v1.48.0 by applying the v1.47.0-dev and v1.48.0 sections together.
@@ -1492,6 +1494,12 @@ Everything since v1.139.0.
   `dtx.SelectOneWithEncryption("sales.people", []string{"id"}, defs, utils.JSON{"id": id})` with a key you know;
   on Oracle its keys are lower case (BUG-154 above).
 - **Data or deployment steps**: none.
+
+## Unreleased
+
+Everything on `main` since v1.141.0. The release that follows turns this heading into its own version heading.
+
+No breaking or behaviour change recorded yet.
 
 ## Upgrade checklist
 
