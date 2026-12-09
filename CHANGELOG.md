@@ -42,9 +42,11 @@ that follows turns this heading into its own version heading.
 
 - Added (api, security): `DXAPI.OuterMiddleware func(next http.Handler) http.Handler`. When set before the API starts,
   the server's handler is `OuterMiddleware(mux)`, so a guard that refuses by client address or Host name sees every
-  request before anything is answered: the 200 dxlib's CORS middleware gives every OPTIONS request, the ServeMux's
-  redirects (`/ui` with `/ui/` registered, `//x`, `/a/../b`) and 404, and `OPTIONS *`, which net/http then hands to
-  the guard instead of answering 200 itself (`http.Server.DisableGeneralOptionsHandler`). A guard that returns a nil
+  request net/http hands to the server's handler before dxlib or the ServeMux answers it: the 200 dxlib's CORS
+  middleware gives every OPTIONS request, the ServeMux's redirects (`/ui` with `/ui/` registered, `//x`, `/a/../b`)
+  and 404, and `OPTIONS *`, which net/http then hands to the guard instead of answering 200 itself
+  (`http.Server.DisableGeneralOptionsHandler`). What net/http refuses before any handler (a failed TLS handshake, an
+  unparsable request, HTTP/1.1 without Host, headers too large) still does not reach the guard. A guard that returns a nil
   handler makes `StartAndWait` fail with `OUTER_MIDDLEWARE_RETURNED_NIL`. With the field nil (the default) nothing
   changes (BUG-157).
 

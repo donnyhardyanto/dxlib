@@ -23,7 +23,10 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   changes nothing. `TestOuterMiddlewareAnswersBeforeTheMux` checks that each of these requests from a refused
   client gets the guard's 403 and no `Location`, and that a client let through is served as before;
   `TestOuterMiddlewareNilKeepsTheServer` that the server without a guard answers as it did;
-  `TestOuterMiddlewareReturningNilRefusesTheStart` the refused start.
+  `TestOuterMiddlewareReturningNilRefusesTheStart` the refused start; `TestOuterMiddlewareAnswersFirstWithOtelOn`
+  that tracing wraps the guard, not the bare mux. What net/http refuses before any handler (a failed TLS handshake,
+  an unparsable request, HTTP/1.1 without Host, headers too large) still never reaches the guard;
+  `TestOuterMiddlewareDoesNotSeeWhatNetHTTPRefuses` shows it for a request without Host.
 
 ## BUG-156: `databases` encrypted insert and update with RETURNING fields fail on Oracle
 

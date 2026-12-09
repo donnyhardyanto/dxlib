@@ -167,8 +167,11 @@ type DXAPI struct {
 	// it cleans ("//x", "/a/../b") or a subtree path without its slash ("/ui"
 	// when "/ui/" is registered), the ServeMux's 404, and "OPTIONS *", which
 	// the server then hands to this handler instead of answering it itself. A
-	// guard that refuses by client address or Host name goes here, so no
-	// request is answered before it refuses. It is read once, by
+	// guard that refuses by client address or Host name goes here, so neither
+	// dxlib nor the ServeMux answers a request before it refuses. What net/http
+	// refuses before calling any handler (a failed TLS handshake, an
+	// unparsable request, HTTP/1.1 without Host, headers too large) never
+	// reaches it. It is read once, by
 	// StartAndWait: set it before the API starts (before StartAll); a change
 	// after that has no effect. The guard runs before routing, so r.Pattern
 	// is still empty. Returning a nil handler makes StartAndWait fail with

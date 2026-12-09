@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/donnyhardyanto/dxlib/core"
 	"github.com/donnyhardyanto/dxlib/utils"
 	utilsHttp "github.com/donnyhardyanto/dxlib/utils/http"
 	"golang.org/x/sync/errgroup"
@@ -89,23 +90,28 @@ func outerDo(t *testing.T, method, url string, allowed bool) outerAnswer {
 // outerOptionsStar sends "OPTIONS *", which http.NewRequest cannot express.
 func outerOptionsStar(t *testing.T, address string, allowed bool) outerAnswer {
 	t.Helper()
+	request := "OPTIONS * HTTP/1.1\r\nHost: " + address + "\r\n"
+	if allowed {
+		request += outerGuardHeader + ": allowed\r\n"
+	}
+	return outerRaw(t, address, request+"Connection: close\r\n\r\n")
+}
+
+// outerRaw writes one request as given and reads the answer.
+func outerRaw(t *testing.T, address, request string) outerAnswer {
+	t.Helper()
 	conn, err := net.DialTimeout("tcp", address, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-	request := "OPTIONS * HTTP/1.1\r\nHost: " + address + "\r\n"
-	if allowed {
-		request += outerGuardHeader + ": allowed\r\n"
-	}
-	request += "Connection: close\r\n\r\n"
 	if _, err := io.WriteString(conn, request); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {
-		t.Fatalf("OPTIONS *: %v", err)
+		t.Fatalf("%q: %v", request, err)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
@@ -152,6 +158,44 @@ func TestOuterMiddlewareAnswersBeforeTheMux(t *testing.T) {
 	// "OPTIONS *" let through reaches the ServeMux, which answers 400 to it.
 	if got := outerOptionsStar(t, a.Address, true); got.code != http.StatusBadRequest {
 		t.Errorf("OPTIONS * let through: %+v, want the ServeMux's 400", got)
+	}
+}
+
+// With OpenTelemetry on, tracing wraps the guard, not the bare mux: the guard
+// still answers first.
+func TestOuterMiddlewareAnswersFirstWithOtelOn(t *testing.T) {
+	saved := core.IsOtelEnabled
+	core.IsOtelEnabled = true
+	t.Cleanup(func() { core.IsOtelEnabled = saved })
+	var seen atomic.Int64
+	a := openAPIStartAPI(t, "outer-middleware-otel", outerMiddlewareDefine(outerGuard(&seen)))
+	base := "http://" + a.Address
+
+	for _, c := range []struct{ method, path string }{{"OPTIONS", "/members"}, {"GET", "/ui"}, {"GET", "//members"}} {
+		if got := outerDo(t, c.method, base+c.path, false); got.code != http.StatusForbidden || got.guard != "refused" || got.location != "" {
+			t.Errorf("%s %s from a refused client with otel on: %+v, want the guard's 403", c.method, c.path, got)
+		}
+	}
+	if got := outerDo(t, "GET", base+"/members", true); got.code != http.StatusOK {
+		t.Errorf("GET /members let through with otel on: %+v, want 200", got)
+	}
+	if seen.Load() != 4 {
+		t.Errorf("the guard saw %d requests, want 4", seen.Load())
+	}
+}
+
+// net/http refuses a request it cannot parse before any handler runs, the
+// guard included: an HTTP/1.1 request without a Host header gets its 400.
+// The documentation names this limit.
+func TestOuterMiddlewareDoesNotSeeWhatNetHTTPRefuses(t *testing.T) {
+	var seen atomic.Int64
+	a := openAPIStartAPI(t, "outer-middleware-malformed", outerMiddlewareDefine(outerGuard(&seen)))
+	got := outerRaw(t, a.Address, "GET /members HTTP/1.1\r\nConnection: close\r\n\r\n")
+	if got.code != http.StatusBadRequest || got.guard != "" {
+		t.Errorf("HTTP/1.1 without Host: %+v, want net/http's own 400", got)
+	}
+	if seen.Load() != 0 {
+		t.Errorf("the guard saw %d requests, want 0", seen.Load())
 	}
 }
 
