@@ -2,6 +2,29 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-157: `api` answers OPTIONS requests and ServeMux redirects before a project's own check can refuse them
+
+- **Reported**: 2026-12-09, by a consumer that refuses requests by client address or Host name in its own handlers.
+  `DXAPI.StartAndWait` (v1.140.0) gives the `http.Server` the bare ServeMux (or OpenTelemetry around it). Four kinds
+  of request are answered before any endpoint or raw handler runs: every OPTIONS request gets 200 from the CORS
+  middleware, with the CORS headers; a subtree path without its slash (`/ui` with `/ui/` registered) and a path the
+  ServeMux cleans (`//x`, `/a/../b`) get a redirect; a path with no route gets the ServeMux's 404; and `OPTIONS *`
+  gets 200 from net/http itself. Such a consumer cannot refuse them: no 403, no security headers of its own, no
+  record of the off-spec request.
+- **Cause**: `api/api.go`, `StartAndWait`: no way to put a handler in front of the mux.
+- **Confirmed**: 2026-12-09, with the tests of `api/api_outer_middleware_test.go` at the commit before the fix:
+  a guard in `DXAPI.OuterMiddleware` saw none of these requests, and each got the server's own answer (200, a
+  redirect with its `Location`, or 404) instead of the guard's 403.
+- **Fixed**: 2026-12-09, in the commit that says `Fixes BUG-157`. `DXAPI.OuterMiddleware func(next http.Handler)
+  http.Handler`, set before the API starts, makes the server's handler `OuterMiddleware(mux)` (OpenTelemetry, when
+  on, wraps that, so a refused request is still traced), and with it set `http.Server.DisableGeneralOptionsHandler`
+  is on, so `OPTIONS *` reaches the guard as well. A guard that returns a nil handler makes `StartAndWait` fail
+  with `OUTER_MIDDLEWARE_RETURNED_NIL`, since a nil handler would serve `http.DefaultServeMux`. nil, the default,
+  changes nothing. `TestOuterMiddlewareAnswersBeforeTheMux` checks that each of these requests from a refused
+  client gets the guard's 403 and no `Location`, and that a client let through is served as before;
+  `TestOuterMiddlewareNilKeepsTheServer` that the server without a guard answers as it did;
+  `TestOuterMiddlewareReturningNilRefusesTheStart` the refused start.
+
 ## BUG-156: `databases` encrypted insert and update with RETURNING fields fail on Oracle
 
 - **Reported**: 2026-12-07, found by reading the code while fixing BUG-151. `DXDatabaseTx.InsertWithEncryption`

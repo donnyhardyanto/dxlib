@@ -865,14 +865,27 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 
 	mux := http.NewServeMux()
 	var httpHandler http.Handler = mux
+	if a.OuterMiddleware != nil {
+		// The guard wraps the mux itself, so nothing the mux, the CORS
+		// middleware or a route answers reaches a client the guard refuses.
+		httpHandler = a.OuterMiddleware(mux)
+		if httpHandler == nil {
+			return errors.Errorf("OUTER_MIDDLEWARE_RETURNED_NIL:API=%s: DXAPI.OuterMiddleware returned a nil handler, so the server would fall back to http.DefaultServeMux; return a handler that calls next or refuses, then start the API again", a.NameId)
+		}
+	}
 	if core.IsOtelEnabled {
-		httpHandler = otelhttp.NewHandler(mux, a.NameId)
+		// Tracing stays outermost: it answers nothing, and a request the guard
+		// refuses is still traced.
+		httpHandler = otelhttp.NewHandler(httpHandler, a.NameId)
 	}
 	a.HTTPServer = &http.Server{
 		Addr:         a.Address,
 		Handler:      httpHandler,
 		WriteTimeout: time.Duration(a.WriteTimeoutSec) * time.Second,
 		ReadTimeout:  time.Duration(a.ReadTimeoutSec) * time.Second,
+		// "OPTIONS *" is answered by net/http itself unless this is set; with a
+		// guard it goes to the guard like every other request.
+		DisableGeneralOptionsHandler: a.OuterMiddleware != nil,
 	}
 	tlsEnabled := a.TLS != nil && a.TLS.Config != nil
 	if tlsEnabled {

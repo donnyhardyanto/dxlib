@@ -40,7 +40,13 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 Everything on `main` since v1.140.0; the next release is planned as v1.140.1 (1.140.1-dev until then). The release
 that follows turns this heading into its own version heading.
 
-- No change recorded yet.
+- Added (api, security): `DXAPI.OuterMiddleware func(next http.Handler) http.Handler`. When set before the API starts,
+  the server's handler is `OuterMiddleware(mux)`, so a guard that refuses by client address or Host name sees every
+  request before anything is answered: the 200 dxlib's CORS middleware gives every OPTIONS request, the ServeMux's
+  redirects (`/ui` with `/ui/` registered, `//x`, `/a/../b`) and 404, and `OPTIONS *`, which net/http then hands to
+  the guard instead of answering 200 itself (`http.Server.DisableGeneralOptionsHandler`). A guard that returns a nil
+  handler makes `StartAndWait` fail with `OUTER_MIDDLEWARE_RETURNED_NIL`. With the field nil (the default) nothing
+  changes (BUG-157).
 
 ## v1.140.0 (2026-12-07)
 

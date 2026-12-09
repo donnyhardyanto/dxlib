@@ -3,19 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-157: `api` answers OPTIONS requests and ServeMux redirects before a project's own check can refuse them
-
-- **Reported**: 2026-12-09, by a consumer that refuses requests by client address or Host name in its own handlers.
-  `DXAPI.StartAndWait` (v1.140.0) gives the `http.Server` the bare ServeMux (or OpenTelemetry around it). Four kinds
-  of request are answered before any endpoint or raw handler runs: every OPTIONS request gets 200 from the CORS
-  middleware, with the CORS headers; a subtree path without its slash (`/ui` with `/ui/` registered) and a path the
-  ServeMux cleans (`//x`, `/a/../b`) get a redirect; a path with no route gets the ServeMux's 404; and `OPTIONS *`
-  gets 200 from net/http itself. Such a consumer cannot refuse them: no 403, no security headers of its own, no
-  record of the off-spec request.
-- **Cause**: `api/api.go`, `StartAndWait`: no way to put a handler in front of the mux.
-- **To do**: an exported `DXAPI` field that wraps the whole mux, set before the API starts; nil keeps today's
-  server. `OPTIONS *` must reach it too.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
