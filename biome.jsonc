@@ -1,0 +1,23 @@
+{
+    "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+    "files": {
+        "includes": [
+            "**",
+            // Vendored third-party code, kept in its upstream form: crypto-js 4.2.0, and nacl.js (tweetnacl-js, its random source switched to k6/crypto).
+            "!js/k6/libs",
+            // Generated: the SBOM records written by the release step for each tag.
+            "!sbom"
+        ]
+    },
+    "formatter": {
+        // The style the hand-written JavaScript already uses, so the format change stays small.
+        "indentStyle": "space",
+        "indentWidth": 4,
+        "lineWidth": 120
+    },
+    "javascript": {
+        "formatter": {
+            "quoteStyle": "single"
+        }
+    }
+}
