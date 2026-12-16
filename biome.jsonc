@@ -3,9 +3,9 @@
     "files": {
         "includes": [
             "**",
-            // Vendored third-party code, kept in its upstream form: crypto-js 4.2.0, and nacl.js (tweetnacl-js, its random source switched to k6/crypto).
+            // Vendored third-party code, not formatted here: crypto-js 4.2.0, and nacl.js (tweetnacl-js adapted for k6).
             "!js/k6/libs",
-            // Generated: the SBOM records written by the release step for each tag.
+            // Generated: the SBOM records the release step writes for each tag (JSON, which the code gate does not check; left out for editors and plain biome runs).
             "!sbom"
         ]
     },
