@@ -11,7 +11,7 @@ const dxlib = {};
                 const clonedResponse = response.clone();
                 responseBody = await clonedResponse.json();
             } catch (e) {
-                responseBody = {reason: 'RESPONSE_BODY_NOT_JSON', reason_message: e.message};
+                responseBody = { reason: 'RESPONSE_BODY_NOT_JSON', reason_message: e.message };
             }
             console.error('=== API Error Response ===');
             console.error('URL:', response.url);
@@ -50,17 +50,16 @@ const dxlib = {};
     }
 
     async function api(client, url, jsonRequestData, asserted) {
-        if ((jsonRequestData === null) || (jsonRequestData === undefined) || (jsonRequestData === "")) {
+        if (jsonRequestData === null || jsonRequestData === undefined || jsonRequestData === '') {
             jsonRequestData = {};
         }
         let bodyAsString = JSON.stringify(jsonRequestData);
 
-
         let headers = {
             'Content-Type': 'application/json',
-        }
-        if (client.sessionKey !== "") {
-            headers["Authorization"] = `Bearer ${client.sessionKey}`;
+        };
+        if (client.sessionKey !== '') {
+            headers['Authorization'] = `Bearer ${client.sessionKey}`;
         }
         let response = await fetch(client.APIAddress + url, {
             method: 'POST',
@@ -74,7 +73,7 @@ const dxlib = {};
     }
 
     async function postJSON(client, url, headers, jsonRequestData, asserted) {
-        if ((jsonRequestData === null) || (jsonRequestData === undefined) || (jsonRequestData === "")) {
+        if (jsonRequestData === null || jsonRequestData === undefined || jsonRequestData === '') {
             jsonRequestData = {};
         }
         let bodyAsString = JSON.stringify(jsonRequestData);
@@ -82,7 +81,7 @@ const dxlib = {};
         if (headers == null) {
             headers = {
                 'Content-Type': 'application/json',
-            }
+            };
         }
 
         let response = await fetch(client.APIAddress + url, {
@@ -97,19 +96,19 @@ const dxlib = {};
     }
 
     async function apiUpload(client, url, content_type, parameters, fileContent, asserted) {
-        if ((parameters === null) || (parameters === undefined)) {
-            parameters = "";
+        if (parameters === null || parameters === undefined) {
+            parameters = '';
         }
         let headers = {
             'Content-Type': content_type,
-        }
+        };
         if (client.sessionKey !== null) {
-            if (client.sessionKey !== "") {
-                headers["Authorization"] = `Bearer ${client.sessionKey}`;
+            if (client.sessionKey !== '') {
+                headers['Authorization'] = `Bearer ${client.sessionKey}`;
             }
         }
-        if (parameters !== "") {
-            headers["X-Var"] = JSON.stringify(parameters);
+        if (parameters !== '') {
+            headers['X-Var'] = JSON.stringify(parameters);
         }
         let response = await http.post(client.APIAddress + url, fileContent, {
             headers: headers,
@@ -120,7 +119,6 @@ const dxlib = {};
         return response;
     }
 
-
     // Helper function definition for converting Base64 to Hex string.
     // It uses codePointAt(0) to correctly handle all binary characters (which shouldn't be
     // surrogate pairs in this binary context, but it satisfies the SonarQube rule and avoids issues).
@@ -129,11 +127,8 @@ const dxlib = {};
         const binaryString = atob(b64);
 
         // Uses codePointAt(0) to extract the character code safely, then converts to hex
-        return Array.from(binaryString, char =>
-            char.codePointAt(0).toString(16).padStart(2, '0')
-        ).join('');
+        return Array.from(binaryString, (char) => char.codePointAt(0).toString(16).padStart(2, '0')).join('');
     }
-
 
     function toUint8Array(data) {
         // If already a Uint8Array, return it
@@ -184,7 +179,7 @@ const dxlib = {};
         Length;
 
         constructor(value) {
-            this.setValue(value)
+            this.setValue(value);
         }
 
         static unmarshalBinary(data) {
@@ -204,35 +199,35 @@ const dxlib = {};
             if (!Array.isArray(lvs)) {
                 lvs = [lvs];
             }
-            let totalLength = 0
+            let totalLength = 0;
             let lvAsBytesArray = [];
             for (const element of lvs) {
                 /** @type {LV} */
-                let t = element
-                let b = t.marshalBinary()
-                lvAsBytesArray.push(b)
-                totalLength = totalLength + b.length
+                let t = element;
+                let b = t.marshalBinary();
+                lvAsBytesArray.push(b);
+                totalLength = totalLength + b.length;
             }
 
-            let r = new Uint8Array(totalLength)
+            let r = new Uint8Array(totalLength);
             let o = 0;
             for (let i = 0; i < lvs.length; i++) {
-                r.set(lvAsBytesArray[i], o)
-                o = o + lvAsBytesArray[i].length
+                r.set(lvAsBytesArray[i], o);
+                o = o + lvAsBytesArray[i].length;
             }
-            return new LV(r)
+            return new LV(r);
         }
 
         setValue(value) {
-            let t = toUint8Array(value)
+            let t = toUint8Array(value);
             this.Value = new Uint8Array(t);
-            this.Length = this.Value.length
+            this.Length = this.Value.length;
         }
 
         setValueAsString(valueAsString) {
             const encoder = new TextEncoder();
             const valueAsBytes = encoder.encode(valueAsString);
-            this.setValue(valueAsBytes)
+            this.setValue(valueAsBytes);
         }
 
         getValueAsString() {
@@ -266,21 +261,20 @@ const dxlib = {};
             let i = 0;
             let j = 0;
             while (i < this.Value.length) {
-                let l = dataArray.getInt32(i, false)
+                let l = dataArray.getInt32(i, false);
                 i = i + 4;
                 j = i + l;
-                let v = this.Value.subarray(i, j)
-                let e = new LV(v)
-                r.push(e)
+                let v = this.Value.subarray(i, j);
+                let e = new LV(v);
+                r.push(e);
                 i = j;
             }
-            return r
+            return r;
         }
     }
 
-
     function bytesToHex(bytes) {
-        return Array.from(bytes, byte => {
+        return Array.from(bytes, (byte) => {
             // Ensure byte is treated as a number
             let num = Number(byte);
             // Check if it's a valid number
@@ -314,7 +308,6 @@ const dxlib = {};
         }
         return true;
     }
-
 
     dxlib.LV = LV;
     dxlib.Client = Client;
