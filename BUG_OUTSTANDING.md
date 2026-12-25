@@ -3,6 +3,14 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-158: a WebSocket endpoint of `api` accepts a page of any website
+
+- **Reported**: 2026-12-25, found by reading the code at `6902e30`. A page of any website can open a WebSocket to the
+  service from the browser of a user. For normal calls `api` has a list of allowed websites, `cors-allowed-origins`
+  (`DXAPI.CORSAllowedOrigins`); the WebSocket does not look at it.
+- **Cause**: `api/api_endpoint_websocket.go`: the upgrader's `CheckOrigin` always returns true, and nothing else
+  reads the `Origin` header of the call.
+
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
