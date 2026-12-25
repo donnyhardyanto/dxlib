@@ -341,9 +341,14 @@ func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 	a.WriteTimeoutSec = utilsJSON.GetNumberWithDefault(c1, "writetimeout-sec", DXAPIDefaultWriteTimeoutSec)
 	a.ReadTimeoutSec = utilsJSON.GetNumberWithDefault(c1, "readtimeout-sec", DXAPIDefaultReadTimeoutSec)
 
-	corsOrigins, err := utilsJSON.GetString(c1, "cors-allowed-origins")
-	if err == nil {
-		a.CORSAllowedOrigins = corsOrigins
+	// An absent key keeps the list the program set. A value that is not a text
+	// is fatal: dropped, it would leave the list empty, and an empty list
+	// allows every website.
+	if corsValue, present := c1["cors-allowed-origins"]; present {
+		a.CORSAllowedOrigins, err = utilsJSON.GetString(c1, "cors-allowed-origins")
+		if err != nil {
+			return log.Log.FatalAndCreateErrorf("CORS_CONFIG_ERROR:%s.%s/cors-allowed-origins:WRONG_TYPE:%T:EXPECTED_TEXT: write the websites as one text with a comma between them", configurationNameId, a.NameId, corsValue)
+		}
 	}
 
 	a.EnableBrowserSecurityHeaders = utilsJSON.GetBoolWithDefault(c1, "enable-browser-security-headers", false)

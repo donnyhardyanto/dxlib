@@ -1520,6 +1520,27 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: add the missing websites to `cors-allowed-origins`, or make the proxy send the
   browser's `Host`, before the new version is deployed.
 
+### A `cors-allowed-origins` of `api` that is not a text stops the start (BUG-159, behaviour, security)
+
+- **What changed**: `DXAPI.ApplyConfigurations` stops the process with exit code 1 when `cors-allowed-origins` is in
+  the API's configuration and is not a text: a JSON or YAML array, an object, a number, a bool, or `null` (in YAML also
+  a key with nothing after it). Before, the value was dropped without a message and `DXAPI.CORSAllowedOrigins` stayed
+  as the program set it. When the program set nothing, the list was empty and every website was allowed.
+- **Who is affected**: a service with such a value, also when it has no WebSocket endpoint, and also when its program
+  sets `DXAPI.CORSAllowedOrigins`. Not affected: a text, the empty text and `*` included, and a configuration without
+  the key.
+- **How to detect it**: search the configuration files, and the Go code that builds the configuration, for
+  `cors-allowed-origins`, and look at the value. At the start:
+  `CORS_CONFIG_ERROR:<configuration>.<api>/cors-allowed-origins:WRONG_TYPE:<Go type>:EXPECTED_TEXT`; the Go type of an
+  array is `[]interface {}`, of `null` it is `<nil>`.
+- **Before**: `"cors-allowed-origins": ["https://app.example", "https://admin.example"]` started, and every website was
+  allowed.
+- **After**: `"cors-allowed-origins": "https://app.example,https://admin.example"`. To allow every website, write `"*"`
+  or remove the key.
+- **Data or deployment steps**: correct the value before the new version is deployed. The list then works for the first
+  time, so check that every website of the service is in it: a page of another website gets no
+  `Access-Control-Allow-Origin` header for a normal call and 403 from a WebSocket endpoint.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

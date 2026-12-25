@@ -34,6 +34,11 @@ release.
   middleware, and the log names the website (`WEBSOCKET_ORIGIN_REFUSED`). Affected: a service that has a list and opens
   a WebSocket from a website that is not in it, its own page included when a proxy changes `Host`. Do: add that website
   to `cors-allowed-origins`. Details: MIGRATION.md, "Unreleased".
+- **BUG-159: a `cors-allowed-origins` that is not a text stops the start of an `api`. Breaking for a service that has
+  one.** Before: a JSON array, a number or `null` was dropped without a message, and with no list set in the program
+  every website was allowed. Now: the process stops with `CORS_CONFIG_ERROR`, which names the key and the type.
+  Affected: a service with such a value, also one without a WebSocket endpoint. Do: write the websites as one text with
+  commas, or remove the key. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

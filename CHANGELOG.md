@@ -50,6 +50,10 @@ that follows turns this heading into its own version heading.
   website. Before, a page of any website could open it. A call without an `Origin` header (a program) goes on. With
   the list empty or `*` every website is accepted as before, and the start of an API with a WebSocket endpoint logs
   `WEBSOCKET_ORIGIN_NOT_CHECKED` once (BUG-158).
+- **BREAKING** (behaviour, security): `DXAPI.ApplyConfigurations` stops the process when `cors-allowed-origins` is
+  written as anything but a text (a JSON array, an object, a number, a bool, `null`). The message `CORS_CONFIG_ERROR`
+  names the configuration, the API, the key and the type. Before, the value was dropped without a message, the list
+  stayed as the program set it, and an empty list allows every website (BUG-159).
 
 ## v1.141.0 (2026-12-09)
 

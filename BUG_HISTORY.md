@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-159: `api` drops a `cors-allowed-origins` that is not a text, and then every website is allowed
+
+- **Reported**: 2026-12-25, found by reading the code at `56695e8`. With `cors-allowed-origins` written as a JSON
+  array, the API starts, its list of allowed websites is empty, and an empty list allows every website, for normal
+  calls and for WebSocket endpoints.
+- **Cause**: `DXAPI.ApplyConfigurations` (`api/api.go`) reads the key with `utils/json.GetString` and uses the value
+  only when there is no error. The error of a wrong type is not logged and does not stop the start.
+- **Confirmed**: 2026-12-25, with the tests of `api/api_cors_config_test.go` at the commit before the fix: an array, an
+  object, a number, a bool and `null` each let the start go on with an empty list.
+- **Fixed**: 2026-12-25, in the commit that says `Fixes BUG-159`. A key that is present and not a text stops the
+  process with `CORS_CONFIG_ERROR`, which names the configuration, the API, the key and the type, and prints no other
+  setting. A text is read as before, and without the key the list set in the program stays. An array is not accepted,
+  because the documented form is one text with commas. `TestApplyConfigurationsRefusesCORSAllowedOriginsOfAnotherType`
+  checks the stop for each type, `TestApplyConfigurationsReadsCORSAllowedOrigins` the values that are read.
+
 ## BUG-158: a WebSocket endpoint of `api` accepts a page of any website
 
 - **Reported**: 2026-12-25, found by reading the code at `6902e30`. A page of any website can open a WebSocket to the
