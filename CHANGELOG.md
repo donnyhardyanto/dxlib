@@ -42,8 +42,12 @@ that follows turns this heading into its own version heading.
 
 - Added (secure_memory, security): `DXSecureMemoryManager.Use(key, fn)` and `SecureValue.Use(fn)` call `fn` with the
   plain secret in a locked, read-only buffer of its own, which is wiped when `fn` returns, returns an error or panics.
-  `Get`, `MustGet` and `Resolve` return a copy in normal memory that nobody wipes; they stay as they are. The manager
-  is not locked while `fn` runs. The rules for `fn` are in LIBRARY.md, `secure_memory`.
+  `Get`, `MustGet` and `Resolve` still return a copy in normal memory that nobody wipes. The manager is not locked
+  while `fn` runs. The rules for `fn` are in LIBRARY.md, `secure_memory`.
+- **BREAKING** (behaviour, security): `secure_memory` `Get` of a secret stored with `Store` or `StoreFromVault` returns
+  the error `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:<key>` after `memguard.Purge`, which memguard also runs before a
+  panic of its own. `MustGet` then ends the process. Before, both returned empty data and no error, so a program could
+  send an empty secret. A secret stored empty still reads back as empty (BUG-160).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

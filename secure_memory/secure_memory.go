@@ -39,15 +39,24 @@ type DXSecureMemory struct {
 	empty bool
 }
 
-// Get returns a copy of the stored data
+// Get returns a copy of the stored data. After a purge of memguard, which
+// destroys the stored data, it returns an error.
 func (sm *DXSecureMemory) Get() ([]byte, error) {
 	switch sm.StorageType {
 	case DXSecureMemoryTypeLockedBuffer:
 		if sm.LockedBuffer == nil {
 			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_NIL:%s", sm.Key)
 		}
-		// Return a copy of the data
+		if sm.empty {
+			return []byte{}, nil
+		}
 		data := sm.LockedBuffer.Bytes()
+		// The data of a buffer that a purge destroyed reads as empty. The check
+		// comes after the read, so a purge between the two is seen too.
+		if !sm.LockedBuffer.IsAlive() {
+			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:%s", sm.Key)
+		}
+		// Return a copy of the data
 		result := make([]byte, len(data))
 		copy(result, data)
 		return result, nil

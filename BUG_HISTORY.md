@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-160: `secure_memory` gives empty data and no error for a secret that memguard has purged
+
+- **Reported**: 2026-12-25, found by reading the code at `6902e30`. After `memguard.Purge`, which memguard also runs
+  before a panic of its own, `Get` of a secret stored with `Store` or `StoreFromVault` returns empty data and no
+  error, so a program can send an empty secret without knowing it. `Use` returns an error.
+- **Cause**: `DXSecureMemory.Get` (`secure_memory/secure_memory.go`) copies the data of the LockedBuffer and does not
+  check that the buffer still exists. The data of a destroyed buffer reads as empty.
+- **Confirmed**: 2026-12-26, with `TestGetAfterAPurge` at the commit before the fix: `Get` of the LockedBuffer entry
+  returned empty data and no error.
+- **Fixed**: 2026-12-26, in the commit that says `Fixes BUG-160`. `Get` returns
+  `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED` with the key, as `Use` does. A secret stored empty still reads back as
+  empty (BUG-084). `TestGetAfterAPurge` checks both, for each storage type.
+
 ## BUG-159: `api` drops a `cors-allowed-origins` that is not a text, and then every website is allowed
 
 - **Reported**: 2026-12-25, found by reading the code at `56695e8`. With `cors-allowed-origins` written as a JSON

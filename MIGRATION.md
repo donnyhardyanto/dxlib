@@ -1541,6 +1541,24 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   time, so check that every website of the service is in it: a page of another website gets no
   `Access-Control-Allow-Origin` header for a normal call and 403 from a WebSocket endpoint.
 
+### `secure_memory` `Get` returns an error for a secret that memguard has purged (BUG-160, behaviour, security)
+
+- **What changed**: after `memguard.Purge`, `Get` of a secret stored with `Store` or `StoreFromVault` returns the error
+  `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:<key>`, and `MustGet` logs it and ends the process with exit code 1. Before,
+  both returned empty data and no error. memguard also runs the purge before a panic of its own, for example when
+  memory cannot be locked.
+- **Who is affected**: a program that goes on after a purge, or after it recovered a panic of memguard, and then reads
+  such a secret with `Get`, `MustGet` or the key source `ModelDBKeySourceSecureMemory` of `databases`. Not affected: a
+  secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, whose read gave an error before too; a secret
+  stored empty, which still reads back as empty.
+- **How to detect it**: `grep -rn 'memguard\.\(Purge\|SafePanic\)\|recover()' --include='*.go' .` in the consumer. At run
+  time: the error above. In the logs of the old version, for a database key: the warning
+  `TxSetSessionKey: resolved value is EMPTY for session key`.
+- **Before**: `memguard.Purge(); data, err := secure_memory.Manager.Get("key")` gave `len(data) == 0` and `err == nil`.
+- **After**: `err` is not nil. Store the secret again after a purge, then read it.
+- **Data or deployment steps**: none for most programs. When the old logs have the warning above for an encryption
+  key, `TxSetSessionKey` gave the database an empty key in that transaction: check the encrypted rows it wrote.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

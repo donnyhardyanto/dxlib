@@ -39,6 +39,11 @@ release.
   every website was allowed. Now: the process stops with `CORS_CONFIG_ERROR`, which names the key and the type.
   Affected: a service with such a value, also one without a WebSocket endpoint. Do: write the websites as one text with
   commas, or remove the key. Details: MIGRATION.md, "Unreleased".
+- **BUG-160: `secure_memory` `Get` returns an error for a secret that memguard has purged. Breaking for a program that
+  goes on after a purge.** Before: for a secret stored with `Store` or `StoreFromVault`, `Get` and `MustGet` returned
+  empty data and no error after `memguard.Purge` or a recovered panic of memguard. Now: `Get` returns
+  `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED` and `MustGet` ends the process. Affected: a program that reads such a
+  secret after a purge. Do: store the secret again first. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 
