@@ -847,6 +847,18 @@ An endpoint is keyed by its method and URI together: `GET /members` and `POST /m
 
 A guard in front of everything: `DXAPI.OuterMiddleware func(next http.Handler) http.Handler`, set before the API starts (before `StartAll`; `StartAndWait` reads it once), wraps the whole request multiplexer, so the server's handler is `OuterMiddleware(mux)`. A check by client address or Host name put there runs before dxlib or the ServeMux answers any request net/http hands to the server's handler: the 200 to every OPTIONS request, the ServeMux's redirects (`/ui` when `/ui/` is registered, `//x`, `/a/../b`) and its 404, and `OPTIONS *`, which net/http then hands to the guard instead of answering it itself (a guard that lets `OPTIONS *` through gets the ServeMux's 400). A check in an endpoint's handler or a raw handler cannot refuse those, because they are answered before it runs. What net/http refuses before calling any handler (a failed TLS handshake, an unparsable request, an HTTP/1.1 request without Host, headers too large) never reaches the guard. The guard runs before routing, so `r.Pattern` is empty there. With OpenTelemetry on, tracing wraps the guard, so a refused request is still traced. A guard that returns a nil handler makes `StartAndWait` fail with `OUTER_MIDDLEWARE_RETURNED_NIL`. nil, the default, leaves the server as it was.
 
+Which websites may call: `cors-allowed-origins` in the API's configuration beside `address`, or `DXAPI.CORSAllowedOrigins` set before the API starts, is a comma-separated list of websites, each as a browser sends it in `Origin`: scheme, host in lower case, and the port when it is not the scheme's own, without a path or a final slash (`https://app.example,https://admin.example:8443`). For a normal call the list only decides the `Access-Control-Allow-Origin` header of the answer. For a WebSocket endpoint the browser does not check that header, so dxlib checks `Origin` itself, before the endpoint's middlewares and `OnExecute`:
+
+| The caller of a WebSocket endpoint | Answer |
+|---|---|
+| Sends no `Origin` header: a program, not a browser | Goes on |
+| Is a page of the same host and port as the call's `Host` | Goes on. When the listener has TLS of its own the page has to be `https`; without it both schemes go on, because a proxy in front may have ended the TLS |
+| Is a page of a website in the list, compared exactly | Goes on |
+| Is any other page (`null`, another port or scheme, an empty or a second `Origin`) | A plain 403, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the website and the `Host` |
+| Any, with the list empty or `*` | Goes on; the start of an API with a WebSocket endpoint logs `WEBSOCKET_ORIGIN_NOT_CHECKED` once |
+
+The check trusts `Host`: a proxy that sends another `Host` than the browser did makes the service's own page a strange one, so add that website to the list; and a service that must refuse a `Host` name it does not know does it in `OuterMiddleware`. A raw handler that upgrades by itself is not checked.
+
 An endpoint may not declare a built-in security field (`base.BuiltInSecurityFields`: `is_deleted`,
 `created_at`, `last_modified_at`, `created_by_user_id`, `created_by_user_nameid`, `last_modified_by_user_id`,
 `last_modified_by_user_nameid`, compared without case) as a parameter, at any depth: top level, a child in

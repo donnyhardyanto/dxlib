@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,14 +19,84 @@ type DXAPIEndPointWebSocketClient struct {
 	Send chan []byte
 }
 
+// wsUpgrader accepts every origin, because it does not know the API's list:
+// handleWebSocket has checked the origin before it gets here.
 var wsUpgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
 
-// handleWebSocket upgrades the HTTP connection to WebSocket and delegates
-// to the endpoint's OnWSLoop. Called from routeHandler when EndPointType == EndPointTypeWS.
+// webSocketOriginAllowed reports whether the caller may open a WebSocket. A
+// browser names the website of the page in Origin, and a page cannot change it:
+//
+//   - without a list of allowed websites, every caller may;
+//   - a caller without the header is a program, not a page, and may;
+//   - a page of the host the call is for may;
+//   - a page of a website in the list may;
+//   - no other page may, nor a call with an empty Origin or with two.
+//
+// The comparison is exact: scheme, host and port. For a page of the same host
+// the scheme is compared only when this listener has TLS of its own. Without
+// it a proxy in front may have ended the TLS, so both schemes are accepted.
+func (a *DXAPI) webSocketOriginAllowed(r *http.Request) bool {
+	if a.allowedOrigins == nil {
+		return true
+	}
+	origins := r.Header.Values("Origin")
+	if len(origins) == 0 {
+		return true
+	}
+	origin := origins[0]
+	if len(origins) > 1 || origin == "" {
+		return false
+	}
+	if a.allowedOrigins[origin] {
+		return true
+	}
+	// A browser leaves the scheme's own port out of Origin; a proxy may write
+	// it in Host.
+	host := strings.ToLower(r.Host)
+	if origin == "https://"+strings.TrimSuffix(host, ":443") {
+		return true
+	}
+	return r.TLS == nil && origin == "http://"+strings.TrimSuffix(host, ":80")
+}
+
+// refuseWebSocketOrigin answers a plain 403 without the reason. The reason is
+// a warning in the log. The caller writes Origin and Host, so they are quoted
+// and cut short there.
+func (a *DXAPI) refuseWebSocketOrigin(r *http.Request, aepr *DXAPIEndPointRequest) {
+	const maxLogged = 200
+	aepr.Log.Warnf("WEBSOCKET_ORIGIN_REFUSED:API=%s:ENDPOINT=%s %s:ORIGIN=%.*q:HOST=%.*q: a page of this website asked to open the WebSocket and got 403; if it is a website of this service, add it to cors-allowed-origins and start the service again",
+		a.NameId, aepr.EndPoint.Method, aepr.EndPoint.Uri,
+		maxLogged, strings.Join(r.Header.Values("Origin"), ", "), maxLogged, r.Host)
+	aepr.WriteResponseAsString(http.StatusForbidden, nil, "Forbidden")
+}
+
+// warnWebSocketOriginNotChecked says once, at the start, that a page of any
+// website can open the API's WebSocket endpoints, when it has any.
+func (a *DXAPI) warnWebSocketOriginNotChecked() {
+	if a.allowedOrigins != nil {
+		return
+	}
+	for _, p := range a.EndPoints {
+		if p.EndPointType == EndPointTypeWS {
+			a.Log.Warnf("WEBSOCKET_ORIGIN_NOT_CHECKED:API=%s: cors-allowed-origins is empty or *, so a page of any website can open the WebSocket endpoints of this API; set it to the websites of this service", a.NameId)
+			return
+		}
+	}
+}
+
+// handleWebSocket checks which website asks, upgrades the HTTP connection to
+// WebSocket and delegates to the endpoint's OnWSLoop. Called from routeHandler
+// when EndPointType == EndPointTypeWS.
 func (a *DXAPI) handleWebSocket(w http.ResponseWriter, r *http.Request, aepr *DXAPIEndPointRequest) {
 	p := aepr.EndPoint
+
+	// First of all, so a strange page never reaches the sign-in.
+	if !a.webSocketOriginAllowed(r) {
+		a.refuseWebSocketOrigin(r, aepr)
+		return
+	}
 
 	// Run middlewares (auth, rate limit, etc.) before upgrading
 	for _, mw := range p.Middlewares {

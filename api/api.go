@@ -109,7 +109,7 @@ type DXAPI struct {
 	Address                      string
 	WriteTimeoutSec              int
 	ReadTimeoutSec               int
-	CORSAllowedOrigins           string // comma-separated allowed origins; empty or "*" = allow all
+	CORSAllowedOrigins           string // comma-separated allowed websites, for the CORS headers and for who may open a WebSocket endpoint (LIBRARY.md); empty or "*" = allow all
 	EnableBrowserSecurityHeaders bool   // when true, adds X-Content-Type-Options, HSTS, X-Frame-Options
 	EndPoints                    []DXAPIEndPoint
 	RawHandlers                  []struct {
@@ -177,6 +177,24 @@ type DXAPI struct {
 	// is still empty. Returning a nil handler makes StartAndWait fail with
 	// OUTER_MIDDLEWARE_RETURNED_NIL. nil keeps the server as before.
 	OuterMiddleware func(next http.Handler) http.Handler
+
+	// allowedOrigins is CORSAllowedOrigins as StartAndWait read it; nil allows
+	// every website.
+	allowedOrigins map[string]bool
+}
+
+// parseAllowedOrigins reads a CORSAllowedOrigins list. nil, for an empty list
+// or "*", allows every website.
+func parseAllowedOrigins(list string) map[string]bool {
+	if list == "" || list == "*" {
+		return nil
+	}
+	origins := strings.Split(list, ",")
+	allowed := make(map[string]bool, len(origins))
+	for _, o := range origins {
+		allowed[strings.TrimSpace(o)] = true
+	}
+	return allowed
 }
 
 var SpecFormat = "MarkDown"
@@ -906,15 +924,11 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 		a.HTTPServer.ErrorLog = stdlog.New(utilsTLS.NewHandshakeErrorLogWriter(), "", 0)
 	}
 
-	// CORS middleware — parse allowed origins once before the closure
-	var allowedOriginsMap map[string]bool
-	if a.CORSAllowedOrigins != "" && a.CORSAllowedOrigins != "*" {
-		origins := strings.Split(a.CORSAllowedOrigins, ",")
-		allowedOriginsMap = make(map[string]bool, len(origins))
-		for _, o := range origins {
-			allowedOriginsMap[strings.TrimSpace(o)] = true
-		}
-	}
+	// The list of allowed websites is parsed once, for the CORS middleware and
+	// for the origin check of the WebSocket endpoints.
+	allowedOriginsMap := parseAllowedOrigins(a.CORSAllowedOrigins)
+	a.allowedOrigins = allowedOriginsMap
+	a.warnWebSocketOriginNotChecked()
 
 	corsMiddleware := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

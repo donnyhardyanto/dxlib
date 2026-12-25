@@ -2,6 +2,27 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-158: a WebSocket endpoint of `api` accepts a page of any website
+
+- **Reported**: 2026-12-25, found by reading the code at `6902e30`. A page of any website can open a WebSocket to the
+  service from the browser of a user. For normal calls `api` has a list of allowed websites, `cors-allowed-origins`
+  (`DXAPI.CORSAllowedOrigins`); the WebSocket does not look at it.
+- **Cause**: `api/api_endpoint_websocket.go`: the upgrader's `CheckOrigin` always returns true, and nothing else
+  reads the `Origin` header of the call.
+- **Confirmed**: 2026-12-25, with the tests of `api/api_websocket_origin_test.go` at the commit before the fix: each
+  website that is not in the list opened a connection.
+- **Fixed**: 2026-12-25, in the commit that says `Fixes BUG-158`. `handleWebSocket` checks `Origin` before the
+  endpoint's middlewares and `OnExecute`, with the list the CORS headers use. With a list set, a call goes on without
+  an `Origin` header, from a page of the same host, or from a website in the list (exact scheme, host and port); any
+  other gets a plain 403 and the warning `WEBSOCKET_ORIGIN_REFUSED` with the website. Without a list, or with `*`,
+  every website is accepted as before, and the start of an API with a WebSocket endpoint logs
+  `WEBSOCKET_ORIGIN_NOT_CHECKED` once. For a page of the same host the scheme is compared only when the listener has
+  TLS of its own, because a proxy in front may have ended the TLS. `TestWebSocketOriginGoesOn` and
+  `TestWebSocketOriginRefusedBeforeAnyMiddleware` check who goes on and who is refused,
+  `TestWebSocketOriginSameHostOverTLS` the scheme, `TestWebSocketOriginRefusalIsLoggedAndAudited` the warning and the
+  audited 403, `TestWebSocketOriginWarnsAtStartWithoutAList` the warning at the start, and
+  `TestCORSAnswerOfNormalCallsIsUnchanged` that normal calls are answered as before.
+
 ## BUG-157: `api` answers OPTIONS requests and ServeMux redirects before a project's own check can refuse them
 
 - **Reported**: 2026-12-09, by a consumer that refuses requests by client address or Host name in its own handlers.

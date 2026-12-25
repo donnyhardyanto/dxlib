@@ -1499,7 +1499,26 @@ Everything since v1.139.0.
 
 Everything on `main` since v1.141.0. The release that follows turns this heading into its own version heading.
 
-No breaking or behaviour change recorded yet.
+### WebSocket endpoints of `api` check which website opens them (BUG-158, behaviour, security)
+
+- **What changed**: when `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) is a list, a WebSocket endpoint answers a
+  plain 403 to a page of a website that is not in the list and not of the same host as the service. The check runs
+  before the endpoint's middlewares and `OnExecute`. Before, a page of any website could open it.
+- **Who is affected**: a service that has a list and opens a WebSocket from a website that is not in it. This includes
+  the service's own page when a proxy in front sends another `Host` than the browser did, because the service then
+  cannot see that the page is its own. Not affected: a program that sends no `Origin`; a service whose list is empty
+  or `*`, which gets one new warning at the start, `WEBSOCKET_ORIGIN_NOT_CHECKED`; a raw handler
+  (`RegisterRawHandler`) that upgrades by itself, which is not checked.
+- **How to detect it**: `grep -rn 'EndPointTypeWS\|NewWSEndPoint' --include='*.go' .` in the consumer, then compare the
+  websites that open these endpoints with `cors-allowed-origins`. At run time: the warning `WEBSOCKET_ORIGIN_REFUSED`,
+  which names the website and the `Host` the service got, and a WebSocket that fails with 403 in the browser.
+- **Before**: `"cors-allowed-origins": "https://app.example"`, and a page of `https://admin.example` opened the
+  WebSocket.
+- **After**: `"cors-allowed-origins": "https://app.example,https://admin.example"`. Write each website as the browser
+  sends it in `Origin`: scheme, host in lower case, and the port when it is not the scheme's own; no path and no final
+  slash. The comparison is exact. The websites in the list also get the CORS headers for normal calls.
+- **Data or deployment steps**: add the missing websites to `cors-allowed-origins`, or make the proxy send the
+  browser's `Host`, before the new version is deployed.
 
 ## Upgrade checklist
 

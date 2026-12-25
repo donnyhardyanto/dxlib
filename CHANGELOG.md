@@ -44,6 +44,12 @@ that follows turns this heading into its own version heading.
   plain secret in a locked, read-only buffer of its own, which is wiped when `fn` returns, returns an error or panics.
   `Get`, `MustGet` and `Resolve` return a copy in normal memory that nobody wipes; they stay as they are. The manager
   is not locked while `fn` runs. The rules for `fn` are in LIBRARY.md, `secure_memory`.
+- **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
+  WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
+  service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the
+  website. Before, a page of any website could open it. A call without an `Origin` header (a program) goes on. With
+  the list empty or `*` every website is accepted as before, and the start of an API with a WebSocket endpoint logs
+  `WEBSOCKET_ORIGIN_NOT_CHECKED` once (BUG-158).
 
 ## v1.141.0 (2026-12-09)
 

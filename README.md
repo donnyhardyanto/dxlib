@@ -26,6 +26,15 @@ affected and what to do. The `BUG-NNN` entries in [BUG_HISTORY.md](BUG_HISTORY.m
 to follow when you upgrade, by version, see [MIGRATION.md](MIGRATION.md); [CHANGELOG.md](CHANGELOG.md) lists every
 release.
 
+### Next release after v1.141.0
+
+- **BUG-158: a WebSocket endpoint of `api` checks which website opens it. Breaking for a service with a list that
+  misses one of its websites.** Before: a page of any website could open it. Now: with `cors-allowed-origins` set to a
+  list, a page of a website that is not in the list and not of the same host as the service gets 403 before any
+  middleware, and the log names the website (`WEBSOCKET_ORIGIN_REFUSED`). Affected: a service that has a list and opens
+  a WebSocket from a website that is not in it, its own page included when a proxy changes `Host`. Do: add that website
+  to `cors-allowed-origins`. Details: MIGRATION.md, "Unreleased".
+
 ### Next release after v1.139.0
 
 - **BUG-154: the encrypted selects of `databases` return lower-case row keys on Oracle. Breaking for Oracle code that
