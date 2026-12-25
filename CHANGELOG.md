@@ -54,6 +54,11 @@ that follows turns this heading into its own version heading.
   written as anything but a text (a JSON array, an object, a number, a bool, `null`). The message `CORS_CONFIG_ERROR`
   names the configuration, the API, the key and the type. Before, the value was dropped without a message, the list
   stayed as the program set it, and an empty list allows every website (BUG-159).
+- Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
+  IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
+  call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and
+  `golang.org/x/text` v0.44.0, so these move with it. No API change; the `go` directive stays at 1.27.3. The Go standard
+  library has the same two advisories, fixed in Go 1.26.12 and 1.27.5: build with one of these or later.
 
 ## v1.141.0 (2026-12-09)
 
