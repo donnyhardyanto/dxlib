@@ -407,8 +407,10 @@ func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 	// with an unresolved trust source and then makes accept/reject decisions
 	// is worse than one that never starts.
 	//
-	// The error from utilsTLS names only the key path and what is wrong with
-	// it, never a value of the block.
+	// The error from utilsTLS names the key path and what is wrong with it. It
+	// can show the rejected value: a text quoted and cut at 64 bytes, a file
+	// path or a number in full. It never shows the enclosing map; see
+	// utilsTLS.DXConfigError.
 	tlsBlock, tlsPresent := c1["tls"]
 	if !tlsPresent {
 		log.Log.Infof("API %s: TLS disabled (no tls block); listening in plaintext at %s", a.NameId, a.Address)
