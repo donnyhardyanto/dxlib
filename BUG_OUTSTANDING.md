@@ -3,6 +3,15 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-161: `api` drops a setting of the wrong type, and the default is used without a message
+
+- **Reported**: 2026-12-25, found by reading the code at `dd82ef3`. In the configuration of an API, a value that
+  cannot be read gives the default. For `enable-browser-security-headers` the security headers then stay off, and for
+  `omit-server-error-cause` a 5xx answer still carries the cause. The same holds for `problem-details`,
+  `problem-type-base-uri`, `echo-raw-request`, `writetimeout-sec` and `readtimeout-sec`.
+- **Cause**: `DXAPI.ApplyConfigurations` (`api/api.go`) reads them with `utils/json.GetBoolWithDefault` and
+  `GetNumberWithDefault`, which put the default in place of any error, and drops the error of `GetString`.
+
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
