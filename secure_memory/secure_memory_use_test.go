@@ -2,75 +2,196 @@ package secure_memory
 
 import (
 	"errors"
+	"runtime/debug"
+	"strings"
 	"testing"
 )
 
+const useSecret = "the-secret-of-the-use-tests"
+
+// newUseManager returns a manager that holds useSecret under "buffer" (a
+// LockedBuffer) and "enclave" (an Enclave), and an empty secret of each type.
+func newUseManager(t *testing.T) *DXSecureMemoryManager {
+	t.Helper()
+	m := &DXSecureMemoryManager{Memories: map[string]*DXSecureMemory{}}
+	t.Cleanup(m.DestroyAll)
+	for _, err := range []error{
+		m.Store("buffer", []byte(useSecret)),
+		m.StoreEnclave("enclave", []byte(useSecret)),
+		m.Store("empty-buffer", nil),
+		m.StoreEnclave("empty-enclave", nil),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return m
+}
+
+// faults runs f and reports whether it touched memory it may not touch. Any
+// other panic of f goes on.
+func faults(f func()) (faulted bool) {
+	defer debug.SetPanicOnFault(debug.SetPanicOnFault(true))
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ok := r.(interface{ Addr() uintptr }); !ok {
+				panic(r)
+			}
+			faulted = true
+		}
+	}()
+	f()
+	return false
+}
+
+// A secret of either type, also an empty one, reaches fn whole, and a use does
+// not consume it.
 func TestUseGivesThePlainData(t *testing.T) {
-	m := DXSecureMemoryManager{Memories: map[string]*DXSecureMemory{}}
-	if err := m.Store("buffer", []byte("one")); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.StoreEnclave("enclave", []byte("two")); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.StoreEnclave("empty", nil); err != nil {
-		t.Fatal(err)
-	}
-	// Twice: a use must not consume the secret.
+	m := newUseManager(t)
 	for range 2 {
-		for key, want := range map[string]string{"buffer": "one", "enclave": "two", "empty": ""} {
-			called := false
+		for key, want := range map[string]string{
+			"buffer": useSecret, "enclave": useSecret, "empty-buffer": "", "empty-enclave": "",
+		} {
+			called := 0
 			err := m.Use(key, func(plain []byte) error {
-				called = true
+				called++
 				if string(plain) != want {
 					t.Errorf("%s: got %q, want %q", key, plain, want)
 				}
 				return nil
 			})
-			if err != nil || !called {
-				t.Errorf("%s: called %v, %v", key, called, err)
+			if err != nil || called != 1 {
+				t.Errorf("%s: called %d times, %v", key, called, err)
+			}
+		}
+	}
+}
+
+// fn gets a buffer of its own, not the stored one, and cannot write to it.
+func TestUseGivesAReadOnlyBufferOfItsOwn(t *testing.T) {
+	m := newUseManager(t)
+	for _, key := range []string{"buffer", "enclave"} {
+		err := m.Use(key, func(plain []byte) error {
+			if !faults(func() { plain[0] = 'X' }) {
+				t.Errorf("%s: fn could write to the data", key)
+			}
+			if key == "buffer" && &plain[0] == &m.Memories[key].LockedBuffer.Bytes()[0] {
+				t.Errorf("%s: fn got the stored buffer", key)
+			}
+			return m.Use(key, func(second []byte) error {
+				if &plain[0] == &second[0] {
+					t.Errorf("%s: two uses share one buffer", key)
+				}
+				return nil
+			})
+		})
+		if err != nil {
+			t.Errorf("%s: %v", key, err)
+		}
+	}
+}
+
+// After fn returns, returns an error or panics, the data is gone from the
+// memory fn had, and the stored secret is still there.
+func TestUseWipesTheData(t *testing.T) {
+	m := newUseManager(t)
+	ends := map[string]func() error{
+		"return": func() error { return nil },
+		"error":  func() error { return errors.New("in fn") },
+		"panic":  func() error { panic("in fn") },
+	}
+	for _, key := range []string{"buffer", "enclave"} {
+		for name, end := range ends {
+			var kept []byte
+			var recovered any
+			func() {
+				defer func() { recovered = recover() }()
+				_ = m.Use(key, func(plain []byte) error {
+					kept = plain
+					return end()
+				})
+			}()
+			if (name == "panic") != (recovered == "in fn") {
+				t.Errorf("%s, %s: recovered %v", key, name, recovered)
+			}
+			if len(kept) != len(useSecret) {
+				t.Fatalf("%s, %s: fn got %d bytes", key, name, len(kept))
+			}
+			// The memory is given back to the system, so a read of it faults,
+			// unless something else was mapped there since.
+			var after string
+			if !faults(func() { after = string(kept) }) && after == useSecret {
+				t.Errorf("%s, %s: the secret is still in memory", key, name)
+			}
+			if got, err := m.Get(key); err != nil || string(got) != useSecret {
+				t.Errorf("%s, %s: the stored secret is now %q, %v", key, name, got, err)
 			}
 		}
 	}
 }
 
 func TestUseReturnsTheErrorOfTheCaller(t *testing.T) {
+	m := newUseManager(t)
 	want := errors.New("no connection")
-	if got := Secure("secret").Use(func([]byte) error { return want }); !errors.Is(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	if err := Manager.Use("no-such-key", func([]byte) error { t.Error("called"); return nil }); err == nil {
-		t.Fatal("a missing key gave no error")
+	fn := func([]byte) error { return want }
+	for _, key := range []string{"buffer", "enclave", "empty-buffer", "empty-enclave"} {
+		if got := m.Use(key, fn); got != want {
+			t.Errorf("%s: got %v, want the error itself", key, got)
+		}
 	}
 }
 
-// The plain data is wiped and its memory given back, also after a panic.
-func TestUseWipesAfterAPanic(t *testing.T) {
-	sv := Secure("secret")
-	func() {
-		defer func() { _ = recover() }()
-		_ = sv.Use(func([]byte) error { panic("in fn") })
-	}()
-	if got, err := sv.Resolve(); err != nil || got != "secret" {
-		t.Fatalf("after a panic: %q, %v", got, err)
+func TestUseOfAMissingKey(t *testing.T) {
+	m := newUseManager(t)
+	fn := func([]byte) error { t.Error("fn was called"); return nil }
+	for name, err := range map[string]error{
+		"manager":      m.Use("no-such-key", fn),
+		"secure value": (&SecureValue{Key: "no-such-key"}).Use(fn),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "SECURE_MEMORY_KEY_NOT_FOUND:no-such-key") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+func TestSecureValueUse(t *testing.T) {
+	want := errors.New("no connection")
+	for _, secret := range []string{useSecret, ""} {
+		sv := Secure(secret)
+		t.Cleanup(func() { Manager.Delete(sv.Key) })
+		var kept []byte
+		got := sv.Use(func(plain []byte) error {
+			if string(plain) != secret {
+				t.Errorf("got %q, want %q", plain, secret)
+			}
+			kept = plain
+			return want
+		})
+		if got != want {
+			t.Errorf("got %v, want the error itself", got)
+		}
+		var after string
+		if secret != "" && !faults(func() { after = string(kept) }) && after == secret {
+			t.Error("the secret is still in memory")
+		}
 	}
 }
 
 // A slow use, such as a write to a slow connection, must not hold up the
 // manager: the same key can be replaced and deleted while fn runs.
 func TestUseDoesNotLockTheManager(t *testing.T) {
-	m := DXSecureMemoryManager{Memories: map[string]*DXSecureMemory{}}
+	m := newUseManager(t)
 	store := map[string]func(string, []byte) error{"buffer": m.Store, "enclave": m.StoreEnclave}
 	for key, put := range store {
-		if err := put(key, []byte("old")); err != nil {
-			t.Fatal(err)
-		}
 		err := m.Use(key, func(plain []byte) error {
 			if err := put(key, []byte("new")); err != nil {
 				return err
 			}
+			if got, err := m.Get(key); err != nil || string(got) != "new" {
+				t.Errorf("%s: after the replacement: %q, %v", key, got, err)
+			}
 			m.Delete(key)
-			if string(plain) != "old" {
+			if string(plain) != useSecret {
 				t.Errorf("%s: the data changed during the use: %q", key, plain)
 			}
 			return nil

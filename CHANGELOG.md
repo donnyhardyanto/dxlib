@@ -40,7 +40,10 @@ running consumer does is marked **BREAKING**. How to move a consumer across thos
 Everything on `main` since v1.141.0; the next release is planned as v1.141.1 (1.141.1-dev until then). The release
 that follows turns this heading into its own version heading.
 
-- No change recorded yet.
+- Added (secure_memory, security): `DXSecureMemoryManager.Use(key, fn)` and `SecureValue.Use(fn)` call `fn` with the
+  plain secret in a locked, read-only buffer of its own, which is wiped when `fn` returns, returns an error or panics.
+  `Get`, `MustGet` and `Resolve` return a copy in normal memory that nobody wipes; they stay as they are. The manager
+  is not locked while `fn` runs. The rules for `fn` are in LIBRARY.md, `secure_memory`.
 
 ## v1.141.0 (2026-12-09)
 

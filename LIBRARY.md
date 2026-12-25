@@ -391,17 +391,24 @@ Stores sensitive data (API keys, passwords, tokens) in locked, non-swappable RAM
 | `StoreEnclaveFromVault(v *vault.DXHashicorpVault, vaultKey string, secureMemoryKey string) error` | Fetches from Vault, stores as Enclave. |
 | `Get(key string) ([]byte, error)` | Retrieves plaintext bytes. |
 | `MustGet(key string) []byte` | Like `Get` but panics on miss. |
-| `Use(key string, fn func(plain []byte) error) error` | Calls `fn` with the plaintext in locked memory and wipes it after. Leaves no copy in normal memory, unlike `Get`. `fn` writes the data directly to its destination and must not change it, keep it, or turn it into a string. |
+| `Use(key string, fn func(plain []byte) error) error` | Calls `fn` with the plaintext in locked, read-only memory of its own and wipes it after. Makes no copy in normal memory, unlike `Get`. Returns the error of `fn` unchanged. See the rules below. |
 | `Exists(key string) bool` | Returns true if key is stored. |
 | `Delete(key string)` | Destroys and removes entry. |
 | `DestroyAll()` | Destroys all entries. Called by `app.Stop()`. |
 | `Count() int` | Number of stored entries. |
 | `Keys() []string` | List of all stored keys. |
 
+Rules for the `fn` of `Use`:
+- Write the data directly to its destination. Do not change it, keep it, or turn it into a `string`. A write to it, or a read after `Use` has returned, is a memory fault that ends the program.
+- Do not pass it to `http.Header`, `fmt`, a logger or `append` to a normal slice: each makes a copy that nobody wipes.
+- Put a conversion, such as base64, into a locked buffer too (`memguard.NewBuffer`) and destroy that buffer after the use.
+- Each running `Use` holds locked memory until `fn` returns, and the system limits how much a process may lock (`ulimit -l`). When memory cannot be locked, `memguard` panics and every secret stored until then is lost, also when the panic is recovered, so limit how many slow uses run at once.
+
 **`SecureValue`** — Token that `configuration.GetString()` resolves transparently.
 | Method | Description |
 |---|---|
 | `Resolve() (string, error)` | Returns the stored plaintext string. |
+| `Use(fn func(plain []byte) error) error` | Like `Use` of the manager, for this secret. Prefer it to `Resolve`, whose string cannot be wiped. |
 | `MarshalJSON() ([]byte, error)` | Always marshals as `"***REDACTED***[SECURE]"` to prevent accidental logging. |
 
 ### Variables
