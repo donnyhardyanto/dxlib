@@ -424,7 +424,7 @@ Rules for the `fn` of `Use`:
 
 | Function | Description |
 |---|---|
-| `Secure(value string) *SecureValue` | Stores `value` in `Manager` as a LockedBuffer and returns a `*SecureValue` token. The token resolves back to the string via `Resolve()`. Use in configuration to store sensitive defaults. |
+| `Secure(value string) *SecureValue` | Stores `value` in `Manager` as an Enclave (encrypted in RAM, decrypted on access) and returns a `*SecureValue` token. The token resolves back to the string via `Resolve()`. Use in configuration to store sensitive defaults. |
 
 ---
 
