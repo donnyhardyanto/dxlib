@@ -3,6 +3,14 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-159: `api` drops a `cors-allowed-origins` that is not a text, and then every website is allowed
+
+- **Reported**: 2026-12-25, found by reading the code at `56695e8`. With `cors-allowed-origins` written as a JSON
+  array, the API starts, its list of allowed websites is empty, and an empty list allows every website, for normal
+  calls and for WebSocket endpoints.
+- **Cause**: `DXAPI.ApplyConfigurations` (`api/api.go`) reads the key with `utils/json.GetString` and uses the value
+  only when there is no error. The error of a wrong type is not logged and does not stop the start.
+
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
