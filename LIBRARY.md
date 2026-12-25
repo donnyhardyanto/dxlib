@@ -391,18 +391,21 @@ Stores sensitive data (API keys, passwords, tokens) in locked, non-swappable RAM
 | `StoreEnclaveFromVault(v *vault.DXHashicorpVault, vaultKey string, secureMemoryKey string) error` | Fetches from Vault, stores as Enclave. |
 | `Get(key string) ([]byte, error)` | Retrieves plaintext bytes. |
 | `MustGet(key string) []byte` | Like `Get` but panics on miss. |
-| `Use(key string, fn func(plain []byte) error) error` | Calls `fn` with the plaintext in locked, read-only memory of its own and wipes it after. Makes no copy in normal memory, unlike `Get`. Returns the error of `fn` unchanged. See the rules below. |
+| `Use(key string, fn func(plain []byte) error) error` | Calls `fn` with the plaintext in locked, read-only memory of its own and wipes it after. Leaves no copy in normal memory, unlike `Get`. Returns the error of `fn` unchanged. See the rules below. |
 | `Exists(key string) bool` | Returns true if key is stored. |
 | `Delete(key string)` | Destroys and removes entry. |
 | `DestroyAll()` | Destroys all entries. Called by `app.Stop()`. |
 | `Count() int` | Number of stored entries. |
 | `Keys() []string` | List of all stored keys. |
 
+For an Enclave, the type that `Secure()` stores, `memguard` decrypts into normal memory first, moves the plaintext to the locked buffer and wipes the first copy before `fn` runs. That short copy is not locked, so swap or a core dump taken at that moment can hold it. A LockedBuffer entry has no such copy during `Use`.
+
 Rules for the `fn` of `Use`:
 - Write the data directly to its destination. Do not change it, keep it, or turn it into a `string`. A write to it, or a read after `Use` has returned, is a memory fault that ends the program.
 - Do not pass it to `http.Header`, `fmt`, a logger or `append` to a normal slice: each makes a copy that nobody wipes.
 - Put a conversion, such as base64, into a locked buffer too (`memguard.NewBuffer`) and destroy that buffer after the use.
 - Each running `Use` holds locked memory until `fn` returns, and the system limits how much a process may lock (`ulimit -l`). When memory cannot be locked, `memguard` panics and every secret stored until then is lost, also when the panic is recovered, so limit how many slow uses run at once.
+- That panic, and a call of `memguard.Purge`, also destroy the buffer of every other `Use` that runs at that moment: the next read in its `fn` is a memory fault that ends the program, and a recover of the first panic does not prevent it. After it, `Use` of a secret stored before returns an error (`SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED` or `SECURE_MEMORY_ENCLAVE_OPEN_ERROR`), but `Get` of a LockedBuffer entry returns empty data and no error. Store the secrets again.
 
 **`SecureValue`** — Token that `configuration.GetString()` resolves transparently.
 | Method | Description |

@@ -34,8 +34,8 @@ type DXSecureMemory struct {
 	StorageType  DXSecureMemoryType
 	LockedBuffer *memguard.LockedBuffer
 	Enclave      *memguard.Enclave
-	// empty marks an Enclave entry stored from empty data: memguard keeps no
-	// Enclave for it.
+	// empty marks an entry stored from empty data: memguard keeps no Enclave
+	// for it, and its LockedBuffer looks like a destroyed one.
 	empty bool
 }
 
@@ -84,6 +84,14 @@ func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 	case DXSecureMemoryTypeLockedBuffer:
 		if sm.LockedBuffer == nil {
 			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_NIL:%s", sm.Key)
+		}
+		if sm.empty {
+			return memguard.NewBuffer(0), nil
+		}
+		// A purge of memguard destroys the buffer behind our back; its data
+		// then reads as empty.
+		if !sm.LockedBuffer.IsAlive() {
+			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:%s", sm.Key)
 		}
 		own := memguard.NewBuffer(sm.LockedBuffer.Size())
 		own.Copy(sm.LockedBuffer.Bytes())
@@ -144,6 +152,7 @@ func (m *DXSecureMemoryManager) Store(key string, data []byte) error {
 		StorageType:  DXSecureMemoryTypeLockedBuffer,
 		LockedBuffer: lockedBuffer,
 		Enclave:      nil,
+		empty:        len(data) == 0,
 	}
 
 	m.Memories[key] = sm
@@ -238,8 +247,9 @@ func (m *DXSecureMemoryManager) Get(key string) ([]byte, error) {
 // Use calls fn with the plain data of a key in locked memory, which is wiped
 // when fn returns or panics. Unlike Get it leaves no copy in normal memory: fn
 // writes the data directly to its destination, and must not change it, keep it,
-// or turn it into a string. The manager is not locked while fn runs, so a slow
-// fn holds up no other key.
+// or turn it into a string. For an Enclave, memguard makes a short copy in
+// normal memory while it decrypts, and wipes it before fn runs. The manager is
+// not locked while fn runs, so a slow fn holds up no other key.
 func (m *DXSecureMemoryManager) Use(key string, fn func(plain []byte) error) error {
 	own, err := m.open(key)
 	if err != nil {
@@ -351,8 +361,9 @@ func (sv *SecureValue) Resolve() (string, error) {
 	return string(data), nil
 }
 
-// Use calls fn with the plain secret, without a copy (see
-// DXSecureMemoryManager.Use).
+// Use calls fn with the plain secret in locked memory and leaves no copy in
+// normal memory (see DXSecureMemoryManager.Use, also for the short copy that
+// memguard makes and wipes while it decrypts).
 // Prefer it to Resolve, whose string cannot be wiped.
 func (sv *SecureValue) Use(fn func(plain []byte) error) error {
 	return Manager.Use(sv.Key, fn)

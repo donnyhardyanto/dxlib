@@ -5,6 +5,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+
+	"github.com/awnumar/memguard"
 )
 
 const useSecret = "the-secret-of-the-use-tests"
@@ -150,6 +152,36 @@ func TestUseOfAMissingKey(t *testing.T) {
 	} {
 		if err == nil || !strings.Contains(err.Error(), "SECURE_MEMORY_KEY_NOT_FOUND:no-such-key") {
 			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+// A purge of memguard, which it also does before each panic of its own, destroys
+// the stored secrets. Use then gives an error, not empty data; a secret stored
+// empty is still empty.
+func TestUseAfterAPurge(t *testing.T) {
+	m := newUseManager(t)
+	memguard.Purge()
+	for key, want := range map[string]string{
+		"buffer":  "SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:buffer",
+		"enclave": "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:enclave",
+	} {
+		err := m.Use(key, func(plain []byte) error {
+			t.Errorf("%s: fn was called with %d bytes", key, len(plain))
+			return nil
+		})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %s", key, err, want)
+		}
+	}
+	for _, key := range []string{"empty-buffer", "empty-enclave"} {
+		called := false
+		err := m.Use(key, func(plain []byte) error {
+			called = len(plain) == 0
+			return nil
+		})
+		if err != nil || !called {
+			t.Errorf("%s: called with empty data %v, %v", key, called, err)
 		}
 	}
 }
