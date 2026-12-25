@@ -80,7 +80,7 @@ func (a *DXAPI) warnWebSocketOriginNotChecked() {
 	}
 	for _, p := range a.EndPoints {
 		if p.EndPointType == EndPointTypeWS {
-			a.Log.Warnf("WEBSOCKET_ORIGIN_NOT_CHECKED:API=%s: cors-allowed-origins is empty or *, so a page of any website can open the WebSocket endpoints of this API; set it to the websites of this service", a.NameId)
+			a.Log.Warnf("WEBSOCKET_ORIGIN_NOT_CHECKED:API=%s: cors-allowed-origins is empty, * or not a text, so a page of any website can open the WebSocket endpoints of this API; set it to the websites of this service", a.NameId)
 			return
 		}
 	}
