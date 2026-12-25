@@ -3,6 +3,14 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-160: `secure_memory` gives empty data and no error for a secret that memguard has purged
+
+- **Reported**: 2026-12-25, found by reading the code at `6902e30`. After `memguard.Purge`, which memguard also runs
+  before a panic of its own, `Get` of a secret stored with `Store` or `StoreFromVault` returns empty data and no
+  error, so a program can send an empty secret without knowing it. `Use` returns an error.
+- **Cause**: `DXSecureMemory.Get` (`secure_memory/secure_memory.go`) copies the data of the LockedBuffer and does not
+  check that the buffer still exists. The data of a destroyed buffer reads as empty.
+
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

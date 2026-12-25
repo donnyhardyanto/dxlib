@@ -186,6 +186,27 @@ func TestUseAfterAPurge(t *testing.T) {
 	}
 }
 
+// Get after a purge gives an error too, not empty data that a caller would send
+// as the secret; a secret stored empty is still empty (BUG-160).
+func TestGetAfterAPurge(t *testing.T) {
+	m := newUseManager(t)
+	memguard.Purge()
+	for key, want := range map[string]string{
+		"buffer":  "SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:buffer",
+		"enclave": "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:enclave",
+	} {
+		got, err := m.Get(key)
+		if got != nil || err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %q, %v, want %s", key, got, err, want)
+		}
+	}
+	for _, key := range []string{"empty-buffer", "empty-enclave"} {
+		if got, err := m.Get(key); err != nil || got == nil || len(got) != 0 {
+			t.Errorf("%s: got %#v, %v, want empty data", key, got, err)
+		}
+	}
+}
+
 func TestSecureValueUse(t *testing.T) {
 	want := errors.New("no connection")
 	for _, secret := range []string{useSecret, ""} {
