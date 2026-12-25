@@ -77,6 +77,37 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 	}
 }
 
+// open returns the plain data in a locked, read-only buffer of its own. The
+// caller destroys it.
+func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
+	switch sm.StorageType {
+	case DXSecureMemoryTypeLockedBuffer:
+		if sm.LockedBuffer == nil {
+			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_NIL:%s", sm.Key)
+		}
+		own := memguard.NewBuffer(sm.LockedBuffer.Size())
+		own.Copy(sm.LockedBuffer.Bytes())
+		own.Freeze()
+		return own, nil
+
+	case DXSecureMemoryTypeEnclave:
+		if sm.empty {
+			return memguard.NewBuffer(0), nil
+		}
+		if sm.Enclave == nil {
+			return nil, errors.Errorf("SECURE_MEMORY_ENCLAVE_IS_NIL:%s", sm.Key)
+		}
+		own, err := sm.Enclave.Open()
+		if err != nil {
+			return nil, errors.Wrapf(err, "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:%s", sm.Key)
+		}
+		return own, nil
+
+	default:
+		return nil, errors.Errorf("SECURE_MEMORY_UNKNOWN_STORAGE_TYPE:%s", sm.Key)
+	}
+}
+
 // Destroy securely wipes and releases the memory
 func (sm *DXSecureMemory) Destroy() {
 	if sm.LockedBuffer != nil {
@@ -204,6 +235,31 @@ func (m *DXSecureMemoryManager) Get(key string) ([]byte, error) {
 	return sm.Get()
 }
 
+// Use calls fn with the plain data of a key in locked memory, which is wiped
+// when fn returns or panics. Unlike Get it leaves no copy in normal memory: fn
+// writes the data directly to its destination, and must not change it, keep it,
+// or turn it into a string. The manager is not locked while fn runs, so a slow
+// fn holds up no other key.
+func (m *DXSecureMemoryManager) Use(key string, fn func(plain []byte) error) error {
+	own, err := m.open(key)
+	if err != nil {
+		return err
+	}
+	defer own.Destroy()
+	return fn(own.Bytes())
+}
+
+func (m *DXSecureMemoryManager) open(key string) (*memguard.LockedBuffer, error) {
+	m.mutex.RLock()
+	defer m.mutex.RUnlock()
+
+	sm, ok := m.Memories[key]
+	if !ok {
+		return nil, errors.Errorf("SECURE_MEMORY_KEY_NOT_FOUND:%s", key)
+	}
+	return sm.open()
+}
+
 // MustGet returns data or panics if not found
 func (m *DXSecureMemoryManager) MustGet(key string) []byte {
 	data, err := m.Get(key)
@@ -293,6 +349,13 @@ func (sv *SecureValue) Resolve() (string, error) {
 		return "", errors.Wrapf(err, "SECURE_VALUE_RESOLVE_ERROR:%s", sv.Key)
 	}
 	return string(data), nil
+}
+
+// Use calls fn with the plain secret, without a copy (see
+// DXSecureMemoryManager.Use).
+// Prefer it to Resolve, whose string cannot be wiped.
+func (sv *SecureValue) Use(fn func(plain []byte) error) error {
+	return Manager.Use(sv.Key, fn)
 }
 
 // MarshalJSON ensures that SecureValue never leaks plaintext in JSON output.

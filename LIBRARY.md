@@ -391,6 +391,7 @@ Stores sensitive data (API keys, passwords, tokens) in locked, non-swappable RAM
 | `StoreEnclaveFromVault(v *vault.DXHashicorpVault, vaultKey string, secureMemoryKey string) error` | Fetches from Vault, stores as Enclave. |
 | `Get(key string) ([]byte, error)` | Retrieves plaintext bytes. |
 | `MustGet(key string) []byte` | Like `Get` but panics on miss. |
+| `Use(key string, fn func(plain []byte) error) error` | Calls `fn` with the plaintext in locked memory and wipes it after. Leaves no copy in normal memory, unlike `Get`. `fn` writes the data directly to its destination and must not change it, keep it, or turn it into a string. |
 | `Exists(key string) bool` | Returns true if key is stored. |
 | `Delete(key string)` | Destroys and removes entry. |
 | `DestroyAll()` | Destroys all entries. Called by `app.Stop()`. |
