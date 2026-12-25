@@ -320,6 +320,30 @@ func (am *DXAPIManager) StopAll() (err error) {
 	return nil
 }
 
+// What a setting of an API takes, as the message of readSetting says it.
+const (
+	expectedTrueOrFalse = "EXPECTED_TRUE_OR_FALSE: write true or false"
+	expectedWholeNumber = "EXPECTED_WHOLE_NUMBER: write a number without quotation marks and without a fraction"
+	expectedText        = "EXPECTED_TEXT: write one text"
+)
+
+// readSetting reads key from block, the configuration of the API apiNameId,
+// with get. An absent key gives defaultValue. A value get refuses is fatal:
+// dropped, it would leave the default in place without a message, and for a
+// security setting the default is off. The message names the key and the type
+// and never the value, so the error of get, which can hold it, is left out.
+func readSetting[T any](block utils.JSON, configurationNameId, apiNameId, key string, defaultValue T, get func(utils.JSON, string) (T, error), expected string) (T, error) {
+	raw, present := block[key]
+	if !present {
+		return defaultValue, nil
+	}
+	value, err := get(block, key)
+	if err != nil {
+		return defaultValue, log.Log.FatalAndCreateErrorf("API_CONFIG_ERROR:%s.%s/%s:WRONG_TYPE:%T:%s", configurationNameId, apiNameId, key, raw, expected)
+	}
+	return value, nil
+}
+
 func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 	configuration, ok := dxlibConfiguration.Manager.Configurations[configurationNameId]
 	if !ok {
@@ -338,8 +362,14 @@ func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 		err := log.Log.FatalAndCreateErrorf("CONFIGURATION_NOT_FOUND:%s.%s/address", configurationNameId, a.NameId)
 		return err
 	}
-	a.WriteTimeoutSec = utilsJSON.GetNumberWithDefault(c1, "writetimeout-sec", DXAPIDefaultWriteTimeoutSec)
-	a.ReadTimeoutSec = utilsJSON.GetNumberWithDefault(c1, "readtimeout-sec", DXAPIDefaultReadTimeoutSec)
+	a.WriteTimeoutSec, err = readSetting(c1, configurationNameId, a.NameId, "writetimeout-sec", DXAPIDefaultWriteTimeoutSec, utilsJSON.GetInt, expectedWholeNumber)
+	if err != nil {
+		return err
+	}
+	a.ReadTimeoutSec, err = readSetting(c1, configurationNameId, a.NameId, "readtimeout-sec", DXAPIDefaultReadTimeoutSec, utilsJSON.GetInt, expectedWholeNumber)
+	if err != nil {
+		return err
+	}
 
 	// An absent key keeps the list the program set. A value that is not a text
 	// is fatal: dropped, it would leave the list empty, and an empty list
@@ -351,11 +381,24 @@ func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 		}
 	}
 
-	a.EnableBrowserSecurityHeaders = utilsJSON.GetBoolWithDefault(c1, "enable-browser-security-headers", false)
-	a.ProblemDetailsEnabled = utilsJSON.GetBoolWithDefault(c1, "problem-details", false)
-	a.ProblemTypeBaseURI, _ = utilsJSON.GetString(c1, "problem-type-base-uri")
-	a.OmitServerErrorCause = utilsJSON.GetBoolWithDefault(c1, "omit-server-error-cause", false)
-	a.EchoRawRequest = utilsJSON.GetBoolWithDefault(c1, "echo-raw-request", false)
+	for _, setting := range []struct {
+		key   string
+		field *bool
+	}{
+		{"enable-browser-security-headers", &a.EnableBrowserSecurityHeaders},
+		{"problem-details", &a.ProblemDetailsEnabled},
+		{"omit-server-error-cause", &a.OmitServerErrorCause},
+		{"echo-raw-request", &a.EchoRawRequest},
+	} {
+		*setting.field, err = readSetting(c1, configurationNameId, a.NameId, setting.key, false, utilsJSON.GetBool, expectedTrueOrFalse)
+		if err != nil {
+			return err
+		}
+	}
+	a.ProblemTypeBaseURI, err = readSetting(c1, configurationNameId, a.NameId, "problem-type-base-uri", "", utilsJSON.GetString, expectedText)
+	if err != nil {
+		return err
+	}
 
 	// The tls block. Absent means plaintext, said out loud so that "no TLS" is
 	// a line in the log and not the absence of one. Present means every key in
@@ -365,8 +408,7 @@ func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 	// is worse than one that never starts.
 	//
 	// The error from utilsTLS names only the key path and what is wrong with
-	// it. It is deliberately not utilsJSON.GetString's text, which prints the
-	// whole enclosing map on failure.
+	// it, never a value of the block.
 	tlsBlock, tlsPresent := c1["tls"]
 	if !tlsPresent {
 		log.Log.Infof("API %s: TLS disabled (no tls block); listening in plaintext at %s", a.NameId, a.Address)

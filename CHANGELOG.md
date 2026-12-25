@@ -58,6 +58,11 @@ that follows turns this heading into its own version heading.
   written as anything but a text (a JSON array, an object, a number, a bool, `null`). The message `CORS_CONFIG_ERROR`
   names the configuration, the API, the key and the type. Before, the value was dropped without a message, the list
   stayed as the program set it, and an empty list allows every website (BUG-159).
+- **BREAKING** (behaviour, security): `DXAPI.ApplyConfigurations` stops the process when one of these settings is in the
+  configuration and cannot be read: `enable-browser-security-headers`, `problem-details`, `omit-server-error-cause`,
+  `echo-raw-request`, `writetimeout-sec`, `readtimeout-sec`, `problem-type-base-uri`. The message `API_CONFIG_ERROR`
+  names the configuration, the API, the key and the type. Before, the default was used without a message, so the
+  security headers stayed off. The forms that were read before (`true`, `"true"`, `1`) are still read (BUG-161).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

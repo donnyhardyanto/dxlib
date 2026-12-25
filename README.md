@@ -39,6 +39,12 @@ release.
   every website was allowed. Now: the process stops with `CORS_CONFIG_ERROR`, which names the key and the type.
   Affected: a service with such a value, also one without a WebSocket endpoint. Do: write the websites as one text with
   commas, or remove the key. Details: MIGRATION.md, "Unreleased".
+- **BUG-161: a setting of an `api` that cannot be read stops the start. Breaking for a service that has one.** Before:
+  for `enable-browser-security-headers`, `problem-details`, `omit-server-error-cause`, `echo-raw-request`,
+  `writetimeout-sec`, `readtimeout-sec` and `problem-type-base-uri`, a value of the wrong type gave the default without
+  a message. Now: the process stops with `API_CONFIG_ERROR`, which names the key and the type. Affected: a service with
+  such a value, for example a timeout written as the text `"30"`, or `null`. Do: correct the value or remove the key.
+  Details: MIGRATION.md, "Unreleased".
 - **BUG-160: `secure_memory` `Get` returns an error for a secret that memguard has purged. Breaking for a program that
   goes on after a purge.** Before: for a secret stored with `Store` or `StoreFromVault`, `Get` and `MustGet` returned
   empty data and no error after `memguard.Purge` or a recovered panic of memguard. Now: `Get` returns

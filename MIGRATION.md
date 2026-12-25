@@ -1541,6 +1541,32 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   time, so check that every website of the service is in it: a page of another website gets no
   `Access-Control-Allow-Origin` header for a normal call and 403 from a WebSocket endpoint.
 
+### A setting of `api` that cannot be read stops the start (BUG-161, behaviour, security)
+
+- **What changed**: `DXAPI.ApplyConfigurations` stops the process with exit code 1 when one of the settings below is in
+  the API's configuration and its value cannot be read. Before, the default was used without a message. `null` (in YAML
+  also a key with nothing after it) cannot be read either. An absent key gives the default, as before.
+
+  | Key | What is read, as before | Default that was used |
+  |---|---|---|
+  | `enable-browser-security-headers`, `problem-details`, `omit-server-error-cause`, `echo-raw-request` | `true` or `false`; a number (0 is false, any other is true); the texts `true`, `1`, `yes`, `on`, `false`, `0`, `no`, `off` in upper or lower case | `false` |
+  | `writetimeout-sec`, `readtimeout-sec` | a whole number; not a text, so not `"30"` | 300 |
+  | `problem-type-base-uri` | a text | empty |
+
+- **Who is affected**: a service with a value outside the second column. Not affected: a configuration without the key,
+  and a service that sets the `DXAPI` fields in its program and does not call `ApplyConfigurations`.
+- **How to detect it**: search the configuration files, and the Go code that builds the configuration, for these keys,
+  and look at the values. A timeout taken from an environment variable is often a text. At the start:
+  `API_CONFIG_ERROR:<configuration>.<api>/<key>:WRONG_TYPE:<Go type>:EXPECTED_TRUE_OR_FALSE`, `EXPECTED_WHOLE_NUMBER` or
+  `EXPECTED_TEXT`. The Go type of a text is `string`, of an array `[]interface {}`, of `null` `<nil>`; a fraction is a
+  `float64`. The value is not in the message.
+- **Before**: `"writetimeout-sec": "30"` started with a timeout of 300 seconds, and
+  `"enable-browser-security-headers": "enabled"` started without the security headers.
+- **After**: `"writetimeout-sec": 30` and `"enable-browser-security-headers": true`. To keep the default, remove the key.
+- **Data or deployment steps**: correct the values before the new version is deployed. A corrected value then works for
+  the first time: check that the timeout is long enough for the slowest call, and that the security headers (HSTS is one
+  of them) are right for the service.
+
 ### `secure_memory` `Get` returns an error for a secret that memguard has purged (BUG-160, behaviour, security)
 
 - **What changed**: after `memguard.Purge`, `Get` of a secret stored with `Store` or `StoreFromVault` returns the error

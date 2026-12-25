@@ -2,6 +2,24 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-161: `api` drops a setting of the wrong type, and the default is used without a message
+
+- **Reported**: 2026-12-25, found by reading the code at `dd82ef3`. In the configuration of an API, a value that
+  cannot be read gives the default. For `enable-browser-security-headers` the security headers then stay off, and for
+  `omit-server-error-cause` a 5xx answer still carries the cause. The same holds for `problem-details`,
+  `problem-type-base-uri`, `echo-raw-request`, `writetimeout-sec` and `readtimeout-sec`.
+- **Cause**: `DXAPI.ApplyConfigurations` (`api/api.go`) reads them with `utils/json.GetBoolWithDefault` and
+  `GetNumberWithDefault`, which put the default in place of any error, and drops the error of `GetString`.
+- **Confirmed**: 2026-12-26, with the tests of `api/api_config_types_test.go` at the commit before the fix: an array,
+  an object and `null` for each setting, an unknown text for a true or false, a text (`"30"` too), a bool and a fraction
+  for a timeout, and a number and a bool for `problem-type-base-uri` each let the start go on. The text `true` was
+  never dropped: `utils/json.GetBool` reads it as true.
+- **Fixed**: 2026-12-26, in the commit that says `Fixes BUG-161`. A key that is present and cannot be read stops the
+  process with `API_CONFIG_ERROR`, which names the configuration, the API, the key and the type, and never the value.
+  Every form that was read before is still read, and an absent key gives the default.
+  `TestApplyConfigurationsRefusesASettingOfAnotherType` checks the stop, `TestApplyConfigurationsReadsItsSettings` the
+  values that are read.
+
 ## BUG-160: `secure_memory` gives empty data and no error for a secret that memguard has purged
 
 - **Reported**: 2026-12-25, found by reading the code at `6902e30`. After `memguard.Purge`, which memguard also runs
