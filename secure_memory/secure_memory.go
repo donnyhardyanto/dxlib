@@ -73,21 +73,24 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 		if err != nil {
 			return nil, errors.Wrapf(err, "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:%s", sm.Key)
 		}
-		// Copy the data
-		data := lockedBuffer.Bytes()
-		result := make([]byte, len(data))
-		copy(result, data)
-		// Destroy temporary LockedBuffer (data goes back to encrypted in Enclave)
-		lockedBuffer.Destroy()
-		return result, nil
+		return takeCopy(sm.Key, lockedBuffer)
 
 	default:
 		return nil, errors.Errorf("SECURE_MEMORY_UNKNOWN_STORAGE_TYPE:%s", sm.Key)
 	}
 }
 
-// open returns the plain data in a locked, read-only buffer of its own. The
-// caller destroys it.
+// takeCopy returns a copy of the data of temporary, and destroys temporary.
+func takeCopy(key string, temporary *memguard.LockedBuffer) ([]byte, error) {
+	defer temporary.Destroy()
+	data := temporary.Bytes()
+	result := make([]byte, len(data))
+	copy(result, data)
+	return result, nil
+}
+
+// open returns the plain data in a locked, read-only buffer of its own, which
+// the caller destroys. For an entry stored from empty data it returns nil.
 func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 	switch sm.StorageType {
 	case DXSecureMemoryTypeLockedBuffer:
@@ -95,21 +98,18 @@ func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_NIL:%s", sm.Key)
 		}
 		if sm.empty {
-			return memguard.NewBuffer(0), nil
+			return nil, nil
 		}
 		// A purge of memguard destroys the buffer behind our back; its data
 		// then reads as empty.
 		if !sm.LockedBuffer.IsAlive() {
 			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:%s", sm.Key)
 		}
-		own := memguard.NewBuffer(sm.LockedBuffer.Size())
-		own.Copy(sm.LockedBuffer.Bytes())
-		own.Freeze()
-		return own, nil
+		return ownBuffer(sm.Key, sm.LockedBuffer)
 
 	case DXSecureMemoryTypeEnclave:
 		if sm.empty {
-			return memguard.NewBuffer(0), nil
+			return nil, nil
 		}
 		if sm.Enclave == nil {
 			return nil, errors.Errorf("SECURE_MEMORY_ENCLAVE_IS_NIL:%s", sm.Key)
@@ -123,6 +123,14 @@ func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 	default:
 		return nil, errors.Errorf("SECURE_MEMORY_UNKNOWN_STORAGE_TYPE:%s", sm.Key)
 	}
+}
+
+// ownBuffer returns the data of stored in a new read-only buffer.
+func ownBuffer(key string, stored *memguard.LockedBuffer) (*memguard.LockedBuffer, error) {
+	own := memguard.NewBuffer(stored.Size())
+	own.Copy(stored.Bytes())
+	own.Freeze()
+	return own, nil
 }
 
 // Destroy securely wipes and releases the memory
@@ -264,6 +272,14 @@ func (m *DXSecureMemoryManager) Use(key string, fn func(plain []byte) error) err
 	if err != nil {
 		return err
 	}
+	if own == nil {
+		return fn(nil)
+	}
+	return useBuffer(key, own, fn)
+}
+
+// useBuffer calls fn with the data of own, and destroys own.
+func useBuffer(key string, own *memguard.LockedBuffer, fn func(plain []byte) error) error {
 	defer own.Destroy()
 	return fn(own.Bytes())
 }

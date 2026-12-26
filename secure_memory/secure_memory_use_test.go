@@ -207,6 +207,92 @@ func TestGetAfterAPurge(t *testing.T) {
 	}
 }
 
+// purgedError fails the test unless err says that the buffer of key is gone.
+func purgedError(t *testing.T, key string, err error) {
+	t.Helper()
+	if want := "SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:" + key; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("%s: got %v, want %s", key, err, want)
+	}
+}
+
+// A purge between the opening of an Enclave and the read of the opened buffer
+// gives an error, not empty data (BUG-162).
+func TestGetOfAnEnclavePurgedAfterTheOpen(t *testing.T) {
+	m := newUseManager(t)
+	opened, err := m.Memories["enclave"].Enclave.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	memguard.Purge()
+	got, err := takeCopy("enclave", opened)
+	if got != nil {
+		t.Errorf("got %#v, want nil", got)
+	}
+	purgedError(t, "enclave", err)
+}
+
+// A purge between the opening of the data and the read for fn gives an error,
+// and fn is not called (BUG-162).
+func TestUsePurgedAfterTheOpen(t *testing.T) {
+	for _, key := range []string{"buffer", "enclave"} {
+		m := newUseManager(t)
+		own, err := m.open(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		memguard.Purge()
+		purgedError(t, key, useBuffer(key, own, func(plain []byte) error {
+			t.Errorf("%s: fn was called with %d bytes", key, len(plain))
+			return nil
+		}))
+	}
+}
+
+// A stored buffer that goes away before it is copied for fn gives an error, not
+// a buffer without the data (BUG-162).
+func TestOwnBufferOfAPurgedBuffer(t *testing.T) {
+	m := newUseManager(t)
+	memguard.Purge()
+	own, err := ownBuffer("buffer", m.Memories["buffer"].LockedBuffer)
+	if own != nil {
+		t.Errorf("got a buffer of %d bytes, want nil", own.Size())
+	}
+	purgedError(t, "buffer", err)
+}
+
+// With a purge at any moment of Use, fn gets the whole secret or is not called,
+// and then Use gives an error (BUG-162). Only the length is read in fn: a purge
+// while fn runs takes the memory away. An Enclave is left out, because memguard
+// itself reads without a lock while it decrypts.
+func TestUseDuringAPurge(t *testing.T) {
+	m := newUseManager(t)
+	for range 300 {
+		if err := m.Store("buffer", []byte(useSecret)); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			memguard.Purge()
+		}()
+		called := false
+		err := m.Use("buffer", func(plain []byte) error {
+			called = true
+			if len(plain) != len(useSecret) {
+				t.Errorf("fn got %d bytes, want %d", len(plain), len(useSecret))
+			}
+			return nil
+		})
+		<-done
+		if called != (err == nil) {
+			t.Fatalf("fn called %v, error %v", called, err)
+		}
+		if err != nil {
+			purgedError(t, "buffer", err)
+		}
+	}
+}
+
 func TestSecureValueUse(t *testing.T) {
 	want := errors.New("no connection")
 	for _, secret := range []string{useSecret, ""} {
