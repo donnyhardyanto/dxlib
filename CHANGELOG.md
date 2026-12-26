@@ -48,6 +48,10 @@ that follows turns this heading into its own version heading.
   the error `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:<key>` after `memguard.Purge`, which memguard also runs before a
   panic of its own. `MustGet` then ends the process. Before, both returned empty data and no error, so a program could
   send an empty secret. A secret stored empty still reads back as empty (BUG-160).
+- **BREAKING** (behaviour, security): `secure_memory` `Get` of a secret stored with `StoreEnclave`,
+  `StoreEnclaveFromVault` or `Secure` returns the same error when memguard purges between the decryption and the read,
+  and so do `SecureValue.Resolve` and `GetString` of `configuration`. Before, that moment gave empty data and no error.
+  `Use` returns the error too and does not call `fn` when the purge comes before `fn` starts (BUG-162).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

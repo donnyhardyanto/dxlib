@@ -3,16 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-162: `secure_memory` can give empty data and no error when memguard purges during a read
-
-- **Reported**: 2026-12-26, found by reading the code at `514fcb8`. `memguard.Purge` can run at any moment, and memguard
-  also runs it before a panic of its own. When it runs between two steps of a read, `Get` of a secret stored with
-  `StoreEnclave`, `StoreEnclaveFromVault` or `Secure` returns empty data and no error, and `Use` of any secret calls
-  its function with empty data.
-- **Cause**: in `secure_memory/secure_memory.go`, `Get` reads the buffer that `Enclave.Open` returned, and `Use` reads
-  the buffer it made for the function, without a check that the buffer still exists. `Use` checks the stored buffer
-  before it copies it, not while it copies it.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

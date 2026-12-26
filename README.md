@@ -50,6 +50,10 @@ release.
   empty data and no error after `memguard.Purge` or a recovered panic of memguard. Now: `Get` returns
   `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED` and `MustGet` ends the process. Affected: a program that reads such a
   secret after a purge. Do: store the secret again first. Details: MIGRATION.md, "Unreleased".
+- **BUG-162: `secure_memory` gives an error, not empty data, when memguard purges during a read.** Before: `Get` of a
+  secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, and `SecureValue.Resolve`, could return empty
+  data and no error at that moment. Now: they return `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED`. Affected: a program
+  that purges while it reads a secret. Do: handle the error of the read. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

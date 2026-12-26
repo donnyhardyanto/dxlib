@@ -1575,8 +1575,8 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   memory cannot be locked.
 - **Who is affected**: a program that goes on after a purge, or after it recovered a panic of memguard, and then reads
   such a secret with `Get`, `MustGet` or the key source `ModelDBKeySourceSecureMemory` of `databases`. Not affected: a
-  secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, whose read gave an error before too; a secret
-  stored empty, which still reads back as empty.
+  secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, whose read after a purge gave an error before
+  too (for a purge during the read, see BUG-162 below); a secret stored empty, which still reads back as empty.
 - **How to detect it**: `grep -rn 'memguard\.\(Purge\|SafePanic\)\|recover()' --include='*.go' .` in the consumer. At run
   time: the error above. In the logs of the old version, for a database key: the warning
   `TxSetSessionKey: resolved value is EMPTY for session key`.
@@ -1584,6 +1584,20 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: `err` is not nil. Store the secret again after a purge, then read it.
 - **Data or deployment steps**: none for most programs. When the old logs have the warning above for an encryption
   key, `TxSetSessionKey` gave the database an empty key in that transaction: check the encrypted rows it wrote.
+
+### `secure_memory` gives an error when memguard purges during a read (BUG-162, behaviour, security)
+
+- **What changed**: when `memguard.Purge` runs between the decryption of a secret and its read, `Get` of a secret stored
+  with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure` returns the error
+  `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:<key>`. `SecureValue.Resolve` and `GetString` of `configuration` return it
+  too, and `MustGet` logs it and ends the process with exit code 1. Before, they gave empty data and no error.
+- **Who is affected**: a program in which one goroutine purges, or recovers a panic of memguard, while another reads such
+  a secret. Not affected: a program that purges only when no read runs; a secret stored empty.
+- **How to detect it**: `grep -rn 'memguard\.\(Purge\|SafePanic\)\|recover()' --include='*.go' .` in the consumer. At
+  run time: the error above for a secret of these three functions.
+- **Before**: `Get("key")` during a purge could give `len(data) == 0` and `err == nil`.
+- **After**: `err` is not nil. Store the secret again after the purge, then read it.
+- **Data or deployment steps**: none.
 
 ## Upgrade checklist
 

@@ -2,6 +2,22 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-162: `secure_memory` can give empty data and no error when memguard purges during a read
+
+- **Reported**: 2026-12-26, found by reading the code at `514fcb8`. `memguard.Purge` can run at any moment, and memguard
+  also runs it before a panic of its own. When it runs between two steps of a read, `Get` of a secret stored with
+  `StoreEnclave`, `StoreEnclaveFromVault` or `Secure` returns empty data and no error, and `Use` of any secret calls
+  its function with empty data.
+- **Cause**: in `secure_memory/secure_memory.go`, `Get` reads the buffer that `Enclave.Open` returned, and `Use` reads
+  the buffer it made for the function, without a check that the buffer still exists. `Use` checks the stored buffer
+  before it copies it, not while it copies it.
+- **Confirmed**: 2026-12-27, at the commit before the fix, with tests that purge between the opening of the data and its
+  read: `TestGetOfAnEnclavePurgedAfterTheOpen`, `TestUsePurgedAfterTheOpen` and `TestOwnBufferOfAPurgedBuffer`.
+- **Fixed**: 2026-12-27, in the commit that says `Fixes BUG-162`. The data is read under the lock of its buffer, which a
+  purge waits for, so the read gives the whole secret or `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED` with the key. `Use`
+  then does not call its function. A purge while that function runs still takes its memory away (LIBRARY.md,
+  `secure_memory`). `TestUseDuringAPurge` runs a purge beside `Use`.
+
 ## BUG-161: `api` drops a setting of the wrong type, and the default is used without a message
 
 - **Reported**: 2026-12-25, found by reading the code at `dd82ef3`. In the configuration of an API, a value that

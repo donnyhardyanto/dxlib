@@ -80,12 +80,38 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 	}
 }
 
+// withData calls fn with the data of b and returns true, or returns false when b
+// is destroyed. A purge of memguard can destroy b at any moment: it wipes the
+// data, then gives the memory back. It takes the write lock of b for that, so
+// under the read lock the data stays whole until fn returns. fn must be short
+// and must not make memguard purge, which would wait for this lock for ever.
+// IsAlive takes the same lock, so the check is on the data: a destroyed buffer
+// has none, and b is never the buffer of an entry stored from empty data.
+func withData(b *memguard.LockedBuffer, fn func(data []byte)) bool {
+	b.RLock()
+	defer b.RUnlock()
+	data := b.Bytes()
+	if len(data) == 0 {
+		return false
+	}
+	fn(data)
+	return true
+}
+
+func destroyedError(key string) error {
+	return errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:%s", key)
+}
+
 // takeCopy returns a copy of the data of temporary, and destroys temporary.
 func takeCopy(key string, temporary *memguard.LockedBuffer) ([]byte, error) {
 	defer temporary.Destroy()
-	data := temporary.Bytes()
-	result := make([]byte, len(data))
-	copy(result, data)
+	var result []byte
+	if !withData(temporary, func(data []byte) {
+		result = make([]byte, len(data))
+		copy(result, data)
+	}) {
+		return nil, destroyedError(key)
+	}
 	return result, nil
 }
 
@@ -99,11 +125,6 @@ func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 		}
 		if sm.empty {
 			return nil, nil
-		}
-		// A purge of memguard destroys the buffer behind our back; its data
-		// then reads as empty.
-		if !sm.LockedBuffer.IsAlive() {
-			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:%s", sm.Key)
 		}
 		return ownBuffer(sm.Key, sm.LockedBuffer)
 
@@ -127,8 +148,14 @@ func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 
 // ownBuffer returns the data of stored in a new read-only buffer.
 func ownBuffer(key string, stored *memguard.LockedBuffer) (*memguard.LockedBuffer, error) {
-	own := memguard.NewBuffer(stored.Size())
-	own.Copy(stored.Bytes())
+	size := 0
+	withData(stored, func(data []byte) { size = len(data) })
+	// Not under the lock of stored: NewBuffer purges when it gets no memory.
+	own := memguard.NewBuffer(size)
+	if !withData(stored, func(data []byte) { own.Copy(data) }) {
+		own.Destroy()
+		return nil, destroyedError(key)
+	}
 	own.Freeze()
 	return own, nil
 }
@@ -278,10 +305,15 @@ func (m *DXSecureMemoryManager) Use(key string, fn func(plain []byte) error) err
 	return useBuffer(key, own, fn)
 }
 
-// useBuffer calls fn with the data of own, and destroys own.
+// useBuffer calls fn with the data of own, and destroys own. It does not lock
+// own while fn runs: a purge that fn causes would then wait for ever.
 func useBuffer(key string, own *memguard.LockedBuffer, fn func(plain []byte) error) error {
 	defer own.Destroy()
-	return fn(own.Bytes())
+	var plain []byte
+	if !withData(own, func(data []byte) { plain = data }) {
+		return destroyedError(key)
+	}
+	return fn(plain)
 }
 
 func (m *DXSecureMemoryManager) open(key string) (*memguard.LockedBuffer, error) {
