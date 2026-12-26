@@ -907,19 +907,13 @@ vulnerabilities, with the finding listed under modules that are required but not
 says why, when it was accepted and when to look at it again. It is removed once a fixed release
 exists.
 
-Current entries:
-
-- `GO-2026-5932` in `golang.org/x/crypto`, accepted 2026-10-05. The advisory declares
-  `golang.org/x/crypto/openpgp` unmaintained and unsafe by design, and it covers every release of the
-  module (introduced at v0, no fixed version), so no upgrade clears it. dxlib imports only `argon2`
-  and `bcrypt` from the module; both lack a standard-library equivalent. Nothing imports openpgp, and
-  govulncheck reports the package is not called. Review by 2027-04-05, or sooner if a fix appears.
-
-A project that depends on dxlib inherits this finding through dxlib's `go.mod`. It can accept it the
-same way, citing this entry, provided its own govulncheck run shows the same: openpgp not called.
+No vulnerability is accepted at present. `GO-2026-5932` (`golang.org/x/crypto/openpgp`), accepted
+2026-10-05, was removed once dxlib required `golang.org/x/crypto` v0.60.0, which no longer holds that
+package. A project on dxlib v1.141.0 or older still inherits the finding through dxlib's `go.mod`; a
+newer dxlib, or its own requirement of `golang.org/x/crypto` v0.60.0, clears it.
 
 Trivy has no reachability filter and does not read the allowlist, so an accepted finding is also
-listed in `.trivyignore` with its review date as the expiry (`GO-2026-5932 exp:2027-04-05`). When the
+listed in `.trivyignore` with its review date as the expiry (`<id> exp:<date>`). When the
 entry expires Trivy reports the finding again, which is the prompt to review it.
 
 ## Deprecations and migrations

@@ -68,6 +68,8 @@ that follows turns this heading into its own version heading.
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and
   `golang.org/x/text` v0.44.0, so these move with it. No API change; the `go` directive stays at 1.27.3. The Go standard
   library has the same two advisories, fixed in Go 1.26.12 and 1.27.5: build with one of these or later.
+- Changed: GO-2026-5932 (`golang.org/x/crypto/openpgp`) is no longer recorded as accepted, since `golang.org/x/crypto`
+  v0.60.0 does not have that package and no scanner reports the advisory for it.
 
 ## v1.141.0 (2026-12-09)
 
