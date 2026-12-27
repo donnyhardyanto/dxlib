@@ -1749,24 +1749,30 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   - `url.path` of the span around the whole server (span kind `server`) is `[the path is left out]` for each request.
     Before, it was the path of the request, also for a raw handler, a redirect, an `OPTIONS` request and a 404. The name
     of this span has the method and the route, for example `GET /files/{name}`, when a route takes the request.
+  - For a `CONNECT` request, the name of the span around the server is `CONNECT`, and the `http.server.*` metrics that
+    `otelhttp` writes have no `http.route`. Before, both had the route, or the path of the request when the mux
+    redirected it to the final slash.
   - `http.url` of the span of an outbound call of `utils/http/client` (tracer `dxlib.http.client`) is the scheme and the
     host. Before, it had the path and the names of the parameters too. A URL that cannot be read is `(unparsable url)`,
     as before; a URL without a host is `(url without a host)`.
   - The status text of a failed outbound call is `http client <method>: <reason>`. The reason is a network or context
     error, or the Go type of any other error. Before, it was the text of the error, with the URL in it.
-  - The status codes, the span names, the other attributes, the metrics, the returned errors and the logs do not change.
-- **Who is affected**: a team with an alert, a dashboard or a search that reads one of these attributes or the old status
-  text. Not affected: code that reads the returned error; a program without OpenTelemetry.
+  - The status codes, the other span names, attributes and metrics, the returned errors and the logs do not change.
+- **Who is affected**: a team with an alert, a dashboard or a search that reads one of these attributes, the old status
+  text, or the route of a `CONNECT` request. Not affected: code that reads the returned error; a program without
+  OpenTelemetry.
 - **How to detect it**: search the rules of the trace backend for `http.url`, `url.path`, and for status texts that start
-  with `Get "`, `Post "`, `Put "`, `Delete "`, `Patch "`, `Head "` or `parse "`.
+  with `Get "`, `Post "`, `Put "`, `Delete "`, `Patch "`, `Head "` or `parse "`. Search the rules for traces and metrics
+  for `CONNECT` too.
 - **Before**: `url.path = "/files/letter-of-alice.pdf"` and `http.url = "/files/letter-of-alice.pdf"`; for an outbound
   call `http.url = "https://store.example/files/letter-of-alice.pdf"` and the status `Get
   "https://store.example/files/letter-of-alice.pdf": dial tcp 192.0.2.7:443: connect: connection refused`.
 - **After**: `url.path = "[the path is left out]"` and `http.url = "/files/{name}"`; for an outbound call `http.url =
   "https://store.example"` and the status `http client GET: dial tcp 192.0.2.7:443: connect: connection refused`. Use
   `http.route` or the span name in a rule. The log of the service has the path of each request that an endpoint took.
-- **Data or deployment steps**: spans that the collector stored before the update can have private paths. Delete these
-  spans when more people can read the traces than the objects or the logs.
+- **Data or deployment steps**: spans that the collector stored before the update can have private paths, and so can the
+  `http.route` of stored `http.server.*` metrics of `CONNECT` requests. Delete them when more people can read the traces
+  or the metrics than the objects or the logs.
 
 ### The span of a failed Vault read does not have the text of the server (BUG-170, behaviour, security)
 

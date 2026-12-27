@@ -85,9 +85,10 @@ release.
   Affected: a rule or a dashboard for a service on MariaDB, SQL Server or Oracle, or for a program that calls
   `db.DbOtelStart`. Do: change the rule. Details: MIGRATION.md, "Unreleased".
 - **BUG-169: no span of a request or of an outbound HTTP call has the path of the URL. Breaking for a rule that reads
-  `http.url`, `url.path` or the status text of an outbound call.** Before: with OpenTelemetry on, an object name or an id
-  in a path was in the trace. Now: `http.url` of an endpoint is its registered URI, `url.path` is `[the path is left
-  out]`, `http.url` of an outbound call is the scheme and the host, and its status is `http client <method>: <reason>`.
+  `http.url`, `url.path`, the route of a `CONNECT` request or the status text of an outbound call.** Before: with
+  OpenTelemetry on, an object name or an id in a path was in the trace. Now: `http.url` of an endpoint is its registered
+  URI, `url.path` is `[the path is left out]`, the span around the server has no route for `CONNECT`, `http.url` of an
+  outbound call is the scheme and the host, and its status is `http client <method>: <reason>`.
   The returned error does not change. Affected: an alert or a search on the old values; stored traces, which can have
   private paths. Do: use `http.route` or the span name in the rule, and delete the old spans. Details: MIGRATION.md,
   "Unreleased".

@@ -650,6 +650,20 @@ type dbContextCarrier interface {
 // spanPathLeftOut is url.path in the span of the server.
 const spanPathLeftOut = "[the path is left out]"
 
+// withoutConnectPattern takes the pattern off a CONNECT request after next.
+// otelhttp puts the pattern into the name of its span and into http.route of
+// its metrics. When the mux redirects a CONNECT request to the final slash, it
+// gives the path of the request as the pattern, and the request does not say
+// that the pattern is not a registered one. So no CONNECT request keeps it.
+func withoutConnectPattern(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if r.Method == http.MethodConnect {
+			r.Pattern = ""
+		}
+	})
+}
+
 func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEndPoint) {
 	requestContext, span := otel.Tracer(a.Log.Prefix).Start(r.Context(), "routeHandler|"+p.Uri)
 	defer span.End()
@@ -952,8 +966,9 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 		// refuses is still traced.
 		// otelhttp writes the path of the request into url.path, and a part of
 		// a path can be private. These options come after its own attributes,
-		// and the last value of a key stays. The span name has the route.
-		httpHandler = otelhttp.NewHandler(httpHandler, a.NameId,
+		// and the last value of a key stays. The span name has the route, but
+		// not for CONNECT (withoutConnectPattern).
+		httpHandler = otelhttp.NewHandler(withoutConnectPattern(httpHandler), a.NameId,
 			otelhttp.WithSpanOptions(trace.WithAttributes(attribute.String("url.path", spanPathLeftOut))))
 	}
 	a.HTTPServer = &http.Server{

@@ -1551,7 +1551,7 @@ OpenTelemetry setup and pre-built metrics. Initialized by `app.SetupOpenTelemetr
 
 A span goes to a trace collector, which more people can read than the data. So no span of dxlib has the path of a request, of a call of `utils/http/client` or of an object in `object_storage`. `databases/db`, `redis` and `vault` say in their sections what their spans have.
 
-- A request to an `api`: the span `routeHandler|<uri>` has the registered URI in `http.url` and `http.route`, for example `/files/{name}`. The span around the server has `url.path` = `[the path is left out]`, and the route in its name when a route takes the request. A name in the registered URI is in the span, so do not register a private value as a part of a URI.
+- A request to an `api`: the span `routeHandler|<uri>` has the registered URI in `http.url` and `http.route`, for example `/files/{name}`. The span around the server has `url.path` = `[the path is left out]`, and the route in its name when a route takes the request. A `CONNECT` request has no route there and none in the metrics of `otelhttp`, because the Go mux can give its path as the route. A name in the registered URI is in the span, so do not register a private value as a part of a URI.
 - A call of `utils/http/client`: `http.url` is the scheme and the host. The status of a failed call is `http client <method>: <reason>`, where the reason is a network or context error, or the Go type of any other error. The returned error has the URL, so do not put it into a span.
 
 ### Metrics variables (used by other dxlib packages internally)

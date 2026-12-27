@@ -22,15 +22,20 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   the traces than the data.
 - **Cause**: `routeHandler` (`api/api.go`) wrote `r.URL.Path` into `http.url`. `otelhttp`, which `StartAndWait` puts
   around the server, writes the same path into `url.path` of its own span, also for a request that no endpoint takes.
+  When the mux redirects a `CONNECT` request to the final slash, it gives the path as the pattern of the request, and
+  `otelhttp` writes the pattern into the name of its span and into `http.route` of its metrics.
   `httpClientOtelStart` (`utils/http/client/client.go`) wrote the URL with its path into `http.url`, and the text of the
   error, which repeats the URL, into the status.
 - **Confirmed**: 2026-12-28, with the tests in `api/api_span_path_test.go` and `utils/http/client/span_path_test.go` at
   the commit before the fix: the path was in the span of the endpoint, in the span of the server for a raw handler, a
-  redirect, an `OPTIONS` request, a 404, a 405 and a 500, and in the span of an outbound call.
-- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-169`. `http.url` of the endpoint is its registered URI.
+  redirect, an `OPTIONS` request, a 404, a 405 and a 500, and in the span of an outbound call. The
+  `CONNECT` cases of the first test, at the commit before their fix, had the path in the name of the span and in the
+  metrics.
+- **Fixed**: 2026-12-28, in the commits that say `Fixes BUG-169`. `http.url` of the endpoint is its registered URI.
   `url.path` is a fixed text: `otelhttp` has no option that leaves it out, but an attribute given to it comes after its
-  own, and the last value of a key stays. The span of an outbound call has the scheme and the host, and its status has
-  the method and a network or context error, or the Go type of any other error.
+  own, and the last value of a key stays. `withoutConnectPattern` takes the pattern off each `CONNECT` request before
+  `otelhttp` reads it, so the name of that span is `CONNECT`. The span of an outbound call has the scheme and the
+  host, and its status has the method and a network or context error, or the Go type of any other error.
 - **What stays**: the returned error and the logs have the path, as before. The registered URI, the host, the address of
   the client and its `User-Agent` stay in the spans. Spans that a collector stored before the update still have the paths.
 
