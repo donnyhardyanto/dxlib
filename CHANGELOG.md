@@ -59,8 +59,14 @@ that follows turns this heading into its own version heading.
   stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure` gives the error
   `SECURE_MEMORY_ENCLAVE_OPEN_ERROR:<key>` with the cause. Before, memguard panicked, or the program ended with
   `fatal error: fault`, which a recover does not stop. Any other panic of memguard in the decryption is this error
-  too. When memory cannot be locked, the read returns this error or, as before, never returns: LIBRARY.md,
-  `secure_memory`, says when (BUG-164).
+  too (BUG-164).
+- **BREAKING** (behaviour): when the process has too little locked memory left (`ulimit -l`), `secure_memory` `Get` and
+  `Use` of a secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, `SecureValue.Resolve` and
+  `StoreEnclave` return the error `SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY:<key>`, and the stored secrets stay. `Use` of a
+  secret stored with `Store` returns it too. `MustGet` and `Secure` end the process with it. Before, such a call could
+  wait for ever, and `app.Stop()` with it, or memguard destroyed every secret. A read or a store of an Enclave now needs
+  4 free pages, and a read the pages of the data too; before, fewer could be enough. These calls now run one after
+  another. LIBRARY.md, `secure_memory`, has the numbers and the wait that stays possible (BUG-171).
 - **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a failed `redis` call has no key and no value in
   its status. The text is now `redis <operation>: <reason>`, for example `redis GETEX: ERR unknown command (error of the
   server)`. Before, it was the text of the returned error, with the key of the session or token in it. The returned error

@@ -137,9 +137,12 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 	var problems []string
-	if name == "a call that waits" {
+	switch name {
+	case "a call that waits":
 		problems = whileACallWaits()
-	} else {
+	case "many calls":
+		problems = manyCallsAtTheLimit()
+	default:
 		call, rest, _ := strings.Cut(name, "/")
 		var state string
 		var free int
@@ -161,7 +164,8 @@ func runLimitCase(t *testing.T, name string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	c := exec.CommandContext(ctx, os.Args[0])
-	c.Env = append(os.Environ(), limitCaseEnv+"="+name)
+	// Without the second one, a process under the race detector sleeps 1 s at its end.
+	c.Env = append(os.Environ(), limitCaseEnv+"="+name, "GORACE="+os.Getenv("GORACE")+" atexit_sleep_ms=0")
 	out, err := c.CombinedOutput()
 	if strings.Contains(string(out), "CASE SKIPPED") {
 		t.Skip("the system does not limit the locked memory of this process (root or CAP_IPC_LOCK)")
@@ -170,6 +174,9 @@ func runLimitCase(t *testing.T, name string) string {
 		if p, ok := strings.CutPrefix(line, "PROBLEM: "); ok {
 			t.Error(strings.TrimSpace(p))
 		}
+	}
+	if strings.Contains(string(out), "WARNING: DATA RACE") {
+		t.Errorf("a data race:\n%s", out)
 	}
 	if ctx.Err() != nil {
 		t.Errorf("the process of the case did not end: %v", err)
@@ -257,6 +264,77 @@ func TestAtTheLimitOfTheLockedMemory(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// manyCallsAtTheLimit calls from many goroutines, with memory for one or two of
+// them. A call that takes the memory which another call has just checked would
+// make memguard wait or purge.
+func manyCallsAtTheLimit() (problems []string) {
+	for _, err := range []error{
+		Manager.StoreEnclave("enclave", []byte(useSecret)),
+		Manager.Store("buffer", []byte(useSecret)),
+	} {
+		if err != nil {
+			panic(err)
+		}
+	}
+	check := func(plain []byte) error {
+		if string(plain) != useSecret {
+			return fmt.Errorf("got %q", plain)
+		}
+		return nil
+	}
+	calls := []func() error{
+		func() error {
+			got, err := Manager.Get("enclave")
+			if err != nil {
+				return err
+			}
+			return check(got)
+		},
+		func() error { return Manager.Use("enclave", check) },
+		func() error { return Manager.Use("buffer", check) },
+		func() error { return Manager.StoreEnclave("enclave", []byte(useSecret)) },
+	}
+	lift := limitTo(6)
+	results := make(chan error)
+	for i := range 12 {
+		go func() {
+			ok, err := returns(5*limitTimeout, func() error {
+				for range 200 {
+					if err := calls[i%len(calls)](); err != nil && !strings.Contains(err.Error(), limitRefusal) {
+						return err
+					}
+				}
+				return nil
+			})
+			if !ok {
+				err = fmt.Errorf("call %d waits", i%len(calls))
+			}
+			results <- err
+		}()
+	}
+	for range 12 {
+		if err := <-results; err != nil {
+			problems = append(problems, err.Error())
+		}
+	}
+	lift()
+	for _, key := range []string{"enclave", "buffer"} {
+		var got []byte
+		ok, err := returns(limitTimeout, func() (err error) { got, err = Manager.Get(key); return err })
+		if !ok || err != nil || string(got) != useSecret {
+			problems = append(problems, fmt.Sprintf("Get of %s after it: returned %v, %q, error %v", key, ok, got, err))
+		}
+	}
+	return problems
+}
+
+// Calls that run at the same time do not take the memory of one another.
+func TestManyCallsAtTheLimitOfTheLockedMemory(t *testing.T) {
+	if out := runLimitCase(t, "many calls"); !strings.Contains(out, "CASE DONE") {
+		t.Errorf("the case did not go to its end:\n%s", out)
 	}
 }
 

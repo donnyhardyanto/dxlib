@@ -61,6 +61,12 @@ release.
   `SECURE_MEMORY_ENCLAVE_OPEN_ERROR`. Affected: a program that purges while it reads a secret stored with
   `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, or that recovers a panic of memguard. Do: handle the error of the
   read and store the secrets again. Details: MIGRATION.md, "Unreleased".
+- **BUG-171: `secure_memory` returns an error when the process has too little locked memory. Breaking for a service very
+  near its limit (`ulimit -l`).** Before: a read or a store of a secret in an Enclave could wait for ever, and
+  `app.Stop()` with it, or every secret was lost. Now: `Get`, `Use`, `SecureValue.Resolve` and `StoreEnclave` return
+  `SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY`, the secrets stay, and `MustGet` and `Secure` end the process. Affected: a
+  service with less than 4 free pages and the pages of the data. Do: raise the limit. Details: MIGRATION.md,
+  "Unreleased".
 - **BUG-165: the span of a failed `redis` call does not have the key. Breaking for an alert that reads the status
   text.** Before: with OpenTelemetry on, the status was the text of the returned error, with the key of the session or
   token in it. Now: `redis <operation>: <reason>`, without the key and the value. The returned error does not change.

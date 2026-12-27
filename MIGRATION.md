@@ -1609,10 +1609,7 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   `SECURE_MEMORY_ENCLAVE_OPEN_ERROR:<key>` with the cause. `SecureValue.Resolve`, `SecureValue.Use` and `GetString` of
   `configuration` return it too, and `MustGet` logs it and ends the process with exit code 1. `Use` does not call its
   function. Before, the panic went on to the caller, and the memory fault ended the program with `fatal error: fault`.
-  Not changed: when memory cannot be locked (`ulimit -l`), the read does not always give this error. When the buffer for
-  the secret is locked and a buffer for the key of memguard is not, memguard v0.23.0 waits for a lock that it holds
-  itself: the read never returns, and later reads and stores wait too. LIBRARY.md, `secure_memory`, has the details. Set
-  the limit high enough before the program starts.
+  For memory that cannot be locked (`ulimit -l`), see BUG-171 below.
 - **Who is affected**: a program in which one goroutine purges while another reads such a secret, and a program that
   recovers a panic of memguard from such a read. Not affected: a panic in the function of `Use`, which goes on to the
   caller as before.
@@ -1623,6 +1620,28 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: `if _, err := secure_memory.Manager.Get("key"); err != nil { storeSecretsAgain() }`. A panic of memguard
   purges first, so every secret stored until then is lost: store them all again, not only this one.
 - **Data or deployment steps**: none.
+
+### `secure_memory` returns an error when the process has too little locked memory (BUG-171, behaviour)
+
+- **What changed**: `Get` and `Use` of a secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`,
+  `SecureValue.Resolve`, `SecureValue.Use`, `StoreEnclave` and `StoreEnclaveFromVault` check first that the process can
+  lock the memory that memguard needs. When it cannot, they return the error
+  `SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY:<key>` with the number of bytes and the cause, and the stored secrets stay.
+  `Use` of a secret stored with `Store` or `StoreFromVault` does this too. `GetString` of `configuration` returns the
+  error, and `MustGet` and `Secure` log it and end the process with exit code 1. Before, such a call could wait for ever,
+  and each later call and `app.Stop()` with it, or memguard panicked after it had destroyed every secret. The calls that
+  lock memory now run one after another.
+- **Who is affected**: a service that runs very near its limit of locked memory (`ulimit -l`). A read or a store of an
+  Enclave needs 4 free pages (16 KiB with pages of 4 KiB), and a read the pages of the data too. Before, 1 page and the
+  data could be enough, so a call can now give an error where it worked. Not affected: a service with more memory free;
+  `Store`, `Get` of a secret stored with `Store`, and empty secrets.
+- **How to detect it**: at run time, the error above. On Linux, compare `VmLck` in `/proc/<pid>/status` with the line
+  `Max locked memory` in `/proc/<pid>/limits`.
+- **Before**: `secure_memory.Manager.Get("key")` did not return, and only a restart helped.
+- **After**: `if _, err := secure_memory.Manager.Get("key"); err != nil { return err }`. The secrets are still stored:
+  the same call works when there is memory again.
+- **Data or deployment steps**: when the error appears, raise the limit: `LimitMEMLOCK=` in the systemd unit, or
+  `--ulimit memlock=` for a container.
 
 ### The span of a failed `redis` call does not have the key (BUG-165, behaviour, security)
 

@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
 
+	"github.com/awnumar/memcall"
 	"github.com/awnumar/memguard"
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/log"
@@ -28,6 +30,45 @@ const (
 	DXSecureMemoryTypeEnclave
 )
 
+// keyPages is the most locked memory, in pages, that memguard takes for its key
+// in one call: three buffers when it makes the key, and one for a copy of it.
+const keyPages = 4
+
+// memguardLock is held from the check of the locked memory to the end of the
+// call of memguard that needs the memory, and by every other call here that
+// locks memory, so that none takes it in between. A call of memguard can still
+// wait for ever, when code outside this package takes the memory. So never wait
+// for this lock with the lock of a manager held: DestroyAll would wait too, and
+// the program could not stop. Take this lock first.
+var memguardLock sync.Mutex
+
+// checkLockedMemory returns an error when the process cannot lock size bytes and
+// extraPages pages more. At its limit (ulimit -l) memguard purges all secrets,
+// and with the lock of its key held it waits for ever for that same lock. So the
+// memory is locked and given back here, before memguard is called.
+func checkLockedMemory(key string, size, extraPages int) error {
+	page := os.Getpagesize()
+	total := ((size+page-1)/page + extraPages) * page
+	if total == 0 {
+		return nil
+	}
+	b, err := memcall.Alloc(total)
+	if err == nil {
+		err = memcall.Lock(b)
+		if err == nil {
+			err = memcall.Unlock(b)
+		}
+		if freeErr := memcall.Free(b); err == nil {
+			err = freeErr
+		}
+	}
+	if err != nil {
+		return errors.Wrapf(err, "SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY:%s: cannot lock %d bytes; raise the limit of the "+
+			"process (ulimit -l) or use fewer secrets at the same time; this call changed no stored secret", key, total)
+	}
+	return nil
+}
+
 // DXSecureMemory holds a single secure memory entry
 type DXSecureMemory struct {
 	Owner        *DXSecureMemoryManager
@@ -41,7 +82,8 @@ type DXSecureMemory struct {
 }
 
 // Get returns a copy of the stored data. After or during a purge of memguard,
-// which destroys the stored data, it returns an error.
+// which destroys the stored data, it returns an error, and also when the process
+// has too little locked memory to decrypt an Enclave.
 func (sm *DXSecureMemory) Get() ([]byte, error) {
 	switch sm.StorageType {
 	case DXSecureMemoryTypeLockedBuffer:
@@ -61,7 +103,11 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 			return nil, errors.Errorf("SECURE_MEMORY_ENCLAVE_IS_NIL:%s", sm.Key)
 		}
 		// Open enclave to get temporary LockedBuffer
-		lockedBuffer, err := openEnclave(sm.Key, sm.Enclave.Open)
+		lockedBuffer, err := func() (*memguard.LockedBuffer, error) {
+			memguardLock.Lock()
+			defer memguardLock.Unlock()
+			return openStored(sm.Key, sm.Enclave)
+		}()
 		if err != nil {
 			return nil, err
 		}
@@ -70,6 +116,16 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 	default:
 		return nil, errors.Errorf("SECURE_MEMORY_UNKNOWN_STORAGE_TYPE:%s", sm.Key)
 	}
+}
+
+// openStored returns the plain data of enclave in a new buffer, or an error when
+// the process has too little locked memory for it. The caller holds memguardLock.
+func openStored(key string, enclave *memguard.Enclave) (*memguard.LockedBuffer, error) {
+	// An Enclave that is too short to be one has a negative size.
+	if err := checkLockedMemory(key, max(enclave.Size(), 0), keyPages); err != nil {
+		return nil, err
+	}
+	return openEnclave(key, enclave.Open)
 }
 
 // openEnclave returns the buffer that open, the Open of an Enclave, returns. A
@@ -136,7 +192,8 @@ func takeCopy(key string, temporary *memguard.LockedBuffer) ([]byte, error) {
 }
 
 // open returns the plain data in a locked, read-only buffer of its own, which
-// the caller destroys. For an entry stored from empty data it returns nil.
+// the caller destroys. For an entry stored from empty data it returns nil. The
+// caller holds memguardLock.
 func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 	switch sm.StorageType {
 	case DXSecureMemoryTypeLockedBuffer:
@@ -155,17 +212,22 @@ func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 		if sm.Enclave == nil {
 			return nil, errors.Errorf("SECURE_MEMORY_ENCLAVE_IS_NIL:%s", sm.Key)
 		}
-		return openEnclave(sm.Key, sm.Enclave.Open)
+		return openStored(sm.Key, sm.Enclave)
 
 	default:
 		return nil, errors.Errorf("SECURE_MEMORY_UNKNOWN_STORAGE_TYPE:%s", sm.Key)
 	}
 }
 
-// ownBuffer returns the data of stored in a new read-only buffer.
+// ownBuffer returns the data of stored in a new read-only buffer, or an error
+// when the process has too little locked memory for it. The caller holds
+// memguardLock.
 func ownBuffer(key string, stored *memguard.LockedBuffer) (*memguard.LockedBuffer, error) {
 	size := 0
 	withData(stored, func(data []byte) { size = len(data) })
+	if err := checkLockedMemory(key, size, 0); err != nil {
+		return nil, err
+	}
 	// Not under the lock of stored: NewBuffer purges when it gets no memory.
 	own := memguard.NewBuffer(size)
 	if !withData(stored, func(data []byte) { own.Copy(data) }) {
@@ -195,6 +257,8 @@ type DXSecureMemoryManager struct {
 
 // Store stores data using LockedBuffer (for frequently accessed keys)
 func (m *DXSecureMemoryManager) Store(key string, data []byte) error {
+	memguardLock.Lock()
+	defer memguardLock.Unlock()
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 
@@ -220,18 +284,29 @@ func (m *DXSecureMemoryManager) Store(key string, data []byte) error {
 	return nil
 }
 
-// StoreEnclave stores data using Enclave (encrypted in memory, for sensitive data)
+// StoreEnclave stores data using Enclave (encrypted in memory, for sensitive data).
+// When the process has too little locked memory it returns an error, and data and
+// the secret stored before under key are not changed.
 func (m *DXSecureMemoryManager) StoreEnclave(key string, data []byte) error {
+	memguardLock.Lock()
+	defer memguardLock.Unlock()
+
+	// memguard needs no memory for empty data, and makes no Enclave of it.
+	if len(data) > 0 {
+		if err := checkLockedMemory(key, 0, keyPages); err != nil {
+			return err
+		}
+	}
+	// Create Enclave from data (data is encrypted in memory), before the manager
+	// is locked: memguard can wait here (see memguardLock).
+	enclave := memguard.NewEnclave(data)
+
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 
-	// If key exists, destroy old data first
 	if existing, ok := m.Memories[key]; ok {
 		existing.Destroy()
 	}
-
-	// Create Enclave from data (data is encrypted in memory)
-	enclave := memguard.NewEnclave(data)
 
 	sm := &DXSecureMemory{
 		Owner:        m,
@@ -293,15 +368,32 @@ func (m *DXSecureMemoryManager) StoreEnclaveFromVault(v *vault.DXHashicorpVault,
 
 // Get returns a copy of stored data by key
 func (m *DXSecureMemoryManager) Get(key string) ([]byte, error) {
-	m.mutex.RLock()
-	defer m.mutex.RUnlock()
+	sm, unlock, err := m.entry(key)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	return sm.Get()
+}
 
+// entry returns the entry of key to read, and a function to call after the read.
+// The manager stays locked until then, so that a LockedBuffer is not destroyed
+// during the read. For an Enclave it is not locked, since memguard can wait in
+// the read (see memguardLock): the entry is then a copy, which keeps the Enclave
+// when the key is replaced or deleted.
+func (m *DXSecureMemoryManager) entry(key string) (sm *DXSecureMemory, unlock func(), err error) {
+	m.mutex.RLock()
 	sm, ok := m.Memories[key]
 	if !ok {
-		return nil, errors.Errorf("SECURE_MEMORY_KEY_NOT_FOUND:%s", key)
+		m.mutex.RUnlock()
+		return nil, nil, errors.Errorf("SECURE_MEMORY_KEY_NOT_FOUND:%s", key)
 	}
-
-	return sm.Get()
+	if sm.StorageType != DXSecureMemoryTypeEnclave {
+		return sm, m.mutex.RUnlock, nil
+	}
+	enclave := *sm
+	m.mutex.RUnlock()
+	return &enclave, func() {}, nil
 }
 
 // Use calls fn with the plain data of a key in locked memory, which is wiped
@@ -333,13 +425,14 @@ func useBuffer(key string, own *memguard.LockedBuffer, fn func(plain []byte) err
 }
 
 func (m *DXSecureMemoryManager) open(key string) (*memguard.LockedBuffer, error) {
-	m.mutex.RLock()
-	defer m.mutex.RUnlock()
+	memguardLock.Lock()
+	defer memguardLock.Unlock()
 
-	sm, ok := m.Memories[key]
-	if !ok {
-		return nil, errors.Errorf("SECURE_MEMORY_KEY_NOT_FOUND:%s", key)
+	sm, unlock, err := m.entry(key)
+	if err != nil {
+		return nil, err
 	}
+	defer unlock()
 	return sm.open()
 }
 

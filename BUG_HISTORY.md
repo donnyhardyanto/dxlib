@@ -2,6 +2,27 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-171: `secure_memory` waits for ever when the process reaches its limit of locked memory
+
+- **Reported**: 2026-12-27, found in the review of BUG-164's fix. When the process has almost no locked memory left
+  (`ulimit -l`), `Get`, `Use`, `SecureValue.Resolve`, `StoreEnclave` or `Secure` of a secret in an Enclave does not
+  return. Every later call that needs the manager then waits too, also `DestroyAll`, which `app.Stop()` calls, and also
+  after the limit is raised. Only a restart of the process ends it.
+- **Cause**: memguard v0.23.0, its newest version. `Coffer.View` makes a buffer while it holds the lock of the key, and
+  `getOrCreateKey` makes three while it holds the lock around the key. When the memory of such a buffer cannot be locked,
+  memguard purges before it panics, and the purge waits for the lock that its own goroutine holds. The manager holds its
+  own lock during the call, so its other calls wait behind it.
+- **Confirmed**: 2026-12-28, with `TestAtTheLimitOfTheLockedMemory` and `TestDestroyAllWhileACallWaits`.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-171`. Before each call of memguard that needs memory for the
+  data or the key, except in `Store`, the package locks as much memory and gives it back. When that fails, the call
+  returns `SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY` with the key, the size and the cause, and memguard is not called, so
+  no secret is lost. One lock of the package covers the check and the call, so that calls of this package do not take the
+  memory of one another. The manager is not locked while memguard works with an Enclave, so `DestroyAll` returns.
+- **What stays**: code outside this package can lock the last memory between the check and the call, or call memguard
+  itself at the limit. That call then still waits for ever, and later calls that need memguard wait too, but `Get` of a
+  secret stored with `Store`, `Delete` and `DestroyAll` return. `Store` has no check: when it gets no memory, memguard
+  panics and destroys every secret. The way to avoid both is a limit that is high enough.
+
 ## BUG-170: a failed Vault read puts the text of the server into the OpenTelemetry span
 
 - **Reported**: 2026-12-27, found by reading the code after BUG-165. With OpenTelemetry on, a failed read of
@@ -139,7 +160,7 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   a decrypted copy can stay in normal memory until it is reused. A write of memguard to memory that the system has
   already given to other code is not seen. The way to avoid all three is not to purge while a read runs.
   When memory cannot be locked for a buffer of the key of memguard, `Enclave.Open` does not panic but waits for ever
-  for a lock that it holds itself, so the read never returns (LIBRARY.md, `secure_memory`).
+  for a lock that it holds itself (fixed with BUG-171).
 
 ## BUG-163: `secure_memory` `Get` of a stored buffer can give a partly erased secret when memguard purges during the read
 
