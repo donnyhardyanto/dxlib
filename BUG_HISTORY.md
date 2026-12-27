@@ -13,8 +13,9 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Confirmed**: 2026-12-27, with `TestAPanicOfMemguardInTheOpenIsAnError` at the commit before the fix, and with stress
   runs of 15 seconds: with a recover alone, 4 of 8 runs ended with the fault.
 - **Fixed**: 2026-12-27, in the commit that says `Fixes BUG-164`. While `Enclave.Open` runs, and only then, a panic and a
-  memory fault become the error `SECURE_MEMORY_ENCLAVE_OPEN_ERROR` with the key and the cause. In 5 stress runs with
-  148581 reads, 258 panics and 15 faults were caught, no run ended and no read gave wrong data.
+  memory fault become the error `SECURE_MEMORY_ENCLAVE_OPEN_ERROR` with the key and the cause. Before the change, 5
+  stress runs with the same protection in the test caught 258 panics and 15 faults in 148581 reads. With the change, 3
+  runs gave 255 errors for panics in 108619 reads, and met no fault. No run ended and no read gave wrong data.
 - **What stays**: a panic of memguard purges again, so secrets stored after the first purge are lost too. After a fault,
   a decrypted copy can stay in normal memory until it is reused. A write of memguard to memory that the system has
   already given to other code is not seen. The way to avoid all three is not to purge while a read runs.
