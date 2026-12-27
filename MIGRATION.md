@@ -1630,11 +1630,15 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   `Use` of a secret stored with `Store` or `StoreFromVault` does this too. `GetString` of `configuration` returns the
   error, and `MustGet` and `Secure` log it and end the process with exit code 1. Before, such a call could wait for ever,
   and each later call and `app.Stop()` with it, or memguard panicked after it had destroyed every secret. The calls that
-  lock memory now run one after another.
+  lock memory now run one after another. `Store` of a key that has a secret stored with `Store` keeps the old secret until
+  the new one is ready. When there is too little memory for both, it destroys the old secret first, as before, and a `Get`
+  of that key at that moment now returns `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:<key>`, and a `MustGet` ends the
+  process; before, they waited for `Store`. `Use` of a secret stored with `Store` returns that error too when `Delete` or
+  `DestroyAll` runs before its function starts; before, they waited until `Use` had its copy.
 - **Who is affected**: a service that runs very near its limit of locked memory (`ulimit -l`). A read or a store of an
   Enclave needs 4 free pages (16 KiB with pages of 4 KiB), and a read the pages of the data too. Before, 1 page and the
-  data could be enough, so a call can now give an error where it worked. Not affected: a service with more memory free;
-  `Store`, `Get` of a secret stored with `Store`, and empty secrets.
+  data could be enough, so a call can now give an error where it worked. Not affected: a service with more memory free that
+  does not delete secrets which it still uses; `Store`, which at the limit works or panics as before; and empty secrets.
 - **How to detect it**: at run time, the error above. On Linux, compare `VmLck` in `/proc/<pid>/status` with the line
   `Max locked memory` in `/proc/<pid>/limits`.
 - **Before**: `secure_memory.Manager.Get("key")` did not return, and only a restart helped.

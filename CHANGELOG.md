@@ -66,7 +66,9 @@ that follows turns this heading into its own version heading.
   secret stored with `Store` returns it too. `MustGet` and `Secure` end the process with it. Before, such a call could
   wait for ever, and `app.Stop()` with it, or memguard destroyed every secret. A read or a store of an Enclave now needs
   4 free pages, and a read the pages of the data too; before, fewer could be enough. These calls now run one after
-  another. LIBRARY.md, `secure_memory`, has the numbers and the wait that stays possible (BUG-171).
+  another. `Get` of a secret stored with `Store` can return `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:<key>` while `Store`
+  replaces it at the limit, and `Use` of it when the key is deleted at that moment. LIBRARY.md, `secure_memory`,
+  has the numbers and the wait that stays possible (BUG-171).
 - **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a failed `redis` call has no key and no value in
   its status. The text is now `redis <operation>: <reason>`, for example `redis GETEX: ERR unknown command (error of the
   server)`. Before, it was the text of the returned error, with the key of the session or token in it. The returned error

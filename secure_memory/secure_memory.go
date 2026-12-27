@@ -38,8 +38,9 @@ const keyPages = 4
 // call of memguard that needs the memory, and by every other call here that
 // locks memory, so that none takes it in between. A call of memguard can still
 // wait for ever, when code outside this package takes the memory. So never wait
-// for this lock with the lock of a manager held: DestroyAll would wait too, and
-// the program could not stop. Take this lock first.
+// for this lock, and never let memguard lock memory, with the lock of a manager
+// held: DestroyAll would wait too, and the program could not stop. Take this lock
+// first. Its holder is also the only one that replaces an entry.
 var memguardLock sync.Mutex
 
 // checkLockedMemory returns an error when the process cannot lock size bytes and
@@ -255,20 +256,27 @@ type DXSecureMemoryManager struct {
 	mutex    sync.RWMutex
 }
 
-// Store stores data using LockedBuffer (for frequently accessed keys)
+// Store stores data using LockedBuffer (for frequently accessed keys). When the
+// process cannot lock the memory for it, memguard destroys all secrets and panics.
 func (m *DXSecureMemoryManager) Store(key string, data []byte) error {
 	memguardLock.Lock()
 	defer memguardLock.Unlock()
+
+	// Without memory for the old and the new data together, the old data makes
+	// room. Until the new data is stored, a Get then returns an error.
+	if checkLockedMemory(key, len(data), 0) != nil {
+		m.destroyBuffer(key)
+	}
+	// Create new LockedBuffer from data, before the manager is locked: memguard
+	// can wait here (see memguardLock).
+	lockedBuffer := memguard.NewBufferFromBytes(data)
+
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 
-	// If key exists, destroy old data first
 	if existing, ok := m.Memories[key]; ok {
 		existing.Destroy()
 	}
-
-	// Create new LockedBuffer from data
-	lockedBuffer := memguard.NewBufferFromBytes(data)
 
 	sm := &DXSecureMemory{
 		Owner:        m,
@@ -282,6 +290,16 @@ func (m *DXSecureMemoryManager) Store(key string, data []byte) error {
 	m.Memories[key] = sm
 	log.Log.Tracef("Secure memory stored (LockedBuffer): %s", key)
 	return nil
+}
+
+// destroyBuffer destroys the LockedBuffer of key, if it has one, and keeps the
+// entry: a Get then returns the error for a destroyed secret.
+func (m *DXSecureMemoryManager) destroyBuffer(key string) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	if sm, ok := m.Memories[key]; ok && sm.LockedBuffer != nil {
+		sm.LockedBuffer.Destroy()
+	}
 }
 
 // StoreEnclave stores data using Enclave (encrypted in memory, for sensitive data).
@@ -401,7 +419,8 @@ func (m *DXSecureMemoryManager) entry(key string) (sm *DXSecureMemory, unlock fu
 // writes the data directly to its destination, and must not change it, keep it,
 // or turn it into a string. For an Enclave, memguard makes a short copy in
 // normal memory while it decrypts, and wipes it before fn runs. The manager is
-// not locked while fn runs, so a slow fn holds up no other key.
+// not locked while fn runs, so a slow fn holds up no other key. When the key is
+// deleted before the data is copied for fn, Use returns an error.
 func (m *DXSecureMemoryManager) Use(key string, fn func(plain []byte) error) error {
 	own, err := m.open(key)
 	if err != nil {
@@ -424,6 +443,9 @@ func useBuffer(key string, own *memguard.LockedBuffer, fn func(plain []byte) err
 	return fn(plain)
 }
 
+// open returns the plain data of key in a buffer of its own (see
+// DXSecureMemory.open). It reads a copy of the entry, so that the manager is not
+// locked while memguard makes the buffer.
 func (m *DXSecureMemoryManager) open(key string) (*memguard.LockedBuffer, error) {
 	memguardLock.Lock()
 	defer memguardLock.Unlock()
@@ -432,8 +454,9 @@ func (m *DXSecureMemoryManager) open(key string) (*memguard.LockedBuffer, error)
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
-	return sm.open()
+	stored := *sm
+	unlock()
+	return stored.open()
 }
 
 // MustGet returns data or panics if not found
