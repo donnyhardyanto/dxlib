@@ -293,6 +293,34 @@ func TestUseDuringAPurge(t *testing.T) {
 	}
 }
 
+// With a purge at any moment of Get of a stored buffer, Get gives the whole
+// secret or an error (BUG-163).
+func TestGetDuringAPurge(t *testing.T) {
+	m := newUseManager(t)
+	for range 300 {
+		if err := m.Store("buffer", []byte(useSecret)); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			memguard.Purge()
+		}()
+		got, err := m.Get("buffer")
+		<-done
+		if err == nil {
+			if string(got) != useSecret {
+				t.Fatalf("got %q and no error, want the secret", got)
+			}
+			continue
+		}
+		if got != nil {
+			t.Errorf("got %q with the error %v, want nil", got, err)
+		}
+		purgedError(t, "buffer", err)
+	}
+}
+
 func TestSecureValueUse(t *testing.T) {
 	want := errors.New("no connection")
 	for _, secret := range []string{useSecret, ""} {
