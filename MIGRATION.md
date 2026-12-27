@@ -1764,7 +1764,7 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   "https://store.example/files/letter-of-alice.pdf": dial tcp 192.0.2.7:443: connect: connection refused`.
 - **After**: `url.path = "[the path is left out]"` and `http.url = "/files/{name}"`; for an outbound call `http.url =
   "https://store.example"` and the status `http client GET: dial tcp 192.0.2.7:443: connect: connection refused`. Use
-  `http.route` or the span name in a rule. To find the path of a request, use the log of the service.
+  `http.route` or the span name in a rule. The log of the service has the path of each request that an endpoint took.
 - **Data or deployment steps**: spans that the collector stored before the update can have private paths. Delete these
   spans when more people can read the traces than the objects or the logs.
 
