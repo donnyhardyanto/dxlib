@@ -19,6 +19,8 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **What stays**: a panic of memguard purges again, so secrets stored after the first purge are lost too. After a fault,
   a decrypted copy can stay in normal memory until it is reused. A write of memguard to memory that the system has
   already given to other code is not seen. The way to avoid all three is not to purge while a read runs.
+  When memory cannot be locked for a buffer of the key of memguard, `Enclave.Open` does not panic but waits for ever
+  for a lock that it holds itself, so the read never returns (LIBRARY.md, `secure_memory`).
 
 ## BUG-163: `secure_memory` `Get` of a stored buffer can give a partly erased secret when memguard purges during the read
 

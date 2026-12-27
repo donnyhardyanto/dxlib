@@ -1609,9 +1609,13 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   `SECURE_MEMORY_ENCLAVE_OPEN_ERROR:<key>` with the cause. `SecureValue.Resolve`, `SecureValue.Use` and `GetString` of
   `configuration` return it too, and `MustGet` logs it and ends the process with exit code 1. `Use` does not call its
   function. Before, the panic went on to the caller, and the memory fault ended the program with `fatal error: fault`.
+  Not changed: when memory cannot be locked (`ulimit -l`), the read does not always give this error. When the buffer for
+  the secret is locked and a buffer for the key of memguard is not, memguard v0.23.0 waits for a lock that it holds
+  itself: the read never returns, and later reads and stores wait too. LIBRARY.md, `secure_memory`, has the details. Set
+  the limit high enough before the program starts.
 - **Who is affected**: a program in which one goroutine purges while another reads such a secret, and a program that
-  recovers a panic of memguard from such a read, for example when memory cannot be locked. Not affected: a panic in the
-  function of `Use`, which goes on to the caller as before.
+  recovers a panic of memguard from such a read. Not affected: a panic in the function of `Use`, which goes on to the
+  caller as before.
 - **How to detect it**: `grep -rn 'memguard\.\(Purge\|SafePanic\)\|recover()' --include='*.go' .` in the consumer. At
   run time: the error above. In the logs of the old version: a panic with `memguard::core`, or `fatal error: fault` with
   `memguard/core.Open` in the stack.

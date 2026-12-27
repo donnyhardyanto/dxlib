@@ -363,6 +363,39 @@ func TestAPanicOfMemguardInTheOpenIsAnError(t *testing.T) {
 	}
 }
 
+// The same through Get and Use, with a real panic of memguard: it purges and
+// panics when an Enclave is too short to be one (BUG-164).
+func TestGetAndUseWhenMemguardPanics(t *testing.T) {
+	for name, read := range map[string]func(m *DXSecureMemoryManager) error{
+		"Get": func(m *DXSecureMemoryManager) error {
+			got, err := m.Get("enclave")
+			if got != nil {
+				t.Errorf("Get: got %q, want nil", got)
+			}
+			return err
+		},
+		"Use": func(m *DXSecureMemoryManager) error {
+			return m.Use("enclave", func(plain []byte) error {
+				t.Errorf("Use: fn was called with %d bytes", len(plain))
+				return nil
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newUseManager(t)
+			m.Memories["enclave"].Enclave = &memguard.Enclave{Enclave: &core.Enclave{}}
+			err := read(m)
+			for _, want := range []string{
+				"SECURE_MEMORY_ENCLAVE_OPEN_ERROR:enclave", "panic in memguard", "ciphertext has invalid length",
+			} {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("got %v, want %q in it", err, want)
+				}
+			}
+		})
+	}
+}
+
 // The protection covers the Open only: the setting of the goroutine for memory
 // faults is as before when openEnclave returns, also after a panic.
 func TestOpenEnclaveRestoresTheFaultSetting(t *testing.T) {
