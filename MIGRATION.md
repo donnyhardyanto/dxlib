@@ -1675,6 +1675,26 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: spans that the collector stored before the update can have values of rows. Delete these
   spans when more people can read the traces than the data.
 
+### The span of a failed `object_storage` call does not have the path of the object (BUG-167, behaviour, security)
+
+- **What changed**: with OpenTelemetry on, the status text of the span of a failed `UploadStream` or `DownloadStream` of
+  `DXObjectStorage`, and so of `ReceiveStreamObject` and `SendStreamObject`, is `object_storage <operation>: <reason>`.
+  The operation is `PutObject` or `GetObject`. The reason is the S3 operation with its HTTP status and error code, a
+  network or context error, the name of an error of the S3 client, or the Go type of any other error. An error code that
+  is not a known one is left out. Before, it was the text of the error, with the bucket and the path in it. The status
+  code (`Error`), the span name, the attributes, the returned error and the log do not change.
+- **Who is affected**: a team with an alert, a dashboard or a search that reads the old status text of the spans of the
+  tracer `dxlib.object_storage`. Not affected: code that reads the returned error; a program without OpenTelemetry.
+- **How to detect it**: search the rules of the trace backend for `OBJECT_STORAGE_ERROR`, `UPLOAD_ERROR`,
+  `FAILED_TO_CREATE_BUCKET`, `S3 GetObject`, `S3 MakeBucket`, `INVALID_TAG` and `S3_`. Some of these names are in the new
+  text too, but not at its start, and the text after them is different.
+- **Before**: `OBJECT_STORAGE_ERROR: AccessDenied - Access Denied, HTTP 403, Bucket:<the bucket>, FullPathObjectName:<the
+  path>`.
+- **After**: `object_storage PutObject: S3 PutObject: HTTP 403 AccessDenied`. To find the path of a failed call, use the
+  returned error.
+- **Data or deployment steps**: spans that the collector stored before the update can have paths of objects. Delete these
+  spans when a path is private and more people can read the traces than the objects.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

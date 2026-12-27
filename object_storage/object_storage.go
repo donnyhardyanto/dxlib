@@ -291,7 +291,7 @@ func (r *DXObjectStorage) otelStartNamed(ctx context.Context, opName, tracerName
 		dxlibOtel.HTTPClientDuration.Record(ctx, time.Since(start).Seconds(), attrs)
 		dxlibOtel.HTTPClientCount.Add(ctx, 1, attrs)
 		if err != nil {
-			s.SetStatus(codes.Error, err.Error())
+			s.SetStatus(codes.Error, spanErrorText(prefix, opName, err))
 		}
 		s.End()
 	}
@@ -347,7 +347,16 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 	defer cancel()
 
 	ctx, endOtel := r.otelStart(ctx, "PutObject")
-	defer func() { endOtel(err) }()
+	// The errors returned below have the path of the object in their text, and not
+	// all of them keep their cause. The span gets its reason from the cause.
+	var cause error
+	defer func() {
+		if err != nil && cause != nil {
+			endOtel(cause)
+			return
+		}
+		endOtel(err)
+	}()
 
 	// 1. Check if the bucket exists and create it if it doesn't. A failed
 	// check is not final: the create below either succeeds or says why.
@@ -364,6 +373,7 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 			exists, errCheck := r.Client.BucketExists(ctx, r.BucketName)
 			if (errCheck != nil) || (!exists) {
 				// Actual failure to create bucket
+				cause = err
 				return nil, log.Log.ErrorAndCreateErrorf("FAILED_TO_CREATE_BUCKET: %v", err)
 			}
 		}
@@ -394,6 +404,7 @@ func (r *DXObjectStorage) UploadStream(ctx context.Context, reader io.Reader, ob
 			PartSize:         partSize,
 		})
 	if err != nil {
+		cause = err
 		var err2 *ErrorResponse
 		if errors.As(err, &err2) {
 			// The S3 server's own code and message.

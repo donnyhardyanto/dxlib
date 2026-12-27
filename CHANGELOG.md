@@ -76,6 +76,10 @@ that follows turns this heading into its own version heading.
   a known engine. `DbOtelStart` keeps its signature, but it does not know the engine, so it cuts the statement in the
   span at the first character that the engines read differently, also at the `$1` of PostgreSQL, and writes `?` for a
   name in double quotes (BUG-166).
+- **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a failed `UploadStream` or `DownloadStream` of
+  `object_storage` does not have the path of the object in its status. The text is now `object_storage <operation>:
+  <reason>`, for example `object_storage PutObject: S3 PutObject: HTTP 403 AccessDenied`. Before, it was the text of the
+  error, with the bucket and the path in it. The returned error does not change (BUG-167).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

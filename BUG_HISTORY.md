@@ -2,6 +2,28 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-167: a failed upload or download puts the path of the object into the OpenTelemetry span
+
+- **Reported**: 2026-12-27, found by reading the code of v1.141.0. With OpenTelemetry on, a failed `UploadStream` or
+  `DownloadStream` of `DXObjectStorage` writes the text of its error into the status of its span. That text has the
+  bucket and the path of the object. A path can say whose object it is and what is in it, and more people read the traces
+  than the objects.
+- **Cause**: `otelStartNamed` (`object_storage/object_storage.go`) set the status to the text of the error. For an upload
+  this is the returned error, which names the path. For a download it is the error of the S3 client, which names the bucket
+  and the key and has the message of the server. A tag that is refused, and the text of a body that cannot be read, were
+  in it too.
+- **Confirmed**: 2026-12-27, with the tests in `object_storage/span_status_test.go` at the commit before the fix: the
+  path was in the span of a refused upload, of an upload whose connection closes or whose body cannot be read or is too
+  short, and of a refused download.
+- **Fixed**: 2026-12-27, in the commit that says `Fixes BUG-167`. `spanErrorText` (`object_storage/span_status.go`)
+  writes the status from the operation and the S3 operation with its HTTP status and error code, a network or context
+  error, the name that the S3 client gives its own error, or the Go type of any other error. An error code that is not in
+  the list of known codes is left out, since a server can write any text there. `UploadStream` gives the span the cause of
+  the error, because the error for a refused upload does not keep it.
+- **What stays**: the returned error and the log have the bucket and the path, as before. The name of the bucket and the
+  address of the server stay in the span as attributes. Spans that a collector stored before the update still have the
+  paths.
+
 ## BUG-166: a database call puts the values of a row and of the SQL text into the OpenTelemetry span
 
 - **Reported**: 2026-12-27, found by reading the code of v1.141.0. With OpenTelemetry on, a failed database call writes

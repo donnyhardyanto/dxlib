@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/donnyhardyanto/dxlib/core"
+	dxerrors "github.com/donnyhardyanto/dxlib/errors"
 	dxlibOtel "github.com/donnyhardyanto/dxlib/otel"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
@@ -229,5 +230,38 @@ func TestAnUploadThatSucceedsHasNoStatus(t *testing.T) {
 	}
 	if text := spanText(spans[0]); strings.Contains(text, spanTestObject) {
 		t.Errorf("the span holds the object path:\n%s", text)
+	}
+}
+
+// The reasons that no server answer above gives.
+func TestSpanErrorReason(t *testing.T) {
+	const path = "bucket/" + spanTestFolder + "/" + spanTestObject
+	secret := errors.New("cannot use " + path)
+	const leftOut = "error of type *errors.errorString; its text is left out, it can hold the path of the object"
+	type reasonCase struct {
+		name string
+		err  error
+		want string
+	}
+	cases := []reasonCase{
+		{"a known code", &ErrorResponse{Operation: "PutObject", StatusCode: 503, Code: "SlowDown", Message: path, Key: path}, "S3 PutObject: HTTP 503 SlowDown"},
+		{"the text of the status as the code", &ErrorResponse{Operation: "PutObject", StatusCode: 502, Code: "Bad Gateway"}, "S3 PutObject: HTTP 502 Bad Gateway"},
+		{"the text of another status as the code", &ErrorResponse{Operation: "PutObject", StatusCode: 503, Code: "Bad Gateway"}, "S3 PutObject: HTTP 503 (the code of the server is not a known one and is left out)"},
+		{"a code that is not known", &ErrorResponse{Operation: "PutObject", StatusCode: 400, Code: path}, "S3 PutObject: HTTP 400 (the code of the server is not a known one and is left out)"},
+		{"no code, and a status without a text", &ErrorResponse{Operation: "PutObject", StatusCode: 599}, "S3 PutObject: HTTP 599"},
+		{"a wrapped answer of the server", dxerrors.Wrapf(&ErrorResponse{Operation: "GetObject", StatusCode: 404, Code: "NoSuchKey", Key: path}, "DOWNLOAD_STEAM_ERROR:%s", path), "S3 GetObject: HTTP 404 NoSuchKey"},
+		{"a request body over its limit", &http.MaxBytesError{Limit: 5}, "http: request body too large"},
+		{"a request body over its limit, in an error of S3Client", dxerrors.Wrapf(&http.MaxBytesError{Limit: 5}, "S3_READ_ERROR:%s", path), "S3_READ_ERROR: http: request body too large"},
+		{"a context error in an error of S3Client", dxerrors.Wrapf(context.DeadlineExceeded, "S3_REQUEST_ERROR:PutObject %s", path), "S3_REQUEST_ERROR: context deadline exceeded"},
+		{"an error that is not known", secret, leftOut},
+		{"a name that S3Client does not have", dxerrors.Wrapf(secret, "OTHER_ERROR:%s", path), leftOut},
+	}
+	for _, name := range spanS3ClientErrors {
+		cases = append(cases, reasonCase{name, dxerrors.Wrapf(secret, "%s:%s", name, path), name + ": " + leftOut})
+	}
+	for _, tc := range cases {
+		if got := spanErrorReason(tc.err); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

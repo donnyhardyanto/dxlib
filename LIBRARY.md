@@ -1199,6 +1199,11 @@ minio-go keep their names.
 (`PutObject`, `GetObject`), attributes `object_storage.operation` and `object_storage.bucket`, `peer.service` `s3`,
 and error strings `OBJECT_STORAGE_*`.
 
+The status of a failed span is `object_storage <operation>: <reason>` and never has the path of the object. The reason
+is the S3 operation with its HTTP status and error code, a network or context error, the name of an error of the S3
+client (`S3_READ_ERROR` and the like), or the Go type of any other error. An error code that is not a known one is left
+out. The returned error names the bucket and the path, so do not put it into a span.
+
 MINIO_* error strings: last in v1.137.0; from the release after it they are OBJECT_STORAGE_*:
 
 | Until v1.137.0 | From the next release |

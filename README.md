@@ -73,6 +73,11 @@ release.
   text and number, also for a call that succeeds. The returned error does not change. Affected: an alert or a search on
   the old texts; code that calls `db.DbOtelStart` with a `$1` in the query; stored traces, which can have values. Do:
   change the rule, call `db.DbOtelStartForDriver`, and delete the old spans. Details: MIGRATION.md, "Unreleased".
+- **BUG-167: the span of a failed upload or download has no path of the object. Breaking for an alert that reads the
+  status text.** Before: with OpenTelemetry on, the status was the text of the error, with the bucket and the path in it.
+  Now: `object_storage <operation>: <reason>`, with the HTTP status and the error code of the S3 server. The returned
+  error does not change. Affected: an alert or a search on the old text; stored traces, which can have private paths. Do:
+  change the rule, and delete the old spans. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 
