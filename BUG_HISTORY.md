@@ -47,9 +47,9 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   driver name, since the engines do not read all quotes in the same way.
 - **What stays**: the returned error has the text of the server and the SQL text, as before, and the debug log has the SQL
   text. A program that logs the error writes both into its log. Names of tables and columns, `true`, `false`, `null`,
-  placeholders and network addresses stay in the span. Two forms of a value without quotes stay too, since the mask
-  reads a word as a name: an argument of a procedure call without `EXEC` on SQL Server (`p word`), and the value of a
-  setting (`SET x = word`). Spans that a collector stored before the update still have the values.
+  placeholders and network addresses stay in the span. These forms of a value stay too, since the mask reads them as
+  names: an argument without quotes of a procedure call without `EXEC` on SQL Server (`p word`), the value without quotes
+  of a setting (`SET x = word`), and a text in double quotes on SQL Server with `QUOTED_IDENTIFIER OFF`. Spans that a collector stored before the update still have the values.
 
 ## BUG-165: a failed `redis` call puts the key into the OpenTelemetry span
 

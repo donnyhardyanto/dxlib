@@ -23,9 +23,10 @@ const dbOtelNamePart = `(?:[\p{L}_#][\p{L}\p{N}_@#$]*|\[[^\[\]]*\]|"[^"]*")`
 //
 // A word without quotes stays as a name, but some statements take a word as a
 // value. The statement is cut before the arguments of EXEC on SQL Server and
-// after IDENTIFIED BY (dbOtelWordValue). Two forms are not masked: a word that is
-// an argument of a procedure call without EXEC on SQL Server ("p word"), and a
-// word that is the value of a setting ("SET x = word"). Give such a value in
+// after IDENTIFIED BY (dbOtelWordValue). These forms are not masked: a word that
+// is an argument of a procedure call without EXEC on SQL Server ("p word"), a
+// word that is the value of a setting ("SET x = word"), and a text in double
+// quotes on SQL Server with QUOTED_IDENTIFIER OFF. Give such a value in single
 // quotes or, where the engine takes one, as a placeholder.
 //
 // The engines do not read all characters in the same way ("x" is a text on

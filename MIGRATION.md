@@ -1656,13 +1656,14 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
     comment, a carriage return without a line feed in a `--` comment, a number such as `1e-` with no digit after the
     sign. It also ends after the procedure name of `EXEC` on SQL Server and after `IDENTIFIED BY`, because a word there
     can be a value or a password.
-  - Two forms of a value without quotes are not masked: an argument of a procedure call without `EXEC` on SQL Server
-    (`p word`), and the value of a setting (`SET x = word`). Give such a value in quotes or, where the engine takes one,
-    as a placeholder.
+  - These forms of a value are not masked, because the mask reads them as names: an argument without quotes of a
+    procedure call without `EXEC` on SQL Server (`p word`), the value without quotes of a setting (`SET x = word`), and
+    a text in double quotes on SQL Server with `QUOTED_IDENTIFIER OFF`. Give such a value in single quotes or, where the
+    engine takes one, as a placeholder.
   - The attribute `db.sql.table` is read from the masked text.
   - `db.DbOtelStart` does not know the engine, so it also cuts the statement at each character that the engines read
-    differently: `$`, `[`, `#`, a backquote, and `--` with no space after it, and after `EXEC` or `EXECUTE`. It writes `?` for a name in double quotes,
-    so `db.sql.table` does not have the name of a table that is quoted so.
+    differently: `$`, `[`, `#`, a backquote, and `--` with no space after it, and after `EXEC` or `EXECUTE`. It writes
+    `?` for a name in double quotes, so `db.sql.table` does not have the name of a table that is quoted so.
   - The status code (`Error`), the span name, the other attributes, the returned error and the log do not change.
 - **Who is affected**: a team with an alert, a dashboard or a search that reads the old status text, or that looks for a
   value, a comment or the arguments of `EXEC` in `db.statement`; code that calls `db.DbOtelStart` with a query that has
