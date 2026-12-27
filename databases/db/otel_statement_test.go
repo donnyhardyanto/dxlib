@@ -55,8 +55,19 @@ func TestDbOtelMaskStatement(t *testing.T) {
 		{every, `a = 'x\' or b = 'secret'`, "a = " + cut},
 		{every, "a /* secret", "a " + cut},
 		{every, "a /* x /* y */ 'secret' */", "a " + cut},
+		// "/*/" opens a comment, also inside another one.
+		{every, "select 1 /* a /*/ don't */ b */ where c = 'secret' and d = 'x'", "select ? " + cut},
+		{every, "select 1 /* a /*/ secret */ b */ from t", "select ? " + cut},
+		{every, "a /*/*/ secret */ b */ c", "a " + cut},
+		{every, "a /*/ secret ' */ b /**/ c", "a   b   c"},
 		{every, "a /*! 'secret' */", "a " + cut},
 		{every, "a /*M! 'secret' */", "a " + cut},
+		// PostgreSQL ends a "--" comment at a carriage return too.
+		{every, "a -- b\r and c = 'x\ny' and d = 'secret'", "a " + cut},
+		{every, "a -- secret\r", "a " + cut},
+		{every, "a -- secret\r\nand b = 'x'", "a \nand b = ?"},
+		// "1e" is a number on SQL Server, so what follows can be a comment.
+		{every, "a = 1e-- it's\nand b = 'secret'", "a = " + cut},
 		{every, "a = q'[secret]'", "a = " + cut},
 		{every, "a = NQ'[secret]'", "a = " + cut},
 
@@ -68,6 +79,26 @@ func TestDbOtelMaskStatement(t *testing.T) {
 		{engines{mariaDB}, "select `a``1` from `t1` # secret 'x\nwhere b", "select `a``1` from `t1` \nwhere b"},
 		{engines{sqlServer}, "select [it's], [a]]1] from [t1] where m = $12.5", "select [it's], [a]]1] from [t1] where m = $?"},
 		{engines{sqlServer}, "select id from #temp", "select id from #temp"},
+		// A word can be a text argument of a procedure.
+		{engines{sqlServer}, "exec p secret", "exec p " + cut},
+		{engines{sqlServer}, "EXECUTE [dbo].\"p\" @a = secret", "EXECUTE [dbo].\"p\" " + cut},
+		{engines{sqlServer}, "exec db1 . . p1 [secret]", "exec db1 . . p1 " + cut},
+		{engines{sqlServer}, "exec p'secret'", "exec p " + cut},
+		{engines{sqlServer}, "exec p;1 secret", "exec p " + cut},
+		{engines{sqlServer}, "exec @result = p secret", "exec " + cut},
+		{engines{sqlServer}, "exec /* a */ p secret", "exec " + cut},
+		{engines{sqlServer}, "exec('secret')", "exec " + cut},
+		{engines{sqlServer}, "set nocount on; exec p secret", "set nocount on; exec p " + cut},
+		{engines{sqlServer}, "exec [secret", "exec " + cut},
+		{engines{sqlServer}, "exec dbo.p ", "exec dbo.p "},
+		{engines{sqlServer}, "select [exec], executed from t", "select [exec], executed from t"},
+		{engines{unknown}, "exec p secret", "exec " + cut},
+		{engines{pg, pgV2, mariaDB, oracle}, "execute p", "execute p"},
+		// A password is a word, or a name in double quotes, on Oracle.
+		{every, "create user u identified by secret", "create user u identified by " + cut},
+		{every, "ALTER USER u IDENTIFIED\n/* a */ BY \"secret\" ACCOUNT UNLOCK", "ALTER USER u IDENTIFIED\n  BY " + cut},
+		{every, "select identified from t order by a", "select identified from t order by a"},
+
 		{engines{pg, pgV2}, "a = $12 and b = any(array[1,2]) and c #> d", "a = $12 and b = any(array[?,?]) and c #> d"},
 		{engines{pg, pgV2}, "a = $$secret$$", "a = " + cut},
 		{engines{pg, pgV2}, "a = $tag$secret$tag$", "a = " + cut},
