@@ -101,10 +101,11 @@ func dbOtelEngine(dbType base.DXDatabaseType) string {
 // failed call has the error code, not the text of the error (BUG-166). LIBRARY.md
 // ("databases/db: tracing") names what the span has of a word without quotes.
 //
-// This function does not know the engine, so db.system is "other_sql" and it cuts the query in the span at the
-// first character that the engines read differently, as in "$1", after EXEC,
-// PROCEDURE and FUNCTION, and after a first word that can be the name of a
-// procedure. DbOtelStartForDriver cuts only what its engine needs.
+// This function does not know the engine, so db.system is "other_sql" and it
+// cuts the query in the span at the first character that the engines read
+// differently, as in "$1", after EXEC, PROCEDURE and FUNCTION, and after a first
+// word that can be the name of a procedure. DbOtelStartForDriver cuts only what
+// its engine needs.
 func DbOtelStart(ctx context.Context, spanName string, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64)) {
 	return dbOtelStart(ctx, "", spanName, query, callerSkip+1)
 }
