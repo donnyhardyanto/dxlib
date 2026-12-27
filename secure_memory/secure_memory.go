@@ -60,15 +60,24 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 			return nil, errors.Errorf("SECURE_MEMORY_ENCLAVE_IS_NIL:%s", sm.Key)
 		}
 		// Open enclave to get temporary LockedBuffer
-		lockedBuffer, err := sm.Enclave.Open()
+		lockedBuffer, err := openEnclave(sm.Key, sm.Enclave.Open)
 		if err != nil {
-			return nil, errors.Wrapf(err, "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:%s", sm.Key)
+			return nil, err
 		}
 		return takeCopy(sm.Key, lockedBuffer)
 
 	default:
 		return nil, errors.Errorf("SECURE_MEMORY_UNKNOWN_STORAGE_TYPE:%s", sm.Key)
 	}
+}
+
+// openEnclave returns the buffer that open, the Open of an Enclave, returns.
+func openEnclave(key string, open func() (*memguard.LockedBuffer, error)) (*memguard.LockedBuffer, error) {
+	b, err := open()
+	if err != nil {
+		return nil, errors.Wrapf(err, "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:%s", key)
+	}
+	return b, nil
 }
 
 // withData calls fn with the data of b and returns true, or returns false when b
@@ -131,11 +140,7 @@ func (sm *DXSecureMemory) open() (*memguard.LockedBuffer, error) {
 		if sm.Enclave == nil {
 			return nil, errors.Errorf("SECURE_MEMORY_ENCLAVE_IS_NIL:%s", sm.Key)
 		}
-		own, err := sm.Enclave.Open()
-		if err != nil {
-			return nil, errors.Wrapf(err, "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:%s", sm.Key)
-		}
-		return own, nil
+		return openEnclave(sm.Key, sm.Enclave.Open)
 
 	default:
 		return nil, errors.Errorf("SECURE_MEMORY_UNKNOWN_STORAGE_TYPE:%s", sm.Key)

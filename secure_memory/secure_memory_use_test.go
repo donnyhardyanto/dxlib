@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/awnumar/memguard"
+	"github.com/awnumar/memguard/core"
 )
 
 const useSecret = "the-secret-of-the-use-tests"
@@ -330,6 +331,54 @@ func TestGetDuringAPurge(t *testing.T) {
 		case !bytes.Equal(got, secret):
 			t.Fatalf("round %d: no error, but %d of %d bytes are not of the secret", round,
 				len(secret)-bytes.Count(got, []byte{'s'}), len(secret))
+		}
+	}
+}
+
+// A purge during the Open of an Enclave makes memguard panic, or touch memory
+// that is gone, which ends the program even with a recover. Both become an error
+// that names the key and the cause (BUG-164).
+func TestAPanicOfMemguardInTheOpenIsAnError(t *testing.T) {
+	readOnly := memguard.NewBufferFromBytes([]byte(useSecret))
+	defer readOnly.Destroy()
+	for cause, open := range map[string]func(){
+		core.ErrBufferTooSmall.Error(): func() { panic(core.ErrBufferTooSmall) },
+		"ciphertext has invalid length": func() { panic("ciphertext has invalid length") },
+		"invalid memory address":        func() { readOnly.Bytes()[0] = 'X' },
+	} {
+		b, err := openEnclave("enclave", func() (*memguard.LockedBuffer, error) {
+			open()
+			return readOnly, nil
+		})
+		if b != nil {
+			t.Errorf("%s: got a buffer", cause)
+		}
+		if err == nil || !strings.Contains(err.Error(), "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:enclave") ||
+			!strings.Contains(err.Error(), cause) {
+			t.Errorf("got %v, want the key and %q", err, cause)
+		}
+		if errors.Is(err, core.ErrBufferTooSmall) != (cause == core.ErrBufferTooSmall.Error()) {
+			t.Errorf("%s: the error does not wrap its cause: %v", cause, err)
+		}
+	}
+}
+
+// The protection covers the Open only: the setting of the goroutine for memory
+// faults is as before when openEnclave returns, also after a panic.
+func TestOpenEnclaveRestoresTheFaultSetting(t *testing.T) {
+	defer debug.SetPanicOnFault(debug.SetPanicOnFault(false))
+	for _, before := range []bool{false, true} {
+		for _, panics := range []bool{false, true} {
+			debug.SetPanicOnFault(before)
+			_, _ = openEnclave("enclave", func() (*memguard.LockedBuffer, error) {
+				if panics {
+					panic(core.ErrBufferTooSmall)
+				}
+				return nil, nil
+			})
+			if after := debug.SetPanicOnFault(false); after != before {
+				t.Errorf("panics %v: the setting was %v and is now %v", panics, before, after)
+			}
 		}
 	}
 }
