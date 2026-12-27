@@ -465,6 +465,70 @@ func TestUseDoesNotLockTheManager(t *testing.T) {
 	}
 }
 
+// Use does not lock the manager while it makes its buffer, where memguard can
+// wait for ever: DestroyAll would wait too. The test holds the lock of the stored
+// buffer, so that Use stops on its way to memguard.
+func TestUseDoesNotLockTheManagerForItsBuffer(t *testing.T) {
+	m := newUseManager(t)
+	stored := m.Memories["buffer"].LockedBuffer
+	stored.Lock()
+	used := make(chan error, 1)
+	go func() {
+		used <- m.Use("buffer", func(plain []byte) error {
+			if string(plain) != useSecret {
+				t.Errorf("got %q", plain)
+			}
+			return nil
+		})
+	}()
+	for memguardLock.TryLock() { // until Use holds it
+		memguardLock.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	deleted := make(chan struct{})
+	go func() { m.Delete("enclave"); close(deleted) }()
+	select {
+	case <-deleted:
+	case <-time.After(3 * time.Second):
+		t.Error("Delete of another key waits for Use")
+	}
+	stored.Unlock()
+	if err := <-used; err != nil {
+		t.Error(err)
+	}
+	<-deleted
+}
+
+// A key that is deleted during Use gives the whole secret or an error.
+func TestUseWhileTheKeyIsDeleted(t *testing.T) {
+	m := newUseManager(t)
+	var users sync.WaitGroup
+	for range 3 {
+		users.Go(func() {
+			for range 500 {
+				err := m.Use("buffer", func(plain []byte) error {
+					if string(plain) != useSecret {
+						t.Errorf("got %q", plain)
+					}
+					return nil
+				})
+				if err != nil && !strings.Contains(err.Error(), "SECURE_MEMORY_KEY_NOT_FOUND:buffer") &&
+					!strings.Contains(err.Error(), "SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:buffer") {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	for range 500 {
+		m.Delete("buffer")
+		if err := m.Store("buffer", []byte(useSecret)); err != nil {
+			t.Error(err)
+		}
+	}
+	users.Wait()
+}
+
 // A key that is replaced while it is read gives the old or the new secret,
 // whole, and never an error.
 func TestReadsWhileTheKeyIsReplaced(t *testing.T) {

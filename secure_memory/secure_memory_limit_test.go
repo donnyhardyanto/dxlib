@@ -63,6 +63,10 @@ var limitCalls = map[string]struct {
 	"StoreEnclave of nothing": {0, "nothing", func(*SecureValue) error {
 		return Manager.StoreEnclave("nothing", nil)
 	}},
+	// The memory of the old secret is enough for the new one, so 0.
+	"Store of a new value": {0, "buffer", func(*SecureValue) error {
+		return Manager.Store("buffer", []byte(limitReplaced))
+	}},
 	"Secure": {4, "cfg_s_", func(*SecureValue) error { Secure("another"); return nil }},
 }
 
@@ -140,6 +144,8 @@ func TestMain(m *testing.M) {
 	switch name {
 	case "a call that waits":
 		problems = whileACallWaits()
+	case "a store that waits":
+		problems = whileAStoreWaits()
 	case "many calls":
 		problems = manyCallsAtTheLimit()
 	default:
@@ -225,8 +231,8 @@ func atTheLimit(name string, purged bool, free int) (problems []string) {
 		want := map[string]string{
 			"enclave": useSecret, "two-pages": string(limitTwoPages), "buffer": useSecret, sv.Key: useSecret,
 		}
-		if name == "StoreEnclave" && !refused {
-			want["enclave"] = limitReplaced
+		if c := map[string]string{"StoreEnclave": "enclave", "Store of a new value": "buffer"}[name]; c != "" && !refused {
+			want[c] = limitReplaced
 		}
 		for key, secret := range want {
 			var got []byte
@@ -338,10 +344,10 @@ func TestManyCallsAtTheLimitOfTheLockedMemory(t *testing.T) {
 	}
 }
 
-// whileACallWaits makes memguard wait for ever, with a call from outside this
-// package, which no check here can prevent. The calls that need memguard then
-// wait too, but not the ones that a program needs to go on and to stop.
-func whileACallWaits() (problems []string) {
+// memguardWaits stores three secrets and makes memguard wait for ever, with a
+// call from outside this package, which no check here can prevent. The limit
+// stays low until lift is called.
+func memguardWaits() (lift func(), problem string) {
 	for _, err := range []error{
 		Manager.StoreEnclave("enclave", []byte(useSecret)),
 		Manager.Store("buffer", []byte(useSecret)),
@@ -352,9 +358,19 @@ func whileACallWaits() (problems []string) {
 		}
 	}
 	enclave := Manager.Memories["enclave"].Enclave
-	lift := limitTo(1)
+	lift = limitTo(1)
 	if ok, err := returns(limitTimeout, func() error { _, err := enclave.Open(); return err }); ok {
-		return []string{fmt.Sprintf("memguard did not wait, so the case tests nothing: error %v", err)}
+		return lift, fmt.Sprintf("memguard did not wait, so the case tests nothing: error %v", err)
+	}
+	return lift, ""
+}
+
+// whileACallWaits checks that the calls that need memguard may wait too, but not
+// the ones that a program needs to go on and to stop.
+func whileACallWaits() (problems []string) {
+	lift, problem := memguardWaits()
+	if problem != "" {
+		return []string{problem}
 	}
 	lift()
 	nothing := func([]byte) error { return nil }
@@ -369,6 +385,31 @@ func whileACallWaits() (problems []string) {
 			problems = append(problems, fmt.Sprintf("%s: %v", name, err))
 		}
 	}
+	return append(problems, callsThatReturn()...)
+}
+
+// whileAStoreWaits checks the same when Store waits too: the limit is still low,
+// so it gets no memory, and its purge waits behind the call from outside. Store
+// is the only call of this package before the checks, so no other one can hold
+// it up before it calls memguard.
+func whileAStoreWaits() (problems []string) {
+	lift, problem := memguardWaits()
+	if problem != "" {
+		return []string{problem}
+	}
+	if ok, err := returns(limitTimeout, func() error { return Manager.Store("new", []byte("new")) }); ok {
+		return []string{fmt.Sprintf("Store did not wait, so the case tests nothing: error %v", err)}
+	}
+	problems = callsThatReturn()
+	lift()
+	if ok, err := returns(limitTimeout, destroyAll); !ok || err != nil {
+		problems = append(problems, fmt.Sprintf("DestroyAll with a higher limit: returned %v, error %v", ok, err))
+	}
+	return problems
+}
+
+// callsThatReturn makes the calls that return also while memguard waits.
+func callsThatReturn() (problems []string) {
 	for _, c := range []struct {
 		name string
 		call func() error
@@ -394,7 +435,12 @@ func whileACallWaits() (problems []string) {
 // app.Stop calls DestroyAll, so a program can stop also when a call of memguard
 // waits for ever (BUG-171).
 func TestDestroyAllWhileACallWaits(t *testing.T) {
-	if out := runLimitCase(t, "a call that waits"); !strings.Contains(out, "CASE DONE") {
-		t.Errorf("the case did not go to its end:\n%s", out)
+	for _, name := range []string{"a call that waits", "a store that waits"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if out := runLimitCase(t, name); !strings.Contains(out, "CASE DONE") {
+				t.Errorf("the case did not go to its end:\n%s", out)
+			}
+		})
 	}
 }
