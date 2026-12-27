@@ -20,8 +20,9 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   memory of one another. The manager is not locked while memguard works with an Enclave, so `DestroyAll` returns.
 - **What stays**: code outside this package can lock the last memory between the check and the call, or call memguard
   itself at the limit. That call then still waits for ever, and later calls that need memguard wait too, but `Get` of a
-  secret stored with `Store`, `Delete` and `DestroyAll` return. `Store` has no check: when it gets no memory, memguard
-  panics and destroys every secret. The way to avoid both is a limit that is high enough.
+  secret stored with `Store`, `Delete` and `DestroyAll` return. They wait too when, during that wait, `Store`, or `Use` of
+  a secret stored with `Store`, also gets no memory: it calls memguard with the manager locked. `Store` has no check: when
+  it gets no memory, memguard panics and destroys every secret. The way to avoid all this is a limit that is high enough.
 
 ## BUG-170: a failed Vault read puts the text of the server into the OpenTelemetry span
 
