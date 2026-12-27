@@ -42,12 +42,14 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   writes the status from the operation and the error code of the server, a network or context error, a fixed text of Go
   or of a driver, or the Go type of any other error. `dbOtelMaskStatement` (`databases/db/otel_statement.go`) writes `?`
   in place of each text and number of the SQL text and leaves out the comments; it cuts the statement where the text
-  cannot be read without doubt. `db.sql.table` is read from the masked text. The new `DbOtelStartForDriver` takes the
+  cannot be read without doubt, before the arguments of `EXEC` on SQL Server, where a word is a value, and before the
+  password after `IDENTIFIED BY`. `db.sql.table` is read from the masked text. The new `DbOtelStartForDriver` takes the
   driver name, since the engines do not read all quotes in the same way.
 - **What stays**: the returned error has the text of the server and the SQL text, as before, and the debug log has the SQL
   text. A program that logs the error writes both into its log. Names of tables and columns, `true`, `false`, `null`,
-  placeholders and network addresses stay in the span. Spans that a collector stored before the update still have the
-  values.
+  placeholders and network addresses stay in the span. Two forms of a value without quotes stay too, since the mask
+  reads a word as a name: an argument of a procedure call without `EXEC` on SQL Server (`p word`), and the value of a
+  setting (`SET x = word`). Spans that a collector stored before the update still have the values.
 
 ## BUG-165: a failed `redis` call puts the key into the OpenTelemetry span
 

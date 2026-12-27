@@ -1,6 +1,7 @@
 package db
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
@@ -10,14 +11,29 @@ import (
 // be read without doubt.
 const dbOtelRestLeftOut = "[the rest is left out]"
 
+// dbOtelProcedureName is a procedure name after EXEC on SQL Server: words,
+// [names] and "names" with dots between them. It does not take the variables of
+// "EXEC @result = p" and "EXEC @procedure".
+var dbOtelProcedureName = regexp.MustCompile(`^\s+` + dbOtelNamePart + `(?:\s*\.[\s.]*` + dbOtelNamePart + `)*`)
+
+const dbOtelNamePart = `(?:[\p{L}_#][\p{L}\p{N}_@#$]*|\[[^\[\]]*\]|"[^"]*")`
+
 // dbOtelMaskStatement returns the SQL text for a span: "?" in place of each
 // text and number, and no comments. Names, keywords and placeholders stay.
+//
+// A word without quotes stays as a name, but some statements take a word as a
+// value. The statement is cut before the arguments of EXEC on SQL Server and
+// after IDENTIFIED BY (dbOtelWordValue). Two forms are not masked: a word that is
+// an argument of a procedure call without EXEC on SQL Server ("p word"), and a
+// word that is the value of a setting ("SET x = word"). Give such a value in
+// quotes or, where the engine takes one, as a placeholder.
 //
 // The engines do not read all characters in the same way ("x" is a text on
 // MariaDB and a name on the others). A wrong reading would take a value for
 // SQL, so the statement is cut there instead: at a quote that is not closed, at
-// a backslash before a quote, at $$ and q'...' texts, and, when the engine is not
-// known, at each character that depends on the engine.
+// a backslash before a quote, at $$ and q'...' texts, at a comment inside a
+// comment, and, when the engine is not known, at each character that depends on
+// the engine.
 func dbOtelMaskStatement(dbType base.DXDatabaseType, query string) string {
 	var b strings.Builder
 	for i := 0; i < len(query); {
@@ -28,8 +44,38 @@ func dbOtelMaskStatement(dbType base.DXDatabaseType, query string) string {
 		}
 		b.WriteString(written)
 		i = next
+		if name, isValue := dbOtelWordValue(dbType, b.String(), written, query[i:]); isValue {
+			b.WriteString(name)
+			if strings.TrimSpace(query[i+len(name):]) != "" {
+				b.WriteString(" " + dbOtelRestLeftOut)
+			}
+			break
+		}
 	}
 	return b.String()
+}
+
+// dbOtelWordValue tells if what follows word can have a value that is written
+// as a name: the arguments of EXEC on SQL Server, and the password after
+// IDENTIFIED BY, which Oracle also takes in double quotes. masked is the
+// statement up to word, word included, and rest is the text after it. The name
+// is the part of rest that is safe: the procedure name.
+func dbOtelWordValue(dbType base.DXDatabaseType, masked string, word string, rest string) (string, bool) {
+	switch {
+	case strings.EqualFold(word, "exec"), strings.EqualFold(word, "execute"):
+		switch dbType {
+		case base.DXDatabaseTypeSQLServer:
+			return dbOtelProcedureName.FindString(rest), true
+		case base.UnknownDatabaseType:
+			return "", true
+		}
+	case strings.EqualFold(word, "by"):
+		const identified = "identified"
+		before := strings.TrimSpace(masked[:len(masked)-len(word)])
+		start := len(before) - len(identified)
+		return "", start >= 0 && strings.EqualFold(before[start:], identified)
+	}
+	return "", false
 }
 
 // dbOtelMaskNext reads one part of q at i: what the span gets for it, and
@@ -132,26 +178,38 @@ func dbOtelName(q string, i int, closing byte) (string, int) {
 	return "", -1
 }
 
+// dbOtelLineEnd is the end of the comment at i that ends with its line.
+// PostgreSQL also ends it at a carriage return, so one that is not a part of
+// "\r\n" gives -1.
 func dbOtelLineEnd(q string, i int) int {
+	end := len(q)
 	if n := strings.IndexByte(q[i:], '\n'); n >= 0 {
-		return i + n
+		end = i + n
 	}
-	return len(q)
+	comment := q[i:end]
+	if end < len(q) {
+		comment = strings.TrimSuffix(comment, "\r")
+	}
+	if strings.IndexByte(comment, '\r') >= 0 {
+		return -1
+	}
+	return end
 }
 
 // dbOtelCommentEnd is the end of the comment at i. MariaDB runs a comment that
 // starts with /*! or /*M!, and some engines read a comment inside a comment, so
-// these give -1.
+// these give -1. The "*" of the first "*/" can open that inner comment: "/*/".
 func dbOtelCommentEnd(q string, i int) int {
 	body := q[i+2:]
 	n := strings.Index(body, "*/")
-	if n < 0 || strings.Contains(body[:n], "/*") || strings.HasPrefix(body, "!") || strings.HasPrefix(body, "M!") {
+	if n < 0 || strings.Contains(body[:n+1], "/*") || strings.HasPrefix(body, "!") || strings.HasPrefix(body, "M!") {
 		return -1
 	}
 	return i + 2 + n + 2
 }
 
-// dbOtelNumberEnd is the end of the number at i: 12, 1.5, 1e-5, 0xFF.
+// dbOtelNumberEnd is the end of the number at i: 12, 1.5, 1e-5, 0xFF. An
+// exponent with a sign and no digit gives -1: in "1e--" a comment can start.
 func dbOtelNumberEnd(q string, i int) int {
 	start := i
 	isHex := q[i] == '0' && i+1 < len(q) && (q[i+1] == 'x' || q[i+1] == 'X')
@@ -160,6 +218,9 @@ func dbOtelNumberEnd(q string, i int) int {
 		isExponentSign := (c == '-' || c == '+') && i > start && (q[i-1] == 'e' || q[i-1] == 'E') && !isHex
 		if !dbOtelIsDigit(c) && !dbOtelIsNameByte(c) && c != '.' && !isExponentSign {
 			break
+		}
+		if isExponentSign && (i+1 == len(q) || !dbOtelIsDigit(q[i+1])) {
+			return -1
 		}
 		i++
 	}

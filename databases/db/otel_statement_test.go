@@ -90,7 +90,7 @@ func TestDbOtelMaskStatement(t *testing.T) {
 		{engines{sqlServer}, "exec('secret')", "exec " + cut},
 		{engines{sqlServer}, "set nocount on; exec p secret", "set nocount on; exec p " + cut},
 		{engines{sqlServer}, "exec [secret", "exec " + cut},
-		{engines{sqlServer}, "exec dbo.p ", "exec dbo.p "},
+		{engines{sqlServer}, "exec dbo.p ", "exec dbo.p"},
 		{engines{sqlServer}, "select [exec], executed from t", "select [exec], executed from t"},
 		{engines{unknown}, "exec p secret", "exec " + cut},
 		{engines{pg, pgV2, mariaDB, oracle}, "execute p", "execute p"},

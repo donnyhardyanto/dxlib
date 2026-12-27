@@ -71,7 +71,9 @@ that follows turns this heading into its own version heading.
   SQL text and the value that the server quotes. The returned error does not change (BUG-166).
 - **BREAKING** (behaviour, security): the attribute `db.statement` of each database span, also of a call that succeeds,
   has `?` in place of each text and number of the SQL text, and no comments. It ends with `[the rest is left out]` where
-  the SQL text cannot be read without doubt. `db.sql.table` is read from that masked text (BUG-166).
+  the SQL text cannot be read without doubt, after the procedure name of `EXEC` on SQL Server, and after
+  `IDENTIFIED BY`. Two forms of a value without quotes are not masked: `p word`, a procedure call without `EXEC` on SQL
+  Server, and `SET x = word`. `db.sql.table` is read from that masked text (BUG-166).
 - Added (databases): `db.DbOtelStartForDriver(ctx, driverName, spanName, query, callerSkip)`, which is `DbOtelStart` for
   a known engine. `DbOtelStart` keeps its signature, but it does not know the engine, so it cuts the statement in the
   span at the first character that the engines read differently, also at the `$1` of PostgreSQL, and writes `?` for a

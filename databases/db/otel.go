@@ -81,7 +81,8 @@ func dbOtelCallerInfo(skip int) (string, string, int) {
 // The span gets no value: the texts and numbers of the query are "?" in it, and
 // the status of a failed call has the error code, not the text of the error
 // (BUG-166). This function does not know the engine, so it cuts the query in the
-// span at the first character that the engines read differently, as in "$1".
+// span at the first character that the engines read differently, as in "$1", and
+// after EXEC.
 // DbOtelStartForDriver cuts only what cannot be read without doubt on its engine.
 func DbOtelStart(ctx context.Context, spanName string, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64)) {
 	return dbOtelStart(ctx, "", spanName, query, callerSkip+1)
