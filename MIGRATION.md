@@ -1585,17 +1585,20 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: none for most programs. When the old logs have the warning above for an encryption
   key, `TxSetSessionKey` gave the database an empty key in that transaction: check the encrypted rows it wrote.
 
-### `secure_memory` gives an error when memguard purges during a read (BUG-162, behaviour, security)
+### `secure_memory` gives an error when memguard purges during a read (BUG-162, BUG-163, behaviour, security)
 
 - **What changed**: when `memguard.Purge` runs between the decryption of a secret and its read, `Get` of a secret stored
   with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure` returns the error
   `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:<key>`. `SecureValue.Resolve` and `GetString` of `configuration` return it
-  too, and `MustGet` logs it and ends the process with exit code 1. Before, they gave empty data and no error.
-- **Who is affected**: a program in which one goroutine purges, or recovers a panic of memguard, while another reads such
-  a secret. Not affected: a program that purges only when no read runs; a secret stored empty.
+  too, and `MustGet` logs it and ends the process with exit code 1. Before, they gave empty data and no error. `Get` of
+  a secret stored with `Store` or `StoreFromVault` returns the error too when the purge runs while it copies the secret.
+  Before, a part of that secret could be zero bytes, with no error.
+- **Who is affected**: a program in which one goroutine purges, or recovers a panic of memguard, while another reads a
+  secret. Not affected: a program that purges only when no read runs; a secret stored empty.
 - **How to detect it**: `grep -rn 'memguard\.\(Purge\|SafePanic\)\|recover()' --include='*.go' .` in the consumer. At
-  run time: the error above for a secret of these three functions.
-- **Before**: `Get("key")` during a purge could give `len(data) == 0` and `err == nil`.
+  run time: the error above.
+- **Before**: `Get("key")` during a purge could give `len(data) == 0`, or a secret with zero bytes in it, and
+  `err == nil`.
 - **After**: `err` is not nil. Store the secret again after the purge, then read it.
 - **Data or deployment steps**: none.
 

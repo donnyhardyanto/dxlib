@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-163: `secure_memory` `Get` of a stored buffer can give a partly erased secret when memguard purges during the read
+
+- **Reported**: 2026-12-27, found by reading the code at `9f6d2de`, after BUG-162. A purge of memguard during `Get` of a
+  secret stored with `Store` or `StoreFromVault` can give a secret of which a part is zero bytes, and no error. The read
+  can also be a memory fault that ends the program.
+- **Cause**: `Get` (`secure_memory/secure_memory.go`) checked that the buffer still existed, then copied its data
+  without the lock of the buffer, while a purge wipes the data and then gives the memory back.
+- **Confirmed**: 2026-12-27, at the commit before the fix, with `TestGetDuringAPurge` under `-race`: 112403 of 262144
+  bytes were not of the secret, and there was no error. The memory fault was not seen for `Get`; the same pattern in
+  the old `Use` gave it (BUG-162).
+- **Fixed**: 2026-12-27, in the commit that says `Fixes BUG-163`. `Get` copies the data under the lock of the buffer, as
+  the reads of BUG-162 do: the whole secret, or `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED` with the key.
+
 ## BUG-162: `secure_memory` can give empty data and no error when memguard purges during a read
 
 - **Reported**: 2026-12-26, found by reading the code at `514fcb8`. `memguard.Purge` can run at any moment, and memguard

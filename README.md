@@ -54,6 +54,8 @@ release.
   secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, and `SecureValue.Resolve`, could return empty
   data and no error at that moment. Now: they return `SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED`. Affected: a program
   that purges while it reads a secret. Do: handle the error of the read. Details: MIGRATION.md, "Unreleased".
+- **BUG-163: the same for `Get` of a secret stored with `Store` or `StoreFromVault`.** Before: a purge during the read
+  could give a secret of which a part was zero bytes, and no error. Now: the same error. Affected and Do: as BUG-162.
 
 ### Next release after v1.139.0
 

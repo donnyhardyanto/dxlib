@@ -50,16 +50,7 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 		if sm.empty {
 			return []byte{}, nil
 		}
-		data := sm.LockedBuffer.Bytes()
-		// The data of a buffer that a purge destroyed reads as empty. The check
-		// comes after the read, so a purge between the two is seen too.
-		if !sm.LockedBuffer.IsAlive() {
-			return nil, errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:%s", sm.Key)
-		}
-		// Return a copy of the data
-		result := make([]byte, len(data))
-		copy(result, data)
-		return result, nil
+		return copyOf(sm.Key, sm.LockedBuffer)
 
 	case DXSecureMemoryTypeEnclave:
 		if sm.empty {
@@ -102,17 +93,22 @@ func destroyedError(key string) error {
 	return errors.Errorf("SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED:%s", key)
 }
 
-// takeCopy returns a copy of the data of temporary, and destroys temporary.
-func takeCopy(key string, temporary *memguard.LockedBuffer) ([]byte, error) {
-	defer temporary.Destroy()
+// copyOf returns a copy of the data of b.
+func copyOf(key string, b *memguard.LockedBuffer) ([]byte, error) {
 	var result []byte
-	if !withData(temporary, func(data []byte) {
+	if !withData(b, func(data []byte) {
 		result = make([]byte, len(data))
 		copy(result, data)
 	}) {
 		return nil, destroyedError(key)
 	}
 	return result, nil
+}
+
+// takeCopy returns a copy of the data of temporary, and destroys temporary.
+func takeCopy(key string, temporary *memguard.LockedBuffer) ([]byte, error) {
+	defer temporary.Destroy()
+	return copyOf(key, temporary)
 }
 
 // open returns the plain data in a locked, read-only buffer of its own, which

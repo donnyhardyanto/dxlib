@@ -52,6 +52,9 @@ that follows turns this heading into its own version heading.
   `StoreEnclaveFromVault` or `Secure` returns the same error when memguard purges between the decryption and the read,
   and so do `SecureValue.Resolve` and `GetString` of `configuration`. Before, that moment gave empty data and no error.
   `Use` returns the error too and does not call `fn` when the purge comes before `fn` starts (BUG-162).
+- **BREAKING** (behaviour, security): `secure_memory` `Get` of a secret stored with `Store` or `StoreFromVault` returns
+  the same error when memguard purges while it copies the secret. Before, that moment could give a secret of which a
+  part was zero bytes, and no error (BUG-163).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

@@ -3,15 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-163: `secure_memory` `Get` of a stored buffer can give zero bytes, or end the program, when memguard purges during the read
-
-- **Reported**: 2026-12-27, found by reading the code at `9f6d2de`, after BUG-162. `Get` of a secret stored with `Store`
-  or `StoreFromVault` checks that the buffer still exists, then copies its data without the lock of the buffer. A purge
-  between the two wipes the data and gives the memory back: the copy holds zero bytes and there is no error, or the read
-  is a memory fault that ends the program.
-- **Confirmed**: 2026-12-27, with `TestGetDuringAPurge` under `-race`: no error, and a part of the secret is zero bytes.
-- **To do**: copy the data under the lock of the buffer, as `Use` does. `TestGetDuringAPurge` runs a purge beside `Get`.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
