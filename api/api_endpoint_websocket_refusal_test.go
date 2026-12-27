@@ -88,6 +88,28 @@ func TestAWebSocketMiddlewareSeesTheRequestHeaders(t *testing.T) {
 	}
 }
 
+// A call that is no WebSocket handshake gets a 400 from the upgrade, and the
+// audit log had status 0 for it.
+func TestAFailedWebSocketUpgradeIsRecordedWithItsStatus(t *testing.T) {
+	status := make(chan int, 1)
+	a := startAPI(t, "ws-upgrade", nil, func(a *DXAPI) {
+		a.OnAuditLogEnd = auditStatusTo(status)
+		a.NewWSEndPoint("ws", "", "/ws", http.MethodGet, nil, wsEcho, nil, nil, 0, nil, nil, "")
+	})
+	resp, err := http.Get("http://" + a.Address + "/ws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || string(body) != "Bad Request\n" || resp.Header.Get("Sec-Websocket-Version") != "13" {
+		t.Errorf("answered %d %q %v, want the 400 of the upgrade as before", resp.StatusCode, body, resp.Header)
+	}
+	if got := <-status; got != http.StatusBadRequest {
+		t.Errorf("the audit log has status %d, the caller got 400", got)
+	}
+}
+
 // After a panic in a WebSocket handler nobody closed the connection: it is
 // not the server's any more, so the client waited on it for ever.
 func TestAPanicInAWebSocketHandlerClosesTheConnection(t *testing.T) {

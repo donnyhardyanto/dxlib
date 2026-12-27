@@ -119,10 +119,16 @@ func TestAnOutboundCallIsLoggedMasked(t *testing.T) {
 	}
 }
 
-// A JSON body that is one text has no field name to mask it by.
+// A JSON text outside an object has no field name to mask it by.
 func TestRequestDumpLeavesOutABareJSONValue(t *testing.T) {
-	if dump := dumpOf(t, http.MethodPost, "/x", "application/json", `"hunter2"`); strings.Contains(dump, "hunter2") {
-		t.Errorf("the dump shows the text:\n%s", dump)
+	for _, body := range []string{`"hunter2"`, `["hunter2"]`, `[["hunter2"],{"name":"ana"}]`} {
+		dump := dumpOf(t, http.MethodPost, "/x", "application/json", body)
+		if strings.Contains(dump, "hunter2") {
+			t.Errorf("the dump of %s shows the text:\n%s", body, dump)
+		}
+		if strings.Contains(body, "ana") && !strings.Contains(dump, `"name":"ana"`) {
+			t.Errorf("the dump of %s lost the object:\n%s", body, dump)
+		}
 	}
 }
 
