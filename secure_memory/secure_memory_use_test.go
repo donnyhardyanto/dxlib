@@ -1,10 +1,12 @@
 package secure_memory
 
 import (
+	"bytes"
 	"errors"
 	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/awnumar/memguard"
 )
@@ -294,30 +296,41 @@ func TestUseDuringAPurge(t *testing.T) {
 }
 
 // With a purge at any moment of Get of a stored buffer, Get gives the whole
-// secret or an error (BUG-163).
+// secret or an error (BUG-163). The secret is large, so that its copy takes
+// long enough for a purge to start before and during it.
 func TestGetDuringAPurge(t *testing.T) {
 	m := newUseManager(t)
-	for range 300 {
-		if err := m.Store("buffer", []byte(useSecret)); err != nil {
+	secret := bytes.Repeat([]byte{'s'}, 256<<10)
+	for round := range 400 {
+		// Store wipes the data it is given.
+		if err := m.Store("buffer", bytes.Clone(secret)); err != nil {
 			t.Fatal(err)
 		}
-		done := make(chan struct{})
+		purging, done := make(chan struct{}), make(chan struct{})
 		go func() {
 			defer close(done)
+			close(purging)
 			memguard.Purge()
 		}()
-		got, err := m.Get("buffer")
+		<-purging
+		for start := time.Now(); time.Since(start) < time.Duration(round%40)*time.Microsecond; {
+		}
+		var got []byte
+		var err error
+		faulted := faults(func() { got, err = m.Get("buffer") })
 		<-done
-		if err == nil {
-			if string(got) != useSecret {
-				t.Fatalf("got %q and no error, want the secret", got)
+		switch {
+		case faulted:
+			t.Fatalf("round %d: Get read memory that the purge gave back", round)
+		case err != nil:
+			if got != nil {
+				t.Errorf("round %d: got %d bytes with the error %v, want nil", round, len(got), err)
 			}
-			continue
+			purgedError(t, "buffer", err)
+		case !bytes.Equal(got, secret):
+			t.Fatalf("round %d: no error, but %d of %d bytes are not of the secret", round,
+				len(secret)-bytes.Count(got, []byte{'s'}), len(secret))
 		}
-		if got != nil {
-			t.Errorf("got %q with the error %v, want nil", got, err)
-		}
-		purgedError(t, "buffer", err)
 	}
 }
 

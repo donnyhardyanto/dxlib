@@ -9,6 +9,7 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
   or `StoreFromVault` checks that the buffer still exists, then copies its data without the lock of the buffer. A purge
   between the two wipes the data and gives the memory back: the copy holds zero bytes and there is no error, or the read
   is a memory fault that ends the program.
+- **Confirmed**: 2026-12-27, with `TestGetDuringAPurge` under `-race`: no error, and a part of the secret is zero bytes.
 - **To do**: copy the data under the lock of the buffer, as `Use` does. `TestGetDuringAPurge` runs a purge beside `Get`.
 
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
