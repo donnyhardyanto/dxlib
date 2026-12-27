@@ -1,0 +1,322 @@
+//go:build linux || darwin
+
+package secure_memory
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/awnumar/memguard"
+)
+
+// These tests run at the limit of the locked memory (ulimit -l). The limit is of
+// the whole process, and memguard can wait for ever there, so each case runs in
+// a process of its own: the test binary again, with limitCaseEnv set.
+
+const (
+	limitCaseEnv  = "DXLIB_SECURE_MEMORY_LIMIT_CASE"
+	limitTimeout  = 3 * time.Second
+	limitRefusal  = "SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY"
+	limitReplaced = "the-new-secret"
+)
+
+// rlimitMemlock is RLIMIT_MEMLOCK, which the package syscall does not have.
+var rlimitMemlock = map[string]int{"linux": 8, "darwin": 6}[runtime.GOOS]
+
+var limitTwoPages = bytes.Repeat([]byte{'s'}, os.Getpagesize()+1)
+
+// limitCalls are the calls of a case. pages is the locked memory that the call
+// needs: the pages of the data, and 4 for the key of memguard.
+var limitCalls = map[string]struct {
+	pages int
+	key   string
+	call  func(sv *SecureValue) error
+}{
+	"Get": {5, "enclave", func(*SecureValue) error { _, err := Manager.Get("enclave"); return err }},
+	"Get of two pages": {6, "two-pages", func(*SecureValue) error {
+		_, err := Manager.Get("two-pages")
+		return err
+	}},
+	"Use": {5, "enclave", func(*SecureValue) error {
+		return Manager.Use("enclave", func([]byte) error { return nil })
+	}},
+	"Use of a buffer": {1, "buffer", func(*SecureValue) error {
+		return Manager.Use("buffer", func([]byte) error { return nil })
+	}},
+	"Resolve": {5, "cfg_s_", func(sv *SecureValue) error { _, err := sv.Resolve(); return err }},
+	"StoreEnclave": {4, "enclave", func(*SecureValue) error {
+		data := []byte(limitReplaced)
+		err := Manager.StoreEnclave("enclave", data)
+		if err != nil && string(data) != limitReplaced {
+			return fmt.Errorf("the data of the caller is gone: %w", err)
+		}
+		return err
+	}},
+	"StoreEnclave of nothing": {0, "nothing", func(*SecureValue) error {
+		return Manager.StoreEnclave("nothing", nil)
+	}},
+	"Secure": {4, "cfg_s_", func(*SecureValue) error { Secure("another"); return nil }},
+}
+
+// limitTo leaves free pages of memory that the process can still lock, and
+// returns a function that ends this. It ends the case when the system lets the
+// process lock more than its limit, as it does for root.
+func limitTo(free int) (lift func()) {
+	const pages = 256
+	size := os.Getpagesize()
+	must := func(err error) {
+		if err != nil {
+			panic(err)
+		}
+	}
+	var old syscall.Rlimit
+	must(syscall.Getrlimit(rlimitMemlock, &old))
+	low := old
+	// One page less than the filler, so that the filler alone reaches the limit.
+	low.Cur = uint64((pages - 1) * size)
+	must(syscall.Setrlimit(rlimitMemlock, &low))
+	filler, err := syscall.Mmap(-1, 0, pages*size, syscall.PROT_READ|syscall.PROT_WRITE,
+		syscall.MAP_PRIVATE|syscall.MAP_ANON)
+	must(err)
+	locked := 0
+	for locked < pages && syscall.Mlock(filler[locked*size:(locked+1)*size]) == nil {
+		locked++
+	}
+	if locked == pages {
+		fmt.Println("CASE SKIPPED")
+		os.Exit(0)
+	}
+	if free > 0 {
+		must(syscall.Munlock(filler[(locked-free)*size : locked*size]))
+	}
+	return func() {
+		must(syscall.Setrlimit(rlimitMemlock, &old))
+		must(syscall.Munmap(filler))
+	}
+}
+
+// returns reports whether f returns within d, and its error or panic.
+func returns(d time.Duration, f func() error) (bool, error) {
+	done := make(chan error, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				done <- fmt.Errorf("panic: %v", r)
+			}
+		}()
+		done <- f()
+	}()
+	select {
+	case err := <-done:
+		return true, err
+	case <-time.After(d):
+		return false, nil
+	}
+}
+
+func destroyAll() error {
+	Manager.DestroyAll()
+	if n := Manager.Count(); n != 0 {
+		return fmt.Errorf("%d secrets are left", n)
+	}
+	return nil
+}
+
+// TestMain runs a case when this process is one, and the tests otherwise.
+func TestMain(m *testing.M) {
+	name := os.Getenv(limitCaseEnv)
+	if name == "" {
+		os.Exit(m.Run())
+	}
+	var problems []string
+	if name == "a call that waits" {
+		problems = whileACallWaits()
+	} else {
+		call, rest, _ := strings.Cut(name, "/")
+		var state string
+		var free int
+		if _, err := fmt.Sscanf(rest, "key_%s %d", &state, &free); err != nil {
+			panic(err)
+		}
+		problems = atTheLimit(call, state == "purged", free)
+	}
+	for _, p := range problems {
+		fmt.Println("PROBLEM: " + p)
+	}
+	fmt.Println("CASE DONE")
+	os.Exit(0)
+}
+
+// runLimitCase runs a case in a process of its own and returns its output.
+func runLimitCase(t *testing.T, name string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	c := exec.CommandContext(ctx, os.Args[0])
+	c.Env = append(os.Environ(), limitCaseEnv+"="+name)
+	out, err := c.CombinedOutput()
+	if strings.Contains(string(out), "CASE SKIPPED") {
+		t.Skip("the system does not limit the locked memory of this process (root or CAP_IPC_LOCK)")
+	}
+	for line := range strings.Lines(string(out)) {
+		if p, ok := strings.CutPrefix(line, "PROBLEM: "); ok {
+			t.Error(strings.TrimSpace(p))
+		}
+	}
+	if ctx.Err() != nil {
+		t.Errorf("the process of the case did not end: %v", err)
+	}
+	return string(out)
+}
+
+func atTheLimit(name string, purged bool, free int) (problems []string) {
+	problem := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+	sv := Secure(useSecret)
+	for _, err := range []error{
+		Manager.StoreEnclave("enclave", []byte(useSecret)),
+		Manager.StoreEnclave("two-pages", bytes.Clone(limitTwoPages)),
+		Manager.Store("buffer", []byte(useSecret)),
+	} {
+		if err != nil {
+			panic(err)
+		}
+	}
+	if purged {
+		memguard.Purge()
+	}
+	c := limitCalls[name]
+	refused := free < c.pages && !(purged && name == "Use of a buffer")
+
+	lift := limitTo(free)
+	returned, err := returns(limitTimeout, func() error { return c.call(sv) })
+	lift()
+	switch {
+	case !returned:
+		problem("%s did not return in %v", name, limitTimeout)
+	case refused:
+		if err == nil || !strings.Contains(err.Error(), limitRefusal+":"+c.key) {
+			problem("%s: got error %v, want %s:%s", name, err, limitRefusal, c.key)
+		} else if !strings.Contains(err.Error(), "limit reached?") {
+			problem("%s: the error does not have the cause: %v", name, err)
+		}
+	case err != nil && !purged:
+		problem("%s: %v", name, err)
+	case err != nil && strings.Contains(err.Error(), limitRefusal):
+		problem("%s: refused with %d free pages: %v", name, free, err)
+	}
+
+	// A refusal destroys nothing: with a higher limit each secret is there.
+	if returned && !purged {
+		want := map[string]string{
+			"enclave": useSecret, "two-pages": string(limitTwoPages), "buffer": useSecret, sv.Key: useSecret,
+		}
+		if name == "StoreEnclave" && !refused {
+			want["enclave"] = limitReplaced
+		}
+		for key, secret := range want {
+			var got []byte
+			ok, err := returns(limitTimeout, func() (err error) { got, err = Manager.Get(key); return err })
+			if !ok || err != nil || string(got) != secret {
+				problem("after %s, Get of %s: returned %v, %d bytes, error %v", name, key, ok, len(got), err)
+			}
+		}
+	}
+	if ok, err := returns(limitTimeout, destroyAll); !ok || err != nil {
+		problem("after %s, DestroyAll: returned %v, error %v", name, ok, err)
+	}
+	return problems
+}
+
+// At the limit memguard waits for a lock that it holds itself. No call may
+// reach that: with too little memory it returns an error, and the secrets stay
+// (BUG-171).
+func TestAtTheLimitOfTheLockedMemory(t *testing.T) {
+	for name, c := range limitCalls {
+		for _, state := range []string{"alive", "purged"} {
+			for free := range 8 {
+				id := fmt.Sprintf("%s/key_%s %d", name, state, free)
+				t.Run(id, func(t *testing.T) {
+					t.Parallel()
+					out := runLimitCase(t, id)
+					// Secure cannot return an error: it logs it and ends the process.
+					ended := name == "Secure" && free < c.pages
+					if ended == strings.Contains(out, "CASE DONE") {
+						t.Errorf("the case went to its end: %v, want %v; its output:\n%s", !ended, ended, out)
+					}
+					if ended && !strings.Contains(out, limitRefusal+":cfg_s_") {
+						t.Errorf("the output does not have %s:\n%s", limitRefusal, out)
+					}
+				})
+			}
+		}
+	}
+}
+
+// whileACallWaits makes memguard wait for ever, with a call from outside this
+// package, which no check here can prevent. The calls that need memguard then
+// wait too, but not the ones that a program needs to go on and to stop.
+func whileACallWaits() (problems []string) {
+	for _, err := range []error{
+		Manager.StoreEnclave("enclave", []byte(useSecret)),
+		Manager.Store("buffer", []byte(useSecret)),
+		Manager.Store("other", []byte(useSecret)),
+	} {
+		if err != nil {
+			panic(err)
+		}
+	}
+	enclave := Manager.Memories["enclave"].Enclave
+	lift := limitTo(1)
+	if ok, err := returns(limitTimeout, func() error { _, err := enclave.Open(); return err }); ok {
+		return []string{fmt.Sprintf("memguard did not wait, so the case tests nothing: error %v", err)}
+	}
+	lift()
+	nothing := func([]byte) error { return nil }
+	for name, call := range map[string]func() error{
+		"Get":             func() error { _, err := Manager.Get("enclave"); return err },
+		"Use":             func() error { return Manager.Use("enclave", nothing) },
+		"Use of a buffer": func() error { return Manager.Use("buffer", nothing) },
+		"StoreEnclave":    func() error { return Manager.StoreEnclave("enclave", []byte("new")) },
+		"Store":           func() error { return Manager.Store("other", []byte("new")) },
+	} {
+		if ok, err := returns(limitTimeout/10, call); ok && err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", name, err))
+		}
+	}
+	for _, c := range []struct {
+		name string
+		call func() error
+	}{
+		{"Get of a buffer", func() error {
+			got, err := Manager.Get("buffer")
+			if err == nil && string(got) != useSecret {
+				err = fmt.Errorf("got %q", got)
+			}
+			return err
+		}},
+		{"Exists", func() error { Manager.Exists("enclave"); return nil }},
+		{"Delete", func() error { Manager.Delete("other"); return nil }},
+		{"DestroyAll", destroyAll},
+	} {
+		if ok, err := returns(limitTimeout, c.call); !ok || err != nil {
+			problems = append(problems, fmt.Sprintf("%s: returned %v, error %v", c.name, ok, err))
+		}
+	}
+	return problems
+}
+
+// app.Stop calls DestroyAll, so a program can stop also when a call of memguard
+// waits for ever (BUG-171).
+func TestDestroyAllWhileACallWaits(t *testing.T) {
+	if out := runLimitCase(t, "a call that waits"); !strings.Contains(out, "CASE DONE") {
+		t.Errorf("the case did not go to its end:\n%s", out)
+	}
+}

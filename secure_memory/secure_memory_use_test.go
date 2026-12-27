@@ -5,6 +5,7 @@ import (
 	"errors"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -461,5 +462,44 @@ func TestUseDoesNotLockTheManager(t *testing.T) {
 		if err != nil || m.Exists(key) {
 			t.Errorf("%s: %v, exists %v", key, err, m.Exists(key))
 		}
+	}
+}
+
+// A key that is replaced while it is read gives the old or the new secret,
+// whole, and never an error.
+func TestReadsWhileTheKeyIsReplaced(t *testing.T) {
+	m := newUseManager(t)
+	secrets := [][]byte{bytes.Repeat([]byte{'a'}, 5000), bytes.Repeat([]byte{'b'}, 3000)}
+	whole := func(got []byte) bool {
+		return bytes.Equal(got, secrets[0]) || bytes.Equal(got, secrets[1])
+	}
+	for key, put := range map[string]func(string, []byte) error{"buffer": m.Store, "enclave": m.StoreEnclave} {
+		if err := put(key, bytes.Clone(secrets[0])); err != nil {
+			t.Fatal(err)
+		}
+		var readers sync.WaitGroup
+		for range 3 {
+			readers.Go(func() {
+				for range 200 {
+					if got, err := m.Get(key); err != nil || !whole(got) {
+						t.Errorf("Get of %s: %d bytes, %v", key, len(got), err)
+					}
+					if err := m.Use(key, func(plain []byte) error {
+						if !whole(plain) {
+							t.Errorf("Use of %s: %d bytes that are not a secret", key, len(plain))
+						}
+						return nil
+					}); err != nil {
+						t.Errorf("Use of %s: %v", key, err)
+					}
+				}
+			})
+		}
+		for i := range 200 {
+			if err := put(key, bytes.Clone(secrets[i%2])); err != nil {
+				t.Error(err)
+			}
+		}
+		readers.Wait()
 	}
 }

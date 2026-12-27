@@ -3,6 +3,18 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-171: `secure_memory` waits for ever when the process reaches its limit of locked memory
+
+- **Reported**: 2026-12-27, found in the review of BUG-164's fix. When the process has almost no locked memory left
+  (`ulimit -l`), `Get`, `Use`, `SecureValue.Resolve`, `StoreEnclave` or `Secure` of a secret in an Enclave does not
+  return. Every later call that needs the manager then waits too, also `DestroyAll`, which `app.Stop()` calls, and also
+  after the limit is raised. Only a restart of the process ends it.
+- **Cause**: memguard v0.23.0, its newest version. `Coffer.View` makes a buffer while it holds the lock of the key, and
+  `getOrCreateKey` makes three while it holds the lock around the key. When the memory of such a buffer cannot be locked,
+  memguard purges before it panics, and the purge waits for the lock that its own goroutine holds. The manager holds its
+  own lock during the call, so its other calls wait behind it.
+- **Confirmed**: 2026-12-28, with `TestAtTheLimitOfTheLockedMemory` and `TestDestroyAllWhileACallWaits`.
+
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
