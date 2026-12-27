@@ -269,3 +269,33 @@ func TestADatabaseCallThatSucceedsHasNoStatus(t *testing.T) {
 		}
 	}
 }
+
+// BUG-166: some statements take a word without quotes, or a text in double
+// quotes, as a value.
+func TestAValueWithoutSingleQuotesIsNotInTheSpan(t *testing.T) {
+	rec := recordSpans(t)
+	for _, tc := range []struct{ engine, query string }{
+		{"postgres", "SET app.user_email = alice"},
+		{"postgres", "SET app.user_email TO alice"},
+		{"postgres", "SET SESSION AUTHORIZATION alice"},
+		{"mysql", "SET @user_email = alice"},
+		{"oracle", "ALTER SESSION SET x = alice"},
+		{"sqlserver", "p alice"},
+		{"sqlserver", `select id from users where email = "alice"`},
+	} {
+		d, _ := fakesql.Open(tc.engine, func(string, []driver.NamedValue) fakesql.Result {
+			return fakesql.Result{Err: fmt.Errorf("refused: %s", tc.query)}
+		})
+		for _, c := range dbCalls() {
+			s := lastSpan(t, rec, func() {
+				if err := c.run(context.Background(), d, tc.query); err == nil {
+					t.Fatalf("%s: %q succeeded, want an error", c.name, tc.query)
+				}
+			})
+			if text := spanText(s); strings.Contains(text, "alice") {
+				t.Errorf("%s of %s: the span holds the value of %q:\n%s", c.name, tc.engine, tc.query, text)
+			}
+		}
+		_ = d.Close()
+	}
+}

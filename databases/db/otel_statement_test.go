@@ -31,6 +31,8 @@ func TestDbOtelMaskStatement(t *testing.T) {
 	)
 	type engines []base.DXDatabaseType
 	every := engines{pg, pgV2, mariaDB, oracle, sqlServer, unknown}
+	// Most texts are parts of a statement, so each one is read after this word.
+	const before = "select "
 	for _, tc := range []struct {
 		engines engines
 		query   string
@@ -79,10 +81,11 @@ func TestDbOtelMaskStatement(t *testing.T) {
 		{every, "a = q'[secret]'", "a = " + cut},
 		{every, "a = NQ'[secret]'", "a = " + cut},
 
-		{engines{pg, pgV2, oracle, sqlServer}, `select "a""b", "c1" from "t"`, `select "a""b", "c1" from "t"`},
-		{engines{pg, pgV2, oracle, sqlServer}, `select "a`, "select " + cut},
+		{engines{pg, pgV2, oracle}, `select "a""b", "c1" from "t"`, `select "a""b", "c1" from "t"`},
+		{every, `select "a`, "select " + cut},
 		{engines{pg, pgV2, oracle, sqlServer}, "a --secret", "a "},
-		{engines{mariaDB, unknown}, `a = "secret" and b = "x""y"`, "a = ? and b = ?"},
+		// "x" is a text on SQL Server with QUOTED_IDENTIFIER OFF.
+		{engines{mariaDB, sqlServer, unknown}, `a = "secret" and b = "x""y"`, "a = ? and b = ?"},
 		{engines{mariaDB, unknown}, "5--1 'secret'", "?" + cut},
 		{engines{mariaDB}, "select `a``1` from `t1` # secret 'x\nwhere b", "select `a``1` from `t1` \nwhere b"},
 		{engines{sqlServer}, "select [it's], [a]]1] from [t1] where m = $12.5", "select [it's], [a]]1] from [t1] where m = $?"},
@@ -96,7 +99,6 @@ func TestDbOtelMaskStatement(t *testing.T) {
 		{engines{sqlServer}, "exec @result = p secret", "exec " + cut},
 		{engines{sqlServer}, "exec /* a */ p secret", "exec " + cut},
 		{engines{sqlServer}, "exec('secret')", "exec " + cut},
-		{engines{sqlServer}, "set nocount on; exec p secret", "set nocount on; exec p " + cut},
 		{engines{sqlServer}, "exec [secret", "exec " + cut},
 		{engines{sqlServer}, "exec dbo.p ", "exec dbo.p"},
 		{engines{sqlServer}, "select [exec], executed from t", "select [exec], executed from t"},
@@ -116,6 +118,85 @@ func TestDbOtelMaskStatement(t *testing.T) {
 		{engines{unknown}, "a [secret]", "a " + cut},
 		{engines{unknown}, "a `secret`", "a " + cut},
 		{engines{unknown}, "a # secret", "a " + cut},
+	} {
+		for _, engine := range tc.engines {
+			if got := dbOtelMaskStatement(engine, before+tc.query); got != before+tc.want {
+				t.Errorf("%v: %q gives %q, want %q", engine, before+tc.query, got, before+tc.want)
+			}
+		}
+	}
+}
+
+// The first word of a text, and SET, decide if a word without quotes is a value.
+func TestDbOtelMaskStatementFromItsFirstWord(t *testing.T) {
+	const (
+		pg        = base.DXDatabaseTypePostgreSQL
+		pgV2      = base.DXDatabaseTypePostgresSQLV2
+		mariaDB   = base.DXDatabaseTypeMariaDB
+		oracle    = base.DXDatabaseTypeOracle
+		sqlServer = base.DXDatabaseTypeSQLServer
+		unknown   = base.UnknownDatabaseType
+		cut       = dbOtelRestLeftOut
+	)
+	type engines []base.DXDatabaseType
+	every := engines{pg, pgV2, mariaDB, oracle, sqlServer, unknown}
+	for _, tc := range []struct {
+		engines engines
+		query   string
+		want    string
+	}{
+		// The value of a setting can be a word, with "=", with TO or with neither.
+		{every, "SET app.user_email = secret", "SET app.user_email ?"},
+		{every, "set app.user_email=secret", "set app.user_email ?"},
+		{every, "SET app.user_email TO secret, secret", "SET app.user_email ?"},
+		{every, "SET LOCAL app.user_email = secret", "SET LOCAL ?"},
+		{every, "SET ROLE secret", "SET ROLE ?"},
+		{every, "SET SESSION AUTHORIZATION secret", "SET SESSION ?"},
+		{every, "SET/* a */app.x -- b\n= secret", "SET app.x ?"},
+		{every, "SET 'secret' = secret", "SET ?"},
+		{every, "SET @a = :value", "SET @a ?"},
+		{every, "SET @a := secret; select b from t", "SET @a ?; select b from t"},
+		{every, "SET NOCOUNT ON; select b from t where c = 'x'", "SET NOCOUNT ?; select b from t where c = ?"},
+		{every, "SET x = 'a;b' + secret; select b", "SET x ?; select b"},
+		{every, "SET x = 'secret", "SET x ?" + cut},
+		{every, "SET x", "SET x"},
+		{every, "SET x ;", "SET x;"},
+		{every, "select 1; set x = secret", "select ?; set x ?"},
+		{every, "update t set a = 1; set x = secret", "update t set a = ?; set x ?"},
+		{every, "update t set a = 1 set x = secret", "update t set a = ? set x ?"},
+		{every, "ALTER ROLE u SET x = secret", "ALTER ROLE u SET x ?"},
+		{every, "ALTER ROLE update SET x = secret", "ALTER ROLE update SET x ?"},
+		{every, "ALTER SESSION SET x = secret y = secret", "ALTER SESSION SET x ?"},
+		{engines{pg, pgV2, mariaDB, oracle}, "create or replace function update() returns int set x = secret", "create or replace function update() returns int set x ?"},
+		// The SET of a changed row has names of columns.
+		{every, "update t set a = b, c = 'x' where d = 5", "update t set a = b, c = ? where d = ?"},
+		{every, "insert into t (a) values (1) on conflict (a) do update set a = b", "insert into t (a) values (?) on conflict (a) do update set a = b"},
+		{every, "merge into t using s on (a = b) when matched then update set c = d when not matched then insert (c) values (d)", "merge into t using s on (a = b) when matched then update set c = d when not matched then insert (c) values (d)"},
+		{engines{mariaDB}, "insert into t set a = b", "insert into t set a = b"},
+		{engines{pg, pgV2, oracle, sqlServer, unknown}, "insert into t set a = b", "insert into t set a ?"},
+
+		// SQL Server calls a procedure without EXEC at the start of a text.
+		{engines{sqlServer}, "p secret", "p " + cut},
+		{engines{sqlServer}, " -- a\n /* b */ ;p secret", " \n   ;p " + cut},
+		{engines{sqlServer}, "[dbo].[p] secret", "[dbo].[p] " + cut},
+		{engines{sqlServer}, `"p" secret`, `"p" ` + cut},
+		{engines{sqlServer}, "db1..p1 @a = secret", "db1..p1 " + cut},
+		{engines{sqlServer}, "p\u00a0secret", cut},
+		{engines{sqlServer}, "{call p(secret)}", cut},
+		{engines{sqlServer}, "p", "p"},
+		{engines{unknown}, "p secret", "p " + cut},
+		{engines{unknown}, `"secret" secret`, "? " + cut},
+		{engines{sqlServer, unknown}, "commit", "commit"},
+		{engines{sqlServer, unknown}, ";with a as (select 1) select b from a", ";with a as (select ?) select b from a"},
+		{engines{sqlServer, unknown}, "(select a from t)", "(select a from t)"},
+		{engines{sqlServer}, "exec p secret", "exec p " + cut},
+		{every, "create table t (a int)", "create table t (a int)"},
+		// The default of a parameter can be a word on SQL Server.
+		{engines{sqlServer}, "create procedure dbo.p @a varchar(9) = secret as select 1", "create procedure dbo.p " + cut},
+		{engines{sqlServer}, "alter proc p @a varchar(9) = secret as select 1", "alter proc p " + cut},
+		{engines{sqlServer}, "create function f(@a varchar(9) = secret) returns int", "create function f " + cut},
+		{engines{sqlServer}, "drop procedure p", "drop procedure p"},
+		{engines{unknown}, "create procedure p @a varchar(9) = secret as select 1", "create procedure " + cut},
 	} {
 		for _, engine := range tc.engines {
 			if got := dbOtelMaskStatement(engine, tc.query); got != tc.want {
