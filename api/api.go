@@ -647,6 +647,9 @@ type dbContextCarrier interface {
 	DBMaskedDataString() string
 }
 
+// spanPathLeftOut is url.path in the span of the server.
+const spanPathLeftOut = "[the path is left out]"
+
 func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEndPoint) {
 	requestContext, span := otel.Tracer(a.Log.Prefix).Start(r.Context(), "routeHandler|"+p.Uri)
 	defer span.End()
@@ -654,7 +657,8 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 	if core.IsOtelEnabled {
 		span.SetAttributes(
 			attribute.String("http.method", r.Method),
-			attribute.String("http.url", r.URL.Path),
+			// The route, not r.URL.Path: a part of a path can be private.
+			attribute.String("http.url", p.Uri),
 			attribute.String("http.route", p.Uri),
 		)
 	}
@@ -946,7 +950,11 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 	if core.IsOtelEnabled {
 		// Tracing stays outermost: it answers nothing, and a request the guard
 		// refuses is still traced.
-		httpHandler = otelhttp.NewHandler(httpHandler, a.NameId)
+		// otelhttp writes the path of the request into url.path, and a part of
+		// a path can be private. These options come after its own attributes,
+		// and the last value of a key stays. The span name has the route.
+		httpHandler = otelhttp.NewHandler(httpHandler, a.NameId,
+			otelhttp.WithSpanOptions(trace.WithAttributes(attribute.String("url.path", spanPathLeftOut))))
 	}
 	a.HTTPServer = &http.Server{
 		Addr:         a.Address,

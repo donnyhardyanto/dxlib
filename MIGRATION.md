@@ -1740,6 +1740,34 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: spans and metrics that were stored before the update keep `postgresql`. A dashboard over
   both times needs both values.
 
+### The spans of a request and of an outbound HTTP call do not have the path (BUG-169, behaviour, security)
+
+- **What changed**: with OpenTelemetry on:
+  - `http.url` of the span `routeHandler|<uri>` of an `api` endpoint is the URI as it was registered, the same value as
+    `http.route`. Before, it was the path of the request. For an endpoint without a `{name}` part and without a final
+    slash the two are equal, so nothing changes there.
+  - `url.path` of the span around the whole server (span kind `server`) is `[the path is left out]` for each request.
+    Before, it was the path of the request, also for a raw handler, a redirect, an `OPTIONS` request and a 404. The name
+    of this span has the method and the route, for example `GET /files/{name}`, when a route takes the request.
+  - `http.url` of the span of an outbound call of `utils/http/client` (tracer `dxlib.http.client`) is the scheme and the
+    host. Before, it had the path and the names of the parameters too. A URL that cannot be read is `(unparsable url)`,
+    as before; a URL without a host is `(url without a host)`.
+  - The status text of a failed outbound call is `http client <method>: <reason>`. The reason is a network or context
+    error, or the Go type of any other error. Before, it was the text of the error, with the URL in it.
+  - The status codes, the span names, the other attributes, the metrics, the returned errors and the logs do not change.
+- **Who is affected**: a team with an alert, a dashboard or a search that reads one of these attributes or the old status
+  text. Not affected: code that reads the returned error; a program without OpenTelemetry.
+- **How to detect it**: search the rules of the trace backend for `http.url`, `url.path`, and for status texts that start
+  with `Get "`, `Post "`, `Put "`, `Delete "`, `Patch "`, `Head "` or `parse "`.
+- **Before**: `url.path = "/files/letter-of-alice.pdf"` and `http.url = "/files/letter-of-alice.pdf"`; for an outbound
+  call `http.url = "https://store.example/files/letter-of-alice.pdf"` and the status `Get
+  "https://store.example/files/letter-of-alice.pdf": dial tcp 192.0.2.7:443: connect: connection refused`.
+- **After**: `url.path = "[the path is left out]"` and `http.url = "/files/{name}"`; for an outbound call `http.url =
+  "https://store.example"` and the status `http client GET: dial tcp 192.0.2.7:443: connect: connection refused`. Use
+  `http.route` or the span name in a rule. To find the path of a request, use the log of the service.
+- **Data or deployment steps**: spans that the collector stored before the update can have private paths. Delete these
+  spans when more people can read the traces than the objects or the logs.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

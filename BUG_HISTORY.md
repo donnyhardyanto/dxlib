@@ -2,6 +2,25 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-169: the path of a request or of an outbound call is in the OpenTelemetry span
+
+- **Reported**: 2026-12-27, found by reading the code after BUG-167. With OpenTelemetry on, the span of an `api` endpoint
+  has the path of the request in `http.url`, so an object name or an id in a path reaches the traces. More people read
+  the traces than the data.
+- **Cause**: `routeHandler` (`api/api.go`) wrote `r.URL.Path` into `http.url`. `otelhttp`, which `StartAndWait` puts
+  around the server, writes the same path into `url.path` of its own span, also for a request that no endpoint takes.
+  `httpClientOtelStart` (`utils/http/client/client.go`) wrote the URL with its path into `http.url`, and the text of the
+  error, which repeats the URL, into the status.
+- **Confirmed**: 2026-12-28, with the tests in `api/api_span_path_test.go` and `utils/http/client/span_path_test.go` at
+  the commit before the fix: the path was in the span of the endpoint, in the span of the server for a raw handler, a
+  redirect, an `OPTIONS` request, a 404, a 405 and a 500, and in the span of an outbound call.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-169`. `http.url` of the endpoint is its registered URI.
+  `url.path` is a fixed text: `otelhttp` has no option that leaves it out, but an attribute given to it comes after its
+  own, and the last value of a key stays. The span of an outbound call has the scheme and the host, and its status has
+  the method and a network or context error, or the Go type of any other error.
+- **What stays**: the returned error and the logs have the path, as before. The registered URI, the host, the address of
+  the client and its `User-Agent` stay in the spans. Spans that a collector stored before the update still have the paths.
+
 ## BUG-168: the spans and the metrics of each database engine say `postgresql`
 
 - **Reported**: 2026-12-27, found by reading the code after BUG-166. With OpenTelemetry on, a call on MariaDB, SQL Server

@@ -86,6 +86,14 @@ that follows turns this heading into its own version heading.
   of the metrics `db.client.operation.duration` and `db.client.operation.count`, name the engine: `postgresql`,
   `mariadb`, `mssql` or `oracle`, and `other_sql` when the engine is not known, which is so for `db.DbOtelStart`. Before,
   each engine was `postgresql` (BUG-168).
+- **BREAKING** (behaviour, security): with OpenTelemetry on, no span of a request to an `api` has the path of the request.
+  `http.url` of the span `routeHandler|<uri>` is the URI of the endpoint as it was registered, for example
+  `/files/{name}`, and `url.path` of the span around the server is `[the path is left out]` for each request, also for one
+  that no endpoint takes. Before, both were the path, with an object name or an id in it (BUG-169).
+- **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a call of `utils/http/client`, and so of a
+  request that an `api` endpoint sends on as a proxy, has only the scheme and the host in `http.url`, and the status of a
+  failed call is `http client <method>: <reason>`. Before, `http.url` had the path and the names of the parameters, and
+  the status was the text of the error, with the URL in it. The returned error and the log do not change (BUG-169).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

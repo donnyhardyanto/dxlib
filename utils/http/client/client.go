@@ -18,6 +18,7 @@ import (
 	dxlibConfiguration "github.com/donnyhardyanto/dxlib/configuration"
 	"github.com/donnyhardyanto/dxlib/core"
 	"github.com/donnyhardyanto/dxlib/errors"
+	"github.com/donnyhardyanto/dxlib/internal/spanreason"
 	"github.com/donnyhardyanto/dxlib/log"
 	dxlibOtel "github.com/donnyhardyanto/dxlib/otel"
 	"github.com/donnyhardyanto/dxlib/utils"
@@ -178,7 +179,7 @@ func httpClientOtelStart(ctx context.Context, method string, url string) (contex
 	}
 	spanAttrs := []attribute.KeyValue{
 		attribute.String("http.method", method),
-		attribute.String("http.url", redactURLForLog(url)),
+		attribute.String("http.url", spanURL(url)),
 	}
 	if parsed, parseErr := neturl.Parse(url); parseErr == nil && parsed.Hostname() != "" {
 		spanAttrs = append(spanAttrs, attribute.String("peer.service", parsed.Hostname()))
@@ -208,7 +209,7 @@ func httpClientOtelStart(ctx context.Context, method string, url string) (contex
 		dxlibOtel.HTTPClientDuration.Record(ctx, time.Since(start).Seconds(), attrs)
 		dxlibOtel.HTTPClientCount.Add(ctx, 1, attrs)
 		if err != nil {
-			span.SetStatus(codes.Error, errorTextForLog(err, url))
+			span.SetStatus(codes.Error, spanErrorText(method, err))
 		}
 		span.End()
 	}
@@ -300,11 +301,36 @@ func HTTPClientReadAll(ctx context.Context, method string, url string, headers m
 	return request, response, nil
 }
 
-// redactURLForLog is a URL as a log line or a trace may carry it: scheme,
+// spanURL is a URL as a trace may carry it: the scheme and the host. A part of
+// a path can be private, and more people read the traces than the logs.
+func spanURL(raw string) string {
+	u, err := neturl.Parse(raw)
+	if err != nil {
+		return "(unparsable url)"
+	}
+	if u.Host == "" {
+		return "(url without a host)"
+	}
+	return (&neturl.URL{Scheme: u.Scheme, Host: u.Host}).String()
+}
+
+// spanErrorText is the status text of the span of a failed call: the method and
+// the reason. The text of an error of net/http has the URL, so any error that
+// spanreason does not know is only named by its type. The caller still gets the
+// whole error.
+func spanErrorText(method string, err error) string {
+	reason, ok := spanreason.Of(err)
+	if !ok {
+		reason = fmt.Sprintf("error of type %T; its text is left out, it can hold a part of the URL", errors.Cause(err))
+	}
+	return "http client " + method + ": " + reason
+}
+
+// redactURLForLog is a URL as a log line may carry it: scheme,
 // host, path and the parameter names, with every query value replaced and a
 // password in the user part masked. A GET carries its parameters in the query,
 // an access token or an API key among them, and these lines go to the alarm
-// channels and the trace backend. The fragment never reaches the server and
+// channels. The fragment never reaches the server and
 // is dropped.
 func redactURLForLog(raw string) string {
 	u, err := neturl.Parse(raw)
