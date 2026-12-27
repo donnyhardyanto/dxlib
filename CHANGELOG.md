@@ -90,10 +90,10 @@ that follows turns this heading into its own version heading.
   `http.url` of the span `routeHandler|<uri>` is the URI of the endpoint as it was registered, for example
   `/files/{name}`, and `url.path` of the span around the server is `[the path is left out]` for each request, also for one
   that no endpoint takes. Before, both were the path, with an object name or an id in it (BUG-169).
-- **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a call of `utils/http/client`, and so of a
-  request that an `api` endpoint sends on as a proxy, has only the scheme and the host in `http.url`, and the status of a
-  failed call is `http client <method>: <reason>`. Before, `http.url` had the path and the names of the parameters, and
-  the status was the text of the error, with the URL in it. The returned error and the log do not change (BUG-169).
+- **BREAKING** (behaviour, security): with OpenTelemetry on, the span of `HTTPClient` and `HTTPClientReadAll` of
+  `utils/http/client` has only the scheme and the host in `http.url`, and the status of a failed call is `http client
+  <method>: <reason>`. Before, `http.url` had the path and the names of the parameters, and the status was the text of
+  the error, with the URL in it. The returned error and the log do not change (BUG-169).
 - **BREAKING** (behaviour, security): with OpenTelemetry on, the status of the span of a failed read of
   `vault.DXHashicorpVault` is `vault READ: <reason>`, for example `vault READ: HTTP 403 (the text of the server is left
   out)`. Before, it was the text of the error, with the URL and what the server wrote. The returned error does not change
