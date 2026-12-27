@@ -82,6 +82,10 @@ that follows turns this heading into its own version heading.
   `object_storage` does not have the path of the object in its status. The text is now `object_storage <operation>:
   <reason>`, for example `object_storage PutObject: S3 PutObject: HTTP 403 AccessDenied`. Before, it was the text of the
   error, with the bucket and the path in it. The returned error does not change (BUG-167).
+- **BREAKING** (behaviour): with OpenTelemetry on, `db.system` and `peer.service` of each database span, and `db.system`
+  of the metrics `db.client.operation.duration` and `db.client.operation.count`, name the engine: `postgresql`,
+  `mariadb`, `mssql` or `oracle`, and `other_sql` when the engine is not known, which is so for `db.DbOtelStart`. Before,
+  each engine was `postgresql` (BUG-168).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

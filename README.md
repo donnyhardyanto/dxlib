@@ -79,6 +79,11 @@ release.
   Now: `object_storage <operation>: <reason>`, with the HTTP status and the error code of the S3 server. The returned
   error does not change. Affected: an alert or a search on the old text; stored traces, which can have private paths. Do:
   change the rule, and delete the old spans. Details: MIGRATION.md, "Unreleased".
+- **BUG-168: the spans and the metrics of a database call name the real engine. Breaking for a dashboard that filters on
+  `postgresql`.** Before: with OpenTelemetry on, `db.system` and `peer.service` were `postgresql` for each engine. Now:
+  `postgresql`, `mariadb`, `mssql` or `oracle`, and `other_sql` for `db.DbOtelStart`, which does not know the engine.
+  Affected: a rule or a dashboard for a service on MariaDB, SQL Server or Oracle, or for a program that calls
+  `db.DbOtelStart`. Do: change the rule. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

@@ -1714,6 +1714,32 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: spans that the collector stored before the update can have paths of objects. Delete these
   spans when a path is private and more people can read the traces than the objects.
 
+### The spans and the metrics of a database call name the engine (BUG-168, behaviour)
+
+- **What changed**: with OpenTelemetry on, `db.system` and `peer.service` of the spans of the tracer `dxlib.db`, and
+  `db.system` of the metrics `db.client.operation.duration` and `db.client.operation.count`, have the name that
+  OpenTelemetry defines for the engine. Before, they were `postgresql` for each engine.
+
+  | Driver name | New value |
+  |---|---|
+  | `postgres`, `postgresql`, `postgres_v2`, `postgresql_v2` | `postgresql`, as before |
+  | `mysql`, `mariadb` | `mariadb` |
+  | `sqlserver` | `mssql` |
+  | `oracle` | `oracle` |
+  | any other, and each call of `db.DbOtelStart`, which gets no driver name | `other_sql` |
+
+- **Who is affected**: a team with an alert, a dashboard or a search that reads one of these attributes, for a service on
+  MariaDB, SQL Server or Oracle, or for a program that calls `db.DbOtelStart`. Not affected: the calls of dxlib on
+  PostgreSQL; a program without OpenTelemetry.
+- **How to detect it**: search the rules of the trace and metric backends for `db.system`, `db_system`, `peer.service`
+  and `peer_service` with `postgresql`. In the code: `grep -rn 'DbOtelStart(' --include='*.go' .`
+- **Before**: `db.system = "postgresql"` for a service on SQL Server; `db.DbOtelStart(ctx, "db.EXEC", query, 2)` on
+  PostgreSQL gave `postgresql`.
+- **After**: `db.system = "mssql"`; `db.DbOtelStartForDriver(ctx, connection.DriverName(), "db.EXEC", query, 2)` gives
+  `postgresql`.
+- **Data or deployment steps**: spans and metrics that were stored before the update keep `postgresql`. A dashboard over
+  both times needs both values.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

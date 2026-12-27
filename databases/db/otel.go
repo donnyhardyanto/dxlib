@@ -74,6 +74,25 @@ func dbOtelCallerInfo(skip int) (string, string, int) {
 	return funcName, file, line
 }
 
+// dbOtelEngine is the name of the engine in db.system and peer.service of the
+// spans, and in db.system of the metrics: the value that OpenTelemetry defines
+// for db.system. An engine that is not known is "other_sql". MySQL and MariaDB
+// have one driver, and dxlib reads it as MariaDB.
+func dbOtelEngine(dbType base.DXDatabaseType) string {
+	switch dbType {
+	case base.DXDatabaseTypePostgreSQL, base.DXDatabaseTypePostgresSQLV2:
+		return "postgresql"
+	case base.DXDatabaseTypeMariaDB:
+		return "mariadb"
+	case base.DXDatabaseTypeSQLServer:
+		return "mssql"
+	case base.DXDatabaseTypeOracle:
+		return "oracle"
+	default:
+		return "other_sql"
+	}
+}
+
 // DbOtelStart creates a span with rich DB attributes. Returns the modified context
 // and a finish function. The finish function accepts an error and an optional rows-affected count.
 // callerSkip controls how many stack frames to skip for code.* attributes (use 2 from raw functions, 3+ from wrappers).
@@ -82,7 +101,7 @@ func dbOtelCallerInfo(skip int) (string, string, int) {
 // failed call has the error code, not the text of the error (BUG-166). LIBRARY.md
 // ("databases/db: tracing") names what the span has of a word without quotes.
 //
-// This function does not know the engine, so it cuts the query in the span at the
+// This function does not know the engine, so db.system is "other_sql" and it cuts the query in the span at the
 // first character that the engines read differently, as in "$1", after EXEC,
 // PROCEDURE and FUNCTION, and after a first word that can be the name of a
 // procedure. DbOtelStartForDriver cuts only what its engine needs.
@@ -101,18 +120,20 @@ func dbOtelStart(ctx context.Context, driverName string, spanName string, query 
 		return ctx, func(error, int64) { /* no-op: OTel disabled */ }
 	}
 
+	dbType := base.StringToDXDatabaseType(driverName)
+	engine := dbOtelEngine(dbType)
 	op := dbOtelParseOperation(query)
 	// The table is read from the masked text, and the text is cut after it is
 	// masked: no part of a value may get into the span.
-	statement := dbOtelMaskStatement(base.StringToDXDatabaseType(driverName), query)
+	statement := dbOtelMaskStatement(dbType, query)
 	tableName := dbOtelParseTableName(statement)
 	funcName, fileName, lineNo := dbOtelCallerInfo(callerSkip)
 
 	spanAttrs := []attribute.KeyValue{
-		attribute.String("db.system", "postgresql"),
+		attribute.String("db.system", engine),
 		attribute.String("db.operation", op),
 		attribute.String("db.statement", dbOtelTruncate(statement, dbOtelMaxStatementLen)),
-		attribute.String("peer.service", "postgresql"),
+		attribute.String("peer.service", engine),
 	}
 	if tableName != "" {
 		spanAttrs = append(spanAttrs, attribute.String("db.sql.table", tableName))
@@ -132,7 +153,7 @@ func dbOtelStart(ctx context.Context, driverName string, spanName string, query 
 	)
 	start := time.Now()
 	metricAttrs := metric.WithAttributes(
-		attribute.String("db.system", "postgresql"),
+		attribute.String("db.system", engine),
 		attribute.String("db.operation", op),
 	)
 

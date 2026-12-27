@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-168: the spans and the metrics of each database engine say `postgresql`
+
+- **Reported**: 2026-12-27, found by reading the code after BUG-166. With OpenTelemetry on, a call on MariaDB, SQL Server
+  or Oracle has `db.system = postgresql` in its span and in its metrics, so the traces name a wrong engine.
+- **Cause**: `dbOtelStart` (`databases/db/otel.go`) wrote the fixed text `postgresql` into `db.system` and
+  `peer.service` of the span, and into `db.system` of the metrics.
+- **Confirmed**: 2026-12-28, with the tests in `databases/db/otel_engine_test.go` at the commit before the fix.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-168`. `dbOtelEngine` gives the value that OpenTelemetry
+  defines for the engine of the driver name. `DbOtelStart` gets no driver name, so it writes `other_sql`.
+- **What stays**: MySQL and MariaDB have one Go driver, `mysql`, and dxlib reads it as MariaDB, so a MySQL server is
+  `mariadb` too.
+
 ## BUG-167: a failed upload or download puts the path of the object into the OpenTelemetry span
 
 - **Reported**: 2026-12-27, found by reading the code of v1.141.0. With OpenTelemetry on, a failed `UploadStream` or

@@ -642,11 +642,12 @@ With OpenTelemetry on, each call has a span of the tracer `dxlib.db`. The span h
   - On SQL Server the statement ends after the name of a procedure that is called, with `EXEC` or as the first word of the text (`p word`), and after the name of a procedure or function that is created. A text is read as such a call when its first word is not `ALTER`, `BEGIN`, `CREATE`, `DECLARE`, `DELETE`, `DROP`, `EXEC`, `EXECUTE`, `IF`, `INSERT`, `MERGE`, `SELECT`, `SET`, `TRUNCATE`, `UPDATE` or `WITH`.
 - `"x"` is a name on PostgreSQL and Oracle and stays. It is `?` on MariaDB, and on SQL Server, where `QUOTED_IDENTIFIER` decides if it is a name or a text. Write a name as `[x]` there to keep it in the span.
 - `db.sql.table` is read from that masked text.
+- `db.system` and `peer.service` name the engine of the driver: `postgresql`, `mariadb`, `mssql`, `oracle`, or `other_sql` when it is not known. The metrics have the same `db.system`. The driver `mysql` is `mariadb`, also for a MySQL server.
 
 | Identifier | Description |
 |---|---|
 | `db.DbOtelStartForDriver(ctx, driverName, spanName, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64))` | Starts such a span for a query of your own. `driverName` is what sqlx gives in `DriverName()`: it decides, for example, if `"x"` is a name (PostgreSQL) or can be a text (MariaDB). Call the returned function with the error and the row count (below 0: not known) |
-| `db.DbOtelStart(ctx, spanName, query string, callerSkip int)` | The same without the engine: the statement in the span ends at the first character that the engines read differently, also at the `$1` of PostgreSQL, after `EXEC`, `EXECUTE`, `PROC`, `PROCEDURE` or `FUNCTION`, and after a first word that is not in the list above |
+| `db.DbOtelStart(ctx, spanName, query string, callerSkip int)` | The same without the engine: `db.system` is `other_sql`, and the statement in the span ends at the first character that the engines read differently, also at the `$1` of PostgreSQL, after `EXEC`, `EXECUTE`, `PROC`, `PROCEDURE` or `FUNCTION`, and after a first word that is not in the list above |
 
 ### `databases/models`: the catalogue of a declared model
 
