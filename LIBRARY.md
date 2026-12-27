@@ -416,7 +416,7 @@ The limit of locked memory (`ulimit -l`):
 - `Use` of a LockedBuffer returns that error too when `Delete` or `DestroyAll` destroys the secret before `fn` starts.
 - One wait stays possible. `memguard` v0.23.0 waits for ever for a lock that it holds itself when it cannot lock the memory for its key. The check prevents this, except in the two cases below. The call then never returns, and only a restart of the process ends the wait. `Get` of a LockedBuffer, `Exists`, `Delete` and `DestroyAll` (which `app.Stop()` calls) return in both cases.
   - A call of this package waits: code outside the package locked the last memory between the check and the call. Every later `Store`, `StoreEnclave` and `Use`, and `Get` of an Enclave, waits too.
-  - A call of `memguard` from outside this package waits, for example `Open` of an Enclave of your own at the limit. `StoreEnclave`, and `Use` and `Get` of an Enclave, wait too. `Store` and `Use` of a LockedBuffer work while there is memory, until one of these Enclave calls waits: then they wait behind it. `Store` waits too when it gets no memory.
+  - A call of `memguard` from outside this package waits, for example `Open` of an Enclave of your own at the limit. `StoreEnclave`, and `Use` and `Get` of an Enclave, return `SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY` while there is too little memory, and wait too when there is enough. `Store` waits when it gets no memory. With memory, `Store` and `Use` of a LockedBuffer work until one of the Enclave calls waits: then they wait behind it.
 - The calls that need `memguard` to lock memory run one after another, in all managers. `fn` of `Use` does not count: other calls go on while it runs.
 
 **`SecureValue`** — Token that `configuration.GetString()` resolves transparently.

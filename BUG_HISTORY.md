@@ -14,18 +14,19 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   own lock during the call, so its other calls wait behind it.
 - **Confirmed**: 2026-12-28, with `TestAtTheLimitOfTheLockedMemory` and `TestDestroyAllWhileACallWaits`.
 - **Fixed**: 2026-12-28, in the commits that say `Fixes BUG-171`. Before each call of memguard that needs memory for the
-  data or the key, except in `Store`, the package locks as much memory and gives it back. When that fails, the call
-  returns `SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY` with the key, the size and the cause, and memguard is not called, so
+  data or the key, the package locks as much memory and gives it back. When that fails, the call returns
+  `SECURE_MEMORY_NOT_ENOUGH_LOCKED_MEMORY` with the key, the size and the cause, and memguard is not called, so
   no secret is lost. One lock of the package covers the check and the call, so that calls of this package do not take the
   memory of one another. The manager is not locked while memguard locks memory, so `DestroyAll` returns. For that,
-  `Store` makes the new buffer before it destroys the old one, or after it when there is no memory for both.
+  `Store` makes the new buffer before it destroys the old one. `Store` does not return the error: when its check fails, it
+  destroys the old buffer first and calls memguard.
 - **What stays**: two cases still wait for ever. In both, `Get` of a secret stored with `Store`, `Exists`, `Delete` and
   `DestroyAll` return.
   - A call of this package waits, because code outside it locked the last memory between the check and the call. Later
     calls that need memguard to lock memory wait behind it.
-  - A call of memguard from outside this package waits at the limit. Later calls for an Enclave wait too, and `Store` when
-    it gets no memory. `Store`, and `Use` of a secret stored with `Store`, work while there is memory and no call for an
-    Enclave waits.
+  - A call of memguard from outside this package waits at the limit. A later call for an Enclave returns the error while
+    there is too little memory, and waits too when there is enough. `Store` waits when it gets no memory. With memory,
+    `Store`, and `Use` of a secret stored with `Store`, work until a call for an Enclave waits: then they wait behind it.
 
   `Store` returns no error at the limit: memguard panics and destroys every secret. The way to avoid all this is a limit
   that is high enough.
