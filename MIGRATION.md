@@ -1658,9 +1658,10 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
     space).
   - Some statements take a word without quotes as a value or a password, so `db.statement` does not have what follows:
     - On each engine, the statement ends after `IDENTIFIED BY`.
-    - On each engine, one `?` stands for all that follows the name of a setting, up to the next `;`: `SET x = word` and
-      `ALTER ROLE r SET x = word` give `SET x ?` and `ALTER ROLE r SET x ?`. Each `SET` is read so, except the `SET` of
-      `UPDATE` and, on MariaDB, of `INSERT`. So `SET NOCOUNT ON` with no `;` after it, `REPLACE INTO t SET ...` and
+    - On each engine, one `?` stands for all that follows the first name after `SET`, up to the next `;`:
+      `SET app.x = word` gives `SET app.x ?`, `ALTER ROLE r SET x = word` gives `ALTER ROLE r SET x ?`, and
+      `SET LOCAL app.x = word` gives `SET LOCAL ?`. Each `SET` is read so, except the `SET` of `UPDATE` and, on MariaDB,
+      of `INSERT`. So `SET NOCOUNT ON` with no `;` after it, `REPLACE INTO t SET ...` and
       `CHARACTER SET utf8` in a `CREATE TABLE` also lose what follows.
     - On SQL Server, the statement ends after the name of a procedure that is called, with `EXEC` or without it
       (`p word`), and after the name of a procedure or function in `CREATE`, `ALTER` or `DROP`. A text is read as a call

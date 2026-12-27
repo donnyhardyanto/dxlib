@@ -632,12 +632,12 @@ where := utils.JSON{"code": db.SQLExpression{Expression: clause, Arguments: args
 
 ### `databases/db`: tracing
 
-With OpenTelemetry on, each call has a span of the tracer `dxlib.db`. The span has no value of a row and no value of the SQL text:
+With OpenTelemetry on, each call has a span of the tracer `dxlib.db`. The span has no value of a row. Of the SQL text it has the names, the keywords, `true`, `false`, `null` and the placeholders:
 
 - The status of a failed call is `database <operation>: <reason>`. The reason is the error code of the server, a network or context error, a fixed text of Go or of a driver, or the Go type of any other error. The returned error has the text of the server, which can quote a value, and the SQL text, so do not put it into a span.
 - `db.statement` is the SQL text with `?` in place of each text and number, and no comments. Names, `true`, `false`, `null` and placeholders stay. It ends with `[the rest is left out]` where the SQL text cannot be read without doubt, for example at a backslash before a quote, at a `$$` text, at a comment inside a comment or at a word with a character such as `£` or a no-break space.
 - A word without quotes stays as a name, but some statements take a word as a value:
-  - After the name of a setting, one `?` stands for all up to the next `;`: `SET x = word` gives `SET x ?`. Each `SET` is read so, except the `SET` of `UPDATE` and, on MariaDB, of `INSERT`. Write a `;` after a `SET` to keep the next statement in the span.
+  - After the first name that follows `SET`, one `?` stands for all up to the next `;`: `SET app.x = word` gives `SET app.x ?`, and `SET LOCAL app.x = word` gives `SET LOCAL ?`. Each `SET` is read so, except the `SET` of `UPDATE` and, on MariaDB, of `INSERT`. Write a `;` after a `SET` to keep the next statement in the span.
   - The statement ends after `IDENTIFIED BY`, where a password follows.
   - On SQL Server the statement ends after the name of a procedure that is called, with `EXEC` or as the first word of the text (`p word`), and after the name of a procedure or function that is created. A text is read as such a call when its first word is not `ALTER`, `BEGIN`, `CREATE`, `DECLARE`, `DELETE`, `DROP`, `EXEC`, `EXECUTE`, `IF`, `INSERT`, `MERGE`, `SELECT`, `SET`, `TRUNCATE`, `UPDATE` or `WITH`.
 - `"x"` is a name on PostgreSQL and Oracle and stays. It is `?` on MariaDB, and on SQL Server, where `QUOTED_IDENTIFIER` decides if it is a name or a text. Write a name as `[x]` there to keep it in the span.
