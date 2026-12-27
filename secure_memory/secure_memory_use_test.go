@@ -342,7 +342,7 @@ func TestAPanicOfMemguardInTheOpenIsAnError(t *testing.T) {
 	readOnly := memguard.NewBufferFromBytes([]byte(useSecret))
 	defer readOnly.Destroy()
 	for cause, open := range map[string]func(){
-		core.ErrBufferTooSmall.Error(): func() { panic(core.ErrBufferTooSmall) },
+		core.ErrBufferTooSmall.Error():  func() { panic(core.ErrBufferTooSmall) },
 		"ciphertext has invalid length": func() { panic("ciphertext has invalid length") },
 		"invalid memory address":        func() { readOnly.Bytes()[0] = 'X' },
 	} {

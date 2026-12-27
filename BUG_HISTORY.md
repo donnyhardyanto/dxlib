@@ -2,6 +2,23 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-164: a purge of memguard while `secure_memory` decrypts a secret can end the program
+
+- **Reported**: 2026-12-27, found with a stress run after BUG-162. When `memguard.Purge` runs while `Get`, `Use` or
+  `SecureValue.Resolve` decrypts a secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, the program
+  can end.
+- **Cause**: in memguard v0.23.0, its newest version, `Enclave.Open` uses its buffers without their locks. A purge then
+  makes it panic (`ErrBufferTooSmall`, `ErrInvalidKeyLength`, `ErrCofferExpired`), or read or write memory that the
+  purge gave back. The second is a `fatal error: fault`, which a recover does not stop.
+- **Confirmed**: 2026-12-27, with `TestAPanicOfMemguardInTheOpenIsAnError` at the commit before the fix, and with stress
+  runs of 15 seconds: with a recover alone, 4 of 8 runs ended with the fault.
+- **Fixed**: 2026-12-27, in the commit that says `Fixes BUG-164`. While `Enclave.Open` runs, and only then, a panic and a
+  memory fault become the error `SECURE_MEMORY_ENCLAVE_OPEN_ERROR` with the key and the cause. In 5 stress runs with
+  148581 reads, 258 panics and 15 faults were caught, no run ended and no read gave wrong data.
+- **What stays**: a panic of memguard purges again, so secrets stored after the first purge are lost too. After a fault,
+  a decrypted copy can stay in normal memory until it is reused. A write of memguard to memory that the system has
+  already given to other code is not seen. The way to avoid all three is not to purge while a read runs.
+
 ## BUG-163: `secure_memory` `Get` of a stored buffer can give a partly erased secret when memguard purges during the read
 
 - **Reported**: 2026-12-27, found by reading the code at `9f6d2de`, after BUG-162. A purge of memguard during `Get` of a

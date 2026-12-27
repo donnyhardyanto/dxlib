@@ -3,15 +3,6 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
-## BUG-164: a purge of memguard while `secure_memory` decrypts a secret can end the program
-
-- **Reported**: 2026-12-27, found with a stress run after BUG-162. When `memguard.Purge` runs while `Get`, `Use` or
-  `SecureValue.Resolve` decrypts a secret stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, memguard
-  v0.23.0, its newest version, panics, or writes to memory that the purge gave back. The second is a
-  `fatal error: fault`, which a recover does not stop.
-- **To do**: turn both into the error `SECURE_MEMORY_ENCLAVE_OPEN_ERROR` with the key and the cause, only around the
-  decryption, not around the function of `Use`. `TestAPanicOfMemguardInTheOpenIsAnError` has the two cases.
-
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3

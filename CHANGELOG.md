@@ -55,6 +55,11 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour, security): `secure_memory` `Get` of a secret stored with `Store` or `StoreFromVault` returns
   the same error when memguard purges while it copies the secret. Before, that moment could give a secret of which a
   part was zero bytes, and no error (BUG-163).
+- **BREAKING** (behaviour, security): a purge of memguard while `Get`, `Use` or `SecureValue.Resolve` decrypts a secret
+  stored with `StoreEnclave`, `StoreEnclaveFromVault` or `Secure` gives the error
+  `SECURE_MEMORY_ENCLAVE_OPEN_ERROR:<key>` with the cause. Before, memguard panicked, or the program ended with
+  `fatal error: fault`, which a recover does not stop. Any other panic of memguard in the decryption, for example when
+  memory cannot be locked, is this error too (BUG-164).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

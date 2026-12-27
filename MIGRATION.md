@@ -1602,6 +1602,24 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: `err` is not nil. Store the secret again after the purge, then read it.
 - **Data or deployment steps**: none.
 
+### A purge of memguard while `secure_memory` decrypts a secret gives an error (BUG-164, behaviour, security)
+
+- **What changed**: when memguard panics or touches memory that is gone while it decrypts a secret stored with
+  `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, `Get` and `Use` return the error
+  `SECURE_MEMORY_ENCLAVE_OPEN_ERROR:<key>` with the cause. `SecureValue.Resolve`, `SecureValue.Use` and `GetString` of
+  `configuration` return it too, and `MustGet` logs it and ends the process with exit code 1. `Use` does not call its
+  function. Before, the panic went on to the caller, and the memory fault ended the program with `fatal error: fault`.
+- **Who is affected**: a program in which one goroutine purges while another reads such a secret, and a program that
+  recovers a panic of memguard from such a read, for example when memory cannot be locked. Not affected: a panic in the
+  function of `Use`, which goes on to the caller as before.
+- **How to detect it**: `grep -rn 'memguard\.\(Purge\|SafePanic\)\|recover()' --include='*.go' .` in the consumer. At
+  run time: the error above. In the logs of the old version: a panic with `memguard::core`, or `fatal error: fault` with
+  `memguard/core.Open` in the stack.
+- **Before**: `defer func() { if recover() != nil { storeSecretsAgain() } }()` around `Get("key")`.
+- **After**: `if _, err := secure_memory.Manager.Get("key"); err != nil { storeSecretsAgain() }`. A panic of memguard
+  purges first, so every secret stored until then is lost: store them all again, not only this one.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

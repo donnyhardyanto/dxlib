@@ -56,6 +56,11 @@ release.
   that purges while it reads a secret. Do: handle the error of the read. Details: MIGRATION.md, "Unreleased".
 - **BUG-163: the same for `Get` of a secret stored with `Store` or `StoreFromVault`.** Before: a purge during the read
   could give a secret of which a part was zero bytes, and no error. Now: the same error. Affected and Do: as BUG-162.
+- **BUG-164: a purge of memguard while `secure_memory` decrypts a secret gives an error.** Before: a panic of memguard,
+  or `fatal error: fault`, which ends the program. Now: `Get`, `Use` and `SecureValue.Resolve` return
+  `SECURE_MEMORY_ENCLAVE_OPEN_ERROR`. Affected: a program that purges while it reads a secret stored with
+  `StoreEnclave`, `StoreEnclaveFromVault` or `Secure`, or that recovers a panic of memguard. Do: handle the error of the
+  read and store the secrets again. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

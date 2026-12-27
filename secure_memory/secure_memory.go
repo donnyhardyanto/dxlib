@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 
@@ -39,8 +40,8 @@ type DXSecureMemory struct {
 	empty bool
 }
 
-// Get returns a copy of the stored data. After a purge of memguard, which
-// destroys the stored data, it returns an error.
+// Get returns a copy of the stored data. After or during a purge of memguard,
+// which destroys the stored data, it returns an error.
 func (sm *DXSecureMemory) Get() ([]byte, error) {
 	switch sm.StorageType {
 	case DXSecureMemoryTypeLockedBuffer:
@@ -71,9 +72,23 @@ func (sm *DXSecureMemory) Get() ([]byte, error) {
 	}
 }
 
-// openEnclave returns the buffer that open, the Open of an Enclave, returns.
-func openEnclave(key string, open func() (*memguard.LockedBuffer, error)) (*memguard.LockedBuffer, error) {
-	b, err := open()
+// openEnclave returns the buffer that open, the Open of an Enclave, returns. A
+// purge during open makes memguard panic, or touch memory that the purge gave
+// back; openEnclave returns both as an error. A recover alone does not stop the
+// second, a fault that ends the program, so faults are made panics while open
+// runs. No code of a caller may run in open: its panics would be hidden.
+func openEnclave(key string, open func() (*memguard.LockedBuffer, error)) (b *memguard.LockedBuffer, err error) {
+	defer debug.SetPanicOnFault(debug.SetPanicOnFault(true))
+	defer func() {
+		if r := recover(); r != nil {
+			cause, ok := r.(error)
+			if !ok {
+				cause = errors.Errorf("%v", r)
+			}
+			b, err = nil, errors.Wrapf(cause, "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:%s: panic in memguard", key)
+		}
+	}()
+	b, err = open()
 	if err != nil {
 		return nil, errors.Wrapf(err, "SECURE_MEMORY_ENCLAVE_OPEN_ERROR:%s", key)
 	}

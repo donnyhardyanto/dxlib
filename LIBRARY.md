@@ -389,7 +389,7 @@ Stores sensitive data (API keys, passwords, tokens) in locked, non-swappable RAM
 | `StoreEnclave(key string, data []byte) error` | Stores bytes as encrypted Enclave. |
 | `StoreFromVault(v *vault.DXHashicorpVault, vaultKey string, secureMemoryKey string) error` | Fetches secret from HashiCorp Vault, stores as LockedBuffer. |
 | `StoreEnclaveFromVault(v *vault.DXHashicorpVault, vaultKey string, secureMemoryKey string) error` | Fetches from Vault, stores as Enclave. |
-| `Get(key string) ([]byte, error)` | Retrieves plaintext bytes. Returns an error for a missing key and for a secret that a purge of `memguard` destroyed. |
+| `Get(key string) ([]byte, error)` | Retrieves plaintext bytes. Returns an error for a missing key and for a secret that a purge of `memguard` destroyed, also when the purge comes during the read. |
 | `MustGet(key string) []byte` | Like `Get`, but any error of `Get` ends the process. |
 | `Use(key string, fn func(plain []byte) error) error` | Calls `fn` with the plaintext in locked, read-only memory of its own and wipes it after. Leaves no copy in normal memory, unlike `Get`. Returns the error of `fn` unchanged. See the rules below. |
 | `Exists(key string) bool` | Returns true if key is stored. |
@@ -404,8 +404,9 @@ Rules for the `fn` of `Use`:
 - Write the data directly to its destination. Do not change it, keep it, or turn it into a `string`. A write to it, or a read after `Use` has returned, is a memory fault that ends the program.
 - Do not pass it to `http.Header`, `fmt`, a logger or `append` to a normal slice: each makes a copy that nobody wipes.
 - Put a conversion, such as base64, into a locked buffer too (`memguard.NewBuffer`) and destroy that buffer after the use.
-- Each running `Use` holds locked memory until `fn` returns, and the system limits how much a process may lock (`ulimit -l`). When memory cannot be locked, `memguard` panics and every secret stored until then is lost, also when the panic is recovered, so limit how many slow uses run at once.
+- Each running `Use` holds locked memory until `fn` returns, and the system limits how much a process may lock (`ulimit -l`). When memory cannot be locked, `memguard` panics and every secret stored until then is lost, also when the panic is recovered, so limit how many slow uses run at once. During the decryption of an Enclave this panic is the error `SECURE_MEMORY_ENCLAVE_OPEN_ERROR` with the cause; the secrets are lost then too.
 - That panic, and a call of `memguard.Purge`, also destroy the buffer of every other `Use` that runs at that moment: the next read in its `fn` is a memory fault that ends the program, and a recover of the first panic does not prevent it. When the purge comes before `fn` starts, `Use` returns an error and does not call `fn`. After a purge, `Use` and `Get` of a secret stored before return an error (`SECURE_MEMORY_LOCKED_BUFFER_IS_DESTROYED` or `SECURE_MEMORY_ENCLAVE_OPEN_ERROR`); a secret stored empty still reads as empty. Store the secrets again.
+- Do not call `memguard.Purge` while another goroutine reads a secret. A purge during the decryption of an Enclave gives `SECURE_MEMORY_ENCLAVE_OPEN_ERROR`, but it can leave a decrypted copy in normal memory, and `memguard` can write to memory that the system has already given to other code.
 
 **`SecureValue`** — Token that `configuration.GetString()` resolves transparently.
 | Method | Description |
