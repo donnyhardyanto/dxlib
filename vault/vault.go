@@ -2,6 +2,7 @@ package vault
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sort"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/donnyhardyanto/dxlib/core"
 	"github.com/donnyhardyanto/dxlib/errors"
+	"github.com/donnyhardyanto/dxlib/internal/spanreason"
 	"github.com/donnyhardyanto/dxlib/log"
 	dxlibOtel "github.com/donnyhardyanto/dxlib/otel"
 	"github.com/donnyhardyanto/dxlib/utils"
@@ -93,6 +95,22 @@ func (hv *DXHashicorpVault) Start() (err error) {
 	return nil
 }
 
+// spanErrorText is the status text of the span of a failed call: the operation
+// and the reason. The text of a Vault error has the URL and what the server
+// wrote, so the reason is the HTTP status, a text of spanreason, or the Go type
+// of the error. The caller still gets the whole error.
+func spanErrorText(opName string, err error) string {
+	prefix := "vault " + opName + ": "
+	var respErr *vault.ResponseError
+	if errors.As(err, &respErr) {
+		return fmt.Sprintf("%sHTTP %d (the text of the server is left out)", prefix, respErr.StatusCode)
+	}
+	if reason, ok := spanreason.Of(err); ok {
+		return prefix + reason
+	}
+	return fmt.Sprintf("%serror of type %T; its text is left out, it can hold a private value", prefix, errors.Cause(err))
+}
+
 func (hv *DXHashicorpVault) vaultOtelStart(ctx context.Context, opName string) (context.Context, func(err error)) {
 	if !core.IsOtelEnabled {
 		return ctx, func(error) { /* no-op: OTel disabled */ }
@@ -115,7 +133,7 @@ func (hv *DXHashicorpVault) vaultOtelStart(ctx context.Context, opName string) (
 		dxlibOtel.HTTPClientDuration.Record(ctx, time.Since(start).Seconds(), attrs)
 		dxlibOtel.HTTPClientCount.Add(ctx, 1, attrs)
 		if err != nil {
-			s.SetStatus(codes.Error, err.Error())
+			s.SetStatus(codes.Error, spanErrorText(opName, err))
 		}
 		s.End()
 	}

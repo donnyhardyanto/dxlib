@@ -91,6 +91,10 @@ release.
   The returned error does not change. Affected: an alert or a search on the old values; stored traces, which can have
   private paths. Do: use `http.route` or the span name in the rule, and delete the old spans. Details: MIGRATION.md,
   "Unreleased".
+- **BUG-170: the span of a failed Vault read has no text of the server. Breaking for an alert that reads the status
+  text.** Before: with OpenTelemetry on, the status was the text of the error, with the URL and what the server wrote.
+  Now: `vault READ: <reason>`, with the HTTP status. The returned error does not change. Affected: an alert or a search on
+  the old text. Do: change the rule. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

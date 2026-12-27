@@ -94,6 +94,10 @@ that follows turns this heading into its own version heading.
   request that an `api` endpoint sends on as a proxy, has only the scheme and the host in `http.url`, and the status of a
   failed call is `http client <method>: <reason>`. Before, `http.url` had the path and the names of the parameters, and
   the status was the text of the error, with the URL in it. The returned error and the log do not change (BUG-169).
+- **BREAKING** (behaviour, security): with OpenTelemetry on, the status of the span of a failed read of
+  `vault.DXHashicorpVault` is `vault READ: <reason>`, for example `vault READ: HTTP 403 (the text of the server is left
+  out)`. Before, it was the text of the error, with the URL and what the server wrote. The returned error does not change
+  (BUG-170).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

@@ -1768,6 +1768,24 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: spans that the collector stored before the update can have private paths. Delete these
   spans when more people can read the traces than the objects or the logs.
 
+### The span of a failed Vault read does not have the text of the server (BUG-170, behaviour, security)
+
+- **What changed**: with OpenTelemetry on, the status text of the span `vault.READ` of a failed read of
+  `DXHashicorpVault` is `vault READ: <reason>`. The reason is the HTTP status of the answer, a network or context error, or
+  the Go type of any other error. Before, it was the text of the error, with the URL and what the server wrote. The status
+  code (`Error`), the span name, the attributes, the returned error and the log do not change. `DXAppRoleClient` writes no
+  span.
+- **Who is affected**: a team with an alert, a dashboard or a search that reads the old status text of the spans of the
+  tracer `dxlib.vault`. Not affected: code that reads the returned error; a program without OpenTelemetry.
+- **How to detect it**: search the rules of the trace backend for `Error making API request`, `permission denied` and
+  `Get "`.
+- **Before**: `Error making API request.`, then `URL: GET https://vault.example/v1/secret/data/the-service`, then `Code:
+  403. Errors:` and `* permission denied`.
+- **After**: `vault READ: HTTP 403 (the text of the server is left out)`. To see the text of the server, use the returned
+  error or the log.
+- **Data or deployment steps**: spans that the collector stored before the update can have the text of the server. Delete
+  these spans when that text is private and more people can read the traces than the logs.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

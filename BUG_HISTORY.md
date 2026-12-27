@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-170: a failed Vault read puts the text of the server into the OpenTelemetry span
+
+- **Reported**: 2026-12-27, found by reading the code after BUG-165. With OpenTelemetry on, a failed read of
+  `DXHashicorpVault` writes the text of its error into the status of its span. That text has the URL and what the server
+  or a proxy in front of it wrote; when the answer is not JSON, it has the whole answer.
+- **Cause**: `vaultOtelStart` (`vault/vault.go`) set the status to the text of the error.
+- **Confirmed**: 2026-12-28, with the test in `vault/span_status_test.go` at the commit before the fix.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-170`. `spanErrorText` writes the status from the operation and
+  the HTTP status, a network or context error, or the Go type of any other error.
+- **What stays**: the returned error and the log have the URL and the text of the server, as before. The attribute
+  `vault.path` stays: it is the path that the configuration of the service names, the same for each read, and it says
+  which read failed. The address of the server stays too.
+
 ## BUG-169: the path of a request or of an outbound call is in the OpenTelemetry span
 
 - **Reported**: 2026-12-27, found by reading the code after BUG-167. With OpenTelemetry on, the span of an `api` endpoint

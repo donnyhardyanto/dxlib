@@ -1479,6 +1479,10 @@ HashiCorp Vault client for fetching secrets at startup. Used by `secure_memory.S
 | `NewVaultVendor(vendor, address, token, prefix, path string) *DXVault` | Creates base vault config. |
 | `NewHashiCorpVault(address, token, prefix, path string) *DXHashicorpVault` | Creates and returns a HashiCorp Vault client. Call `Start()` before use. |
 
+### Tracing
+
+With OpenTelemetry on, each read of `DXHashicorpVault` has a span `vault.READ`. The status of a failed read is `vault READ: <reason>`: the HTTP status, a network or context error, or the Go type of any other error. It never has the text of the server; the returned error has it, so do not put that error into a span. `vault.path` and `server.address` are the configured path and address. `DXAppRoleClient` writes no span.
+
 ### AppRole client
 
 **`DXAppRoleClient`**, made by `NewAppRoleClient(cfg AppRoleConfig) (*DXAppRoleClient, error)`: a Vault or OpenBao client that logs in with AppRole, keeps its token alive, and reads and writes KV version 2 secrets at any path. Safe for concurrent use. `NewAppRoleClient` reads no file and makes no request. The client is configured from `AppRoleConfig` alone: the `VAULT_*` variables the Vault API client reads by itself are ignored (`VAULT_ADDR`, `VAULT_AGENT_ADDR`, `VAULT_TOKEN`, `VAULT_NAMESPACE`, `VAULT_HEADERS`, `VAULT_CACERT`, `VAULT_CACERT_BYTES`, `VAULT_CAPATH`, `VAULT_CLIENT_CERT`, `VAULT_CLIENT_KEY`, `VAULT_SKIP_VERIFY`, `VAULT_TLS_SERVER_NAME`, `VAULT_CLIENT_TIMEOUT`, `VAULT_MAX_RETRIES`, `VAULT_RATE_LIMIT`, `VAULT_SRV_LOOKUP`, `VAULT_DISABLE_REDIRECTS`, `VAULT_HTTP_PROXY`, `VAULT_PROXY_ADDR`, `VAULT_WRAP_TTL`), so requests go to `Address` only, the certificate is always verified against `CAFile` or the system roots, no answer is response-wrapped, and no token is held before the first login. The client builds a transport of its own and never uses `http.DefaultTransport`, so a process that replaced or changed that does not affect it. A malformed value in one of them still fails `NewAppRoleClient`. The standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` apply.
