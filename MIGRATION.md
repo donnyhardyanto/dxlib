@@ -1654,8 +1654,9 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
     succeeds. It ends with `[the rest is left out]` where the SQL text cannot be read without doubt: a quote that is not
     closed, a backslash before a quote, a `$$` text, a `q'...'` text, a `/*! ... */` comment, a comment inside a
     comment, a carriage return without a line feed in a `--` comment, a number such as `1e-` with no digit after the
-    sign. It also ends after the procedure name of `EXEC` on SQL Server and after `IDENTIFIED BY`, because a word there
-    can be a value or a password.
+    sign, a word or a number with a character that is not ASCII and not a letter, a mark or a digit (`£`, a no-break
+    space). It also ends after the procedure name of `EXEC` on SQL Server and after `IDENTIFIED BY`, because a word
+    there can be a value or a password.
   - These forms of a value are not masked, because the mask reads them as names: an argument without quotes of a
     procedure call without `EXEC` on SQL Server (`p word`), the value without quotes of a setting (`SET x = word`), and
     a text in double quotes on SQL Server with `QUOTED_IDENTIFIER OFF`. Give such a value in single quotes or, where the

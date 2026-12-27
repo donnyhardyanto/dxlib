@@ -3,6 +3,7 @@ package db
 import (
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/donnyhardyanto/dxlib/base"
 )
@@ -33,8 +34,8 @@ const dbOtelNamePart = `(?:[\p{L}_#][\p{L}\p{N}_@#$]*|\[[^\[\]]*\]|"[^"]*")`
 // MariaDB and a name on the others). A wrong reading would take a value for
 // SQL, so the statement is cut there instead: at a quote that is not closed, at
 // a backslash before a quote, at $$ and q'...' texts, at a comment inside a
-// comment, and, when the engine is not known, at each character that depends on
-// the engine.
+// comment, at a word or number with a character such as "£" or a wide space, and,
+// when the engine is not known, at each character that depends on the engine.
 func dbOtelMaskStatement(dbType base.DXDatabaseType, query string) string {
 	var b strings.Builder
 	for i := 0; i < len(query); {
@@ -123,13 +124,20 @@ func dbOtelMaskNext(dbType base.DXDatabaseType, q string, i int) (string, int) {
 	case strings.IndexByte("`[#", c) >= 0 && !isKnown:
 		return "", -1
 	case dbOtelIsDigit(c), c == '.' && dbOtelIsDigit(after):
-		return "?", dbOtelNumberEnd(q, i)
+		end := dbOtelNumberEnd(q, i)
+		if end >= 0 && !dbOtelIsPlainWord(q[i:end]) {
+			return "", -1
+		}
+		return "?", end
 	case dbOtelIsNameByte(c):
 		end := i + 1
 		for end < len(q) && (dbOtelIsNameByte(q[end]) || dbOtelIsDigit(q[end]) || q[end] == '$') {
 			end++
 		}
 		word := q[i:end]
+		if !dbOtelIsPlainWord(word) {
+			return "", -1
+		}
 		if end < len(q) && q[end] == '\'' && (strings.EqualFold(word, "q") || strings.EqualFold(word, "nq")) {
 			return "", -1
 		}
@@ -143,6 +151,16 @@ func dbOtelIsSpace(c byte) bool { return c == ' ' || (c >= '\t' && c <= '\r') }
 func dbOtelIsDigit(c byte) bool { return c >= '0' && c <= '9' }
 func dbOtelIsNameByte(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80
+}
+
+// dbOtelIsPlainWord tells if each character of word above ASCII is a letter, a
+// mark or a digit. Another one can be a sign of money, which starts a number on
+// SQL Server, or a space, which ends the word. A byte that is not UTF-8 is not
+// plain either.
+func dbOtelIsPlainWord(word string) bool {
+	return strings.IndexFunc(word, func(r rune) bool {
+		return r >= 0x80 && !unicode.In(r, unicode.L, unicode.M, unicode.N)
+	}) < 0
 }
 
 // dbOtelTextEnd is the end of the text whose quote is at i; a doubled quote is

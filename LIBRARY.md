@@ -632,10 +632,10 @@ where := utils.JSON{"code": db.SQLExpression{Expression: clause, Arguments: args
 
 ### `databases/db`: tracing
 
-With OpenTelemetry on, each call has a span of the tracer `dxlib.db`. The span has no value of a row:
+With OpenTelemetry on, each call has a span of the tracer `dxlib.db`. The span has no value of a row, except in the forms that are named below as not masked:
 
 - The status of a failed call is `database <operation>: <reason>`. The reason is the error code of the server, a network or context error, a fixed text of Go or of a driver, or the Go type of any other error. The returned error has the text of the server, which can quote a value, and the SQL text, so do not put it into a span.
-- `db.statement` is the SQL text with `?` in place of each text and number, and no comments. Names, `true`, `false`, `null` and placeholders stay. It ends with `[the rest is left out]` where the SQL text cannot be read without doubt, for example at a backslash before a quote, at a `$$` text or at a comment inside a comment.
+- `db.statement` is the SQL text with `?` in place of each text and number, and no comments. Names, `true`, `false`, `null` and placeholders stay. It ends with `[the rest is left out]` where the SQL text cannot be read without doubt, for example at a backslash before a quote, at a `$$` text, at a comment inside a comment or at a word with a character such as `£` or a no-break space.
 - A word without quotes stays as a name, but some statements take a word as a value. On SQL Server the statement ends after the procedure name of `EXEC`, and on each engine it ends after `IDENTIFIED BY`, where a password follows. **Not masked**: a word that is an argument of a procedure call without `EXEC` on SQL Server (`p word`), a word that is the value of a setting (`SET x = word`), and a text in double quotes on SQL Server with `QUOTED_IDENTIFIER OFF`. Give such a value in single quotes or, where the engine takes one, as a placeholder.
 - `db.sql.table` is read from that masked text.
 

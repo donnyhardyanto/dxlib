@@ -78,11 +78,12 @@ func dbOtelCallerInfo(skip int) (string, string, int) {
 // and a finish function. The finish function accepts an error and an optional rows-affected count.
 // callerSkip controls how many stack frames to skip for code.* attributes (use 2 from raw functions, 3+ from wrappers).
 //
-// The span gets no value: the texts and numbers of the query are "?" in it, and
-// the status of a failed call has the error code, not the text of the error
-// (BUG-166). This function does not know the engine, so it cuts the query in the
-// span at the first character that the engines read differently, as in "$1", and
-// after EXEC.
+// The texts and numbers of the query are "?" in the span, and the status of a
+// failed call has the error code, not the text of the error (BUG-166). LIBRARY.md
+// ("databases/db: tracing") names the forms of a value that are not masked.
+//
+// This function does not know the engine, so it cuts the query in the span at the
+// first character that the engines read differently, as in "$1", and after EXEC.
 // DbOtelStartForDriver cuts only what cannot be read without doubt on its engine.
 func DbOtelStart(ctx context.Context, spanName string, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64)) {
 	return dbOtelStart(ctx, "", spanName, query, callerSkip+1)
