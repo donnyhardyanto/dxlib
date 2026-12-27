@@ -68,6 +68,14 @@ func TestDbOtelMaskStatement(t *testing.T) {
 		{every, "a -- secret\r\nand b = 'x'", "a \nand b = ?"},
 		// "1e" is a number on SQL Server, so what follows can be a comment.
 		{every, "a = 1e-- it's\nand b = 'secret'", "a = " + cut},
+		// A character that is not a letter can be a sign of money or a space.
+		{every, "a = €12.5 and b = 5", "a = " + cut},
+		{every, "a = £1234", "a = " + cut},
+		{every, "exec\u00a0p secret", cut},
+		{every, "a identified\u00a0by secret", "a " + cut},
+		{every, "1\u00a0exec p secret", cut},
+		{every, "a\xff = 1", cut},
+		{every, "pre\u0301nom = 'x' and 名前 = 5", "pre\u0301nom = ? and 名前 = ?"},
 		{every, "a = q'[secret]'", "a = " + cut},
 		{every, "a = NQ'[secret]'", "a = " + cut},
 
