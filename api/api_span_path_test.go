@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,8 @@ import (
 	"github.com/donnyhardyanto/dxlib/utils"
 	utilsHttp "github.com/donnyhardyanto/dxlib/utils/http"
 	"go.opentelemetry.io/otel"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
@@ -39,6 +43,42 @@ func recordAPISpans(t *testing.T) *tracetest.SpanRecorder {
 		}
 	}
 	return rec
+}
+
+// recordAPIMetrics turns the metrics on for one test and returns their reader.
+// otelhttp takes its meter when the server starts, so call this before that.
+func recordAPIMetrics(t *testing.T) *sdkmetric.ManualReader {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	saved := otel.GetMeterProvider()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	t.Cleanup(func() { otel.SetMeterProvider(saved) })
+	return reader
+}
+
+// serverMetricRoutes returns http.route of each point of the duration that
+// otelhttp measures, by the method of the request.
+func serverMetricRoutes(t *testing.T, reader *sdkmetric.ManualReader) map[string][]string {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	routes := map[string][]string{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			h, ok := m.Data.(metricdata.Histogram[float64])
+			if !ok || m.Name != "http.server.request.duration" {
+				continue
+			}
+			for _, p := range h.DataPoints {
+				method, _ := p.Attributes.Value("http.request.method")
+				route, _ := p.Attributes.Value("http.route")
+				routes[method.AsString()] = append(routes[method.AsString()], route.AsString())
+			}
+		}
+	}
+	return routes
 }
 
 // apiSpanText is everything a span carries, as one text.
@@ -84,8 +124,11 @@ func spansOfRequest(t *testing.T, rec *tracetest.SpanRecorder, before int) []sdk
 
 // BUG-169: the path of a request was in the attribute http.url of the span of
 // the endpoint, and in url.path of the span that otelhttp writes around the
-// whole server, also for a request that no endpoint takes.
+// whole server, also for a request that no endpoint takes. For a CONNECT request
+// that the mux redirects to the final slash, the path was also in the name of
+// that span and in http.route of its metrics.
 func TestTheSpansOfARequestHaveNoPath(t *testing.T) {
+	metrics := recordAPIMetrics(t)
 	rec := recordAPISpans(t)
 	a := openAPIStartAPI(t, "span-path", func(a *DXAPI) {
 		ok := func(aepr *DXAPIEndPointRequest) error {
@@ -96,7 +139,7 @@ func TestTheSpansOfARequestHaveNoPath(t *testing.T) {
 			return errors.Errorf("cannot read %s", aepr.Request.URL.Path)
 		}
 		for uri, run := range map[string]DXAPIEndPointExecuteFunc{
-			"/members": ok, "/files/{name}": ok, "/tree/": ok, "/broken/{name}": fails,
+			"/members": ok, "/files/{name}": ok, "/tree/": ok, "/broken/{name}": fails, "/folders/{name}/": ok,
 		} {
 			a.NewEndPoint(uri, "", uri, "GET", EndPointTypeHTTPJSON, utilsHttp.RequestContentTypeNone, nil, run, nil, nil, nil, nil, 0, "")
 		}
@@ -108,16 +151,20 @@ func TestTheSpansOfARequestHaveNoPath(t *testing.T) {
 		method, path string
 		code         int
 		route        string // of the span of the endpoint; "" when no endpoint takes the request
+		serverSpan   string // the name of the span around the server
 	}{
-		{"GET", "/members", http.StatusOK, "/members"},
-		{"GET", "/files/" + privatePathPart, http.StatusOK, "/files/{name}"},
-		{"GET", "/tree/a/" + privatePathPart, http.StatusOK, "/tree/"},
-		{"GET", "/broken/" + privatePathPart, http.StatusInternalServerError, "/broken/{name}"},
-		{"POST", "/files/" + privatePathPart, http.StatusMethodNotAllowed, "/files/{name}"},
-		{"OPTIONS", "/files/" + privatePathPart, http.StatusOK, ""},
-		{"GET", "/raw/" + privatePathPart, http.StatusOK, ""},
-		{"GET", "/nothing/" + privatePathPart, http.StatusNotFound, ""},
-		{"GET", "/x/../raw/" + privatePathPart, http.StatusTemporaryRedirect, ""},
+		{"GET", "/members", http.StatusOK, "/members", "GET /members"},
+		{"GET", "/files/" + privatePathPart, http.StatusOK, "/files/{name}", "GET /files/{name}"},
+		{"GET", "/tree/a/" + privatePathPart, http.StatusOK, "/tree/", "GET /tree/"},
+		{"GET", "/broken/" + privatePathPart, http.StatusInternalServerError, "/broken/{name}", "GET /broken/{name}"},
+		{"POST", "/files/" + privatePathPart, http.StatusMethodNotAllowed, "/files/{name}", "POST /files/{name}"},
+		{"OPTIONS", "/files/" + privatePathPart, http.StatusOK, "", "OPTIONS /files/{name}"},
+		{"GET", "/raw/" + privatePathPart, http.StatusOK, "", "GET /raw/"},
+		{"GET", "/nothing/" + privatePathPart, http.StatusNotFound, "", "GET"},
+		{"GET", "/x/../raw/" + privatePathPart, http.StatusTemporaryRedirect, "", "GET /raw/"},
+		{"GET", "/folders/" + privatePathPart, http.StatusTemporaryRedirect, "", "GET /folders/{name}/"},
+		{"CONNECT", "/folders/" + privatePathPart, http.StatusTemporaryRedirect, "", "CONNECT"},
+		{"CONNECT", "/folders/" + privatePathPart + "/", http.StatusMethodNotAllowed, "/folders/{name}/", "CONNECT"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			before := len(rec.Ended())
@@ -130,6 +177,9 @@ func TestTheSpansOfARequestHaveNoPath(t *testing.T) {
 					t.Errorf("the span holds the path:\n%s", text)
 				}
 				if s.SpanKind() == trace.SpanKindServer {
+					if s.Name() != tc.serverSpan {
+						t.Errorf("the name of the span of the server is %q, want %q", s.Name(), tc.serverSpan)
+					}
 					continue
 				}
 				route = apiSpanAttribute(s, "http.route")
@@ -141,5 +191,17 @@ func TestTheSpansOfARequestHaveNoPath(t *testing.T) {
 				t.Errorf("http.route %q, want %q", route, tc.route)
 			}
 		})
+	}
+
+	routes := serverMetricRoutes(t, metrics)
+	for method, rs := range routes {
+		for _, route := range rs {
+			if strings.Contains(route, privatePathPart) {
+				t.Errorf("http.route of the metrics of %s holds the path: %q", method, route)
+			}
+		}
+	}
+	if !slices.Contains(routes["GET"], "/folders/{name}/") || len(routes["CONNECT"]) == 0 {
+		t.Errorf("the metrics have the routes %v, want /folders/{name}/ for GET and a point for CONNECT", routes)
 	}
 }
