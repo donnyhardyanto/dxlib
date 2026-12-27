@@ -70,10 +70,10 @@ release.
   status text or `db.statement`.** Before: with OpenTelemetry on, the status of a failed call was the text of the
   returned error, with the SQL text and the value that the server quotes, and `db.statement` was the SQL text as it was.
   Now: the status is `database <operation>: <reason>` with the error code, and `db.statement` has `?` in place of each
-  text and number, also for a call that succeeds; LIBRARY.md names the forms of a value that are not masked. The
-  returned error does not change. Affected: an alert or a search on the old texts; code that calls `db.DbOtelStart` with
-  a `$1` in the query; stored traces, which can have values. Do: change the rule, call `db.DbOtelStartForDriver`, and
-  delete the old spans. Details: MIGRATION.md, "Unreleased".
+  text and number and of the value of a setting, also for a call that succeeds, and it ends before the arguments of a
+  procedure on SQL Server. The returned error does not change. Affected: an alert or a search on the old texts; code
+  that calls `db.DbOtelStart` with a `$1` in the query; stored traces, which can have values. Do: change the rule, call
+  `db.DbOtelStartForDriver`, and delete the old spans. Details: MIGRATION.md, "Unreleased".
 - **BUG-167: the span of a failed upload or download has no path of the object. Breaking for an alert that reads the
   status text.** Before: with OpenTelemetry on, the status was the text of the error, with the bucket and the path in it.
   Now: `object_storage <operation>: <reason>`, with the HTTP status and the error code of the S3 server. The returned

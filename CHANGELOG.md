@@ -71,13 +71,13 @@ that follows turns this heading into its own version heading.
   SQL text and the value that the server quotes. The returned error does not change (BUG-166).
 - **BREAKING** (behaviour, security): the attribute `db.statement` of each database span, also of a call that succeeds,
   has `?` in place of each text and number of the SQL text, and no comments. It ends with `[the rest is left out]` where
-  the SQL text cannot be read without doubt, after the procedure name of `EXEC` on SQL Server, and after
-  `IDENTIFIED BY`. Not masked: `p word`, a procedure call without `EXEC` on SQL Server; `SET x = word`; a text in
-  double quotes on SQL Server with `QUOTED_IDENTIFIER OFF`. `db.sql.table` is read from that masked text (BUG-166).
+  the SQL text cannot be read without doubt, after `IDENTIFIED BY`, and on SQL Server after the name of a procedure that
+  is called or created. One `?` stands for the value of a setting, also when it is a word: `SET x ?`. On SQL Server a
+  name in double quotes is `?`; a name in `[...]` stays. `db.sql.table` is read from that masked text (BUG-166).
 - Added (databases): `db.DbOtelStartForDriver(ctx, driverName, spanName, query, callerSkip)`, which is `DbOtelStart` for
   a known engine. `DbOtelStart` keeps its signature, but it does not know the engine, so it cuts the statement in the
-  span at the first character that the engines read differently, also at the `$1` of PostgreSQL, and writes `?` for a
-  name in double quotes (BUG-166).
+  span at the first character that the engines read differently, also at the `$1` of PostgreSQL, and after a first word
+  that can be the name of a procedure, and writes `?` for a name in double quotes (BUG-166).
 - **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a failed `UploadStream` or `DownloadStream` of
   `object_storage` does not have the path of the object in its status. The text is now `object_storage <operation>:
   <reason>`, for example `object_storage PutObject: S3 PutObject: HTTP 403 AccessDenied`. Before, it was the text of the

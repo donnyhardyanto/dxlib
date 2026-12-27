@@ -42,14 +42,16 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   writes the status from the operation and the error code of the server, a network or context error, a fixed text of Go
   or of a driver, or the Go type of any other error. `dbOtelMaskStatement` (`databases/db/otel_statement.go`) writes `?`
   in place of each text and number of the SQL text and leaves out the comments; it cuts the statement where the text
-  cannot be read without doubt, before the arguments of `EXEC` on SQL Server, where a word is a value, and before the
-  password after `IDENTIFIED BY`. `db.sql.table` is read from the masked text. The new `DbOtelStartForDriver` takes the
-  driver name, since the engines do not read all quotes in the same way.
+  cannot be read without doubt. Some statements take a word without quotes as a value. So `?` also stands for the value
+  of a setting (`SET x = word`, `SET ROLE word`), the statement is cut before the password after `IDENTIFIED BY`, and on
+  SQL Server it is cut before the arguments of a procedure call, with `EXEC` or without it (`p word`), and before the
+  parameters of a procedure or function that is created. A text in double quotes is `?` on SQL Server too, since
+  `QUOTED_IDENTIFIER OFF` makes it a text. `db.sql.table` is read from the masked text. The new `DbOtelStartForDriver`
+  takes the driver name, since the engines do not read all quotes in the same way.
 - **What stays**: the returned error has the text of the server and the SQL text, as before, and the debug log has the SQL
   text. A program that logs the error writes both into its log. Names of tables and columns, `true`, `false`, `null`,
-  placeholders and network addresses stay in the span. These forms of a value stay too, since the mask reads them as
-  names: an argument without quotes of a procedure call without `EXEC` on SQL Server (`p word`), the value without quotes
-  of a setting (`SET x = word`), and a text in double quotes on SQL Server with `QUOTED_IDENTIFIER OFF`. Spans that a collector stored before the update still have the values.
+  placeholders and network addresses stay in the span. Spans that a collector stored before the update still have the
+  values.
 
 ## BUG-165: a failed `redis` call puts the key into the OpenTelemetry span
 

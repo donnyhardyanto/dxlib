@@ -1655,20 +1655,30 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
     closed, a backslash before a quote, a `$$` text, a `q'...'` text, a `/*! ... */` comment, a comment inside a
     comment, a carriage return without a line feed in a `--` comment, a number such as `1e-` with no digit after the
     sign, a word or a number with a character that is not ASCII and not a letter, a mark or a digit (`£`, a no-break
-    space). It also ends after the procedure name of `EXEC` on SQL Server and after `IDENTIFIED BY`, because a word
-    there can be a value or a password.
-  - These forms of a value are not masked, because the mask reads them as names: an argument without quotes of a
-    procedure call without `EXEC` on SQL Server (`p word`), the value without quotes of a setting (`SET x = word`), and
-    a text in double quotes on SQL Server with `QUOTED_IDENTIFIER OFF`. Give such a value in single quotes or, where the
-    engine takes one, as a placeholder.
+    space).
+  - Some statements take a word without quotes as a value or a password, so `db.statement` does not have what follows:
+    - On each engine, the statement ends after `IDENTIFIED BY`.
+    - On each engine, one `?` stands for all that follows the name of a setting, up to the next `;`: `SET x = word` and
+      `ALTER ROLE r SET x = word` give `SET x ?` and `ALTER ROLE r SET x ?`. Each `SET` is read so, except the `SET` of
+      `UPDATE` and, on MariaDB, of `INSERT`. So `SET NOCOUNT ON` with no `;` after it, `REPLACE INTO t SET ...` and
+      `CHARACTER SET utf8` in a `CREATE TABLE` also lose what follows.
+    - On SQL Server, the statement ends after the name of a procedure that is called, with `EXEC` or without it
+      (`p word`), and after the name of a procedure or function in `CREATE`, `ALTER` or `DROP`. A text is read as a call
+      without `EXEC` when its first word is not `ALTER`, `BEGIN`, `CREATE`, `DECLARE`, `DELETE`, `DROP`, `EXEC`,
+      `EXECUTE`, `IF`, `INSERT`, `MERGE`, `SELECT`, `SET`, `TRUNCATE`, `UPDATE` or `WITH`. So a text that starts with
+      another word, such as `WHILE` or `GRANT`, has only this word.
+  - On SQL Server, `"x"` is a name or a text (`QUOTED_IDENTIFIER`), so it is `?`, and `db.sql.table` does not have the
+    name of a table that is quoted so. A name in `[...]`, as dxlib writes it, stays.
   - The attribute `db.sql.table` is read from the masked text.
   - `db.DbOtelStart` does not know the engine, so it also cuts the statement at each character that the engines read
-    differently: `$`, `[`, `#`, a backquote, and `--` with no space after it, and after `EXEC` or `EXECUTE`. It writes
+    differently: `$`, `[`, `#`, a backquote, and `--` with no space after it. It also cuts it after `EXEC`, `EXECUTE`,
+    `PROC`, `PROCEDURE` and `FUNCTION`, and after a first word that is not in the list above (`CALL`, `SHOW`). It writes
     `?` for a name in double quotes, so `db.sql.table` does not have the name of a table that is quoted so.
   - The status code (`Error`), the span name, the other attributes, the returned error and the log do not change.
 - **Who is affected**: a team with an alert, a dashboard or a search that reads the old status text, or that looks for a
-  value, a comment or the arguments of `EXEC` in `db.statement`; code that calls `db.DbOtelStart` with a query that has
-  one of these characters or words. Not affected: code that reads the returned error; a program without OpenTelemetry.
+  value, a comment, the value of a setting, the arguments of a procedure or a table in double quotes on SQL Server in
+  `db.statement`; code that calls `db.DbOtelStart` with a query that has one of these characters or words. Not affected:
+  code that reads the returned error; a program without OpenTelemetry.
 - **How to detect it**: search the rules of the trace backend for `DB_EXEC_ERROR`, `DB_TX_EXEC_ERROR`, `DB_QUERY_ERROR`,
   `DB_TX_QUERY_ERROR`, `DB_ROWS_ITERATION_ERROR`, `NAMED_QUERY_ROWS_`, `TX_QUERY_ROWS_`, `FIELD_TYPE_CONVERSION_ERROR`,
   `failed to get columns`, `failed to scan row`, `failed to deformat keys` and `db.statement`. In the code:

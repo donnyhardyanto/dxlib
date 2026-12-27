@@ -12,66 +12,159 @@ import (
 // be read without doubt.
 const dbOtelRestLeftOut = "[the rest is left out]"
 
-// dbOtelProcedureName is a procedure name after EXEC on SQL Server: words,
-// [names] and "names" with dots between them. It does not take the variables of
-// "EXEC @result = p" and "EXEC @procedure".
+// dbOtelProcedureName is the name of a procedure or function after a space on
+// SQL Server: words, [names] and "names" with dots between them. It does not
+// take the variables of "EXEC @result = p" and "EXEC @procedure".
 var dbOtelProcedureName = regexp.MustCompile(`^\s+` + dbOtelNamePart + `(?:\s*\.[\s.]*` + dbOtelNamePart + `)*`)
 
 const dbOtelNamePart = `(?:[\p{L}_#][\p{L}\p{N}_@#$]*|\[[^\[\]]*\]|"[^"]*")`
 
+// dbOtelStatementStarts are words that SQL Server reserves, so a text that
+// starts with one of them is not a procedure call. A word that is missing here
+// costs the rest of a statement in the span; it does not show a value.
+var dbOtelStatementStarts = map[string]bool{
+	"alter": true, "begin": true, "create": true, "declare": true, "delete": true, "drop": true,
+	"exec": true, "execute": true, "if": true, "insert": true, "merge": true, "select": true,
+	"set": true, "truncate": true, "update": true, "with": true,
+}
+
 // dbOtelMaskStatement returns the SQL text for a span: "?" in place of each
 // text and number, and no comments. Names, keywords and placeholders stay.
 //
-// A word without quotes stays as a name, but some statements take a word as a
-// value. The statement is cut before the arguments of EXEC on SQL Server and
-// after IDENTIFIED BY (dbOtelWordValue). These forms are not masked: a word that
-// is an argument of a procedure call without EXEC on SQL Server ("p word"), a
-// word that is the value of a setting ("SET x = word"), and a text in double
-// quotes on SQL Server with QUOTED_IDENTIFIER OFF. Give such a value in single
-// quotes or, where the engine takes one, as a placeholder.
+// A word without quotes stays as a name, except where a statement takes a word
+// as a value:
+//   - After the name of a setting, "?" stands for all up to the next ";"
+//     (dbOtelSetting).
+//   - After IDENTIFIED BY the statement is cut.
+//   - On SQL Server it is cut after the name of a procedure that is called, with
+//     EXEC or as the first word of the text, and after the name of a procedure
+//     or function that is created, whose parameters can have a word as default.
 //
-// The engines do not read all characters in the same way ("x" is a text on
-// MariaDB and a name on the others). A wrong reading would take a value for
-// SQL, so the statement is cut there instead: at a quote that is not closed, at
-// a backslash before a quote, at $$ and q'...' texts, at a comment inside a
+// The engines do not read all characters in the same way: "x" is a text on
+// MariaDB, a name on PostgreSQL and Oracle, and one or the other on SQL Server
+// (QUOTED_IDENTIFIER), so it is "?" there. A wrong reading would take a value
+// for SQL, so the statement is cut there instead: at a quote that is not closed,
+// at a backslash before a quote, at $$ and q'...' texts, at a comment inside a
 // comment, at a word or number with a character such as "£" or a wide space, and,
 // when the engine is not known, at each character that depends on the engine.
 func dbOtelMaskStatement(dbType base.DXDatabaseType, query string) string {
 	var b strings.Builder
+	cutAfter := func(name string, rest string) string {
+		b.WriteString(name)
+		if strings.TrimSpace(rest) != "" {
+			if b.Len() > 0 {
+				b.WriteString(" ")
+			}
+			b.WriteString(dbOtelRestLeftOut)
+		}
+		return b.String()
+	}
+	setting := dbOtelSetting{isMariaDB: dbType == base.DXDatabaseTypeMariaDB}
+	canBeCall := dbType == base.DXDatabaseTypeSQLServer || dbType == base.UnknownDatabaseType
 	for i := 0; i < len(query); {
 		written, next := dbOtelMaskNext(dbType, query, i)
 		if next < 0 {
 			b.WriteString(dbOtelRestLeftOut)
 			break
 		}
+		if canBeCall && strings.Trim(written, " \t\n\v\f\r;(") != "" {
+			canBeCall = false
+			if !dbOtelStatementStarts[strings.ToLower(written)] {
+				name := written
+				if dbType == base.DXDatabaseTypeSQLServer {
+					name = strings.TrimPrefix(dbOtelProcedureName.FindString(" "+query[i:]), " ")
+					next = i + len(name)
+				}
+				return cutAfter(name, query[next:])
+			}
+		}
+		written = setting.mask(written)
 		b.WriteString(written)
 		i = next
 		if name, isValue := dbOtelWordValue(dbType, b.String(), written, query[i:]); isValue {
-			b.WriteString(name)
-			if strings.TrimSpace(query[i+len(name):]) != "" {
-				b.WriteString(" " + dbOtelRestLeftOut)
-			}
-			break
+			return cutAfter(name, query[i+len(name):])
 		}
 	}
 	return b.String()
 }
 
-// dbOtelWordValue tells if what follows word can have a value that is written
-// as a name: the arguments of EXEC on SQL Server, and the password after
-// IDENTIFIED BY, which Oracle also takes in double quotes. masked is the
-// statement up to word, word included, and rest is the text after it. The name
-// is the part of rest that is safe: the procedure name.
-func dbOtelWordValue(dbType base.DXDatabaseType, masked string, word string, rest string) (string, bool) {
+// dbOtelSetting finds the settings of a statement: "SET x = word", "SET x TO
+// word", "SET ROLE word", "ALTER ROLE r SET x = word". The value can be a word,
+// so each SET is one, except the SET of UPDATE and, on MariaDB, of INSERT, which
+// has names of columns.
+type dbOtelSetting struct {
+	isMariaDB    bool
+	isDefinition bool // the statement has ALTER or CREATE
+	hasColumns   bool // the next SET has names of columns
+	part         int
+}
+
+const (
+	dbOtelNoSetting   = iota
+	dbOtelBeforeName  // after SET
+	dbOtelInName      // the name, with its dots and "@"
+	dbOtelBeforeValue // after the name
+	dbOtelInValue     // "?" is written
+)
+
+// mask returns what the span gets for the next part of the statement.
+func (s *dbOtelSetting) mask(written string) string {
+	isBlank := strings.TrimSpace(written) == ""
 	switch {
-	case strings.EqualFold(word, "exec"), strings.EqualFold(word, "execute"):
+	case written == ";":
+		*s = dbOtelSetting{isMariaDB: s.isMariaDB}
+	case s.part == dbOtelNoSetting:
+		s.readWord(written)
+	case s.part == dbOtelInValue:
+		return ""
+	case isBlank && s.part == dbOtelBeforeName:
+	case isBlank:
+		s.part = dbOtelBeforeValue
+		return ""
+	case s.part != dbOtelBeforeValue && (written == "." || written == "@" || dbOtelIsNameByte(written[0])):
+		s.part = dbOtelInName
+	case s.part == dbOtelBeforeName:
+		s.part = dbOtelInValue
+		return "?"
+	default:
+		s.part = dbOtelInValue
+		return " ?"
+	}
+	return written
+}
+
+func (s *dbOtelSetting) readWord(word string) {
+	switch strings.ToLower(word) {
+	case "alter", "create":
+		s.isDefinition, s.hasColumns = true, false
+	case "update":
+		s.hasColumns = !s.isDefinition
+	case "insert":
+		s.hasColumns = s.isMariaDB && !s.isDefinition
+	case "set":
+		if !s.hasColumns {
+			s.part = dbOtelBeforeName
+		}
+		s.hasColumns = false
+	}
+}
+
+// dbOtelWordValue tells if what follows word can have a value that is written
+// as a name: the arguments of EXEC and the parameters of a new procedure or
+// function on SQL Server, and the password after IDENTIFIED BY, which Oracle
+// also takes in double quotes. masked is the statement up to word, word included,
+// and rest is the text after it. The name is the part of rest that is safe: the
+// name of the procedure or function.
+func dbOtelWordValue(dbType base.DXDatabaseType, masked string, word string, rest string) (string, bool) {
+	switch strings.ToLower(word) {
+	case "exec", "execute", "proc", "procedure", "function":
 		switch dbType {
 		case base.DXDatabaseTypeSQLServer:
 			return dbOtelProcedureName.FindString(rest), true
 		case base.UnknownDatabaseType:
 			return "", true
 		}
-	case strings.EqualFold(word, "by"):
+	case "by":
 		const identified = "identified"
 		before := strings.TrimSpace(masked[:len(masked)-len(word)])
 		start := len(before) - len(identified)
@@ -96,7 +189,7 @@ func dbOtelMaskNext(dbType base.DXDatabaseType, q string, i int) (string, int) {
 	switch {
 	case c == '\'':
 		return "?", dbOtelTextEnd(q, i)
-	case c == '"' && (isMariaDB || !isKnown):
+	case c == '"' && (isMariaDB || isSQLServer || !isKnown):
 		return "?", dbOtelTextEnd(q, i)
 	case c == '"', c == '`' && isMariaDB:
 		return dbOtelName(q, i, c)
