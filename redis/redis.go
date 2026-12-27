@@ -330,10 +330,12 @@ func (r *DXRedis) poolSetting(redisConfiguration utils.JSON, key string) int {
 func (r *DXRedis) conn() (redis.UniversalClient, error) {
 	c := r.Connection
 	if c == nil {
-		return nil, errors.Errorf("REDIS_NOT_CONNECTED:%s", r.NameId)
+		return nil, errors.New(r.notConnectedText())
 	}
 	return c, nil
 }
+
+func (r *DXRedis) notConnectedText() string { return "REDIS_NOT_CONNECTED:" + r.NameId }
 
 func (r *DXRedis) Connect() (err error) {
 	if !r.Connected {
@@ -583,7 +585,7 @@ func (r *DXRedis) redisOtelStart(ctx context.Context, opName string) (context.Co
 		dxlibOtel.RedisOpDuration.Record(ctx, time.Since(start).Seconds(), attrs)
 		dxlibOtel.RedisOpCount.Add(ctx, 1, attrs)
 		if err != nil {
-			s.SetStatus(codes.Error, err.Error())
+			s.SetStatus(codes.Error, r.spanErrorText(opName, err))
 		}
 		s.End()
 	}
@@ -605,9 +607,10 @@ func (r *DXRedis) Ping(ctx context.Context) (err error) {
 	return nil
 }
 
-// The errors below name the Redis and the key, never the value: a stored value
-// is often a session or a token, and the error text goes into logs and trace
-// spans (BUG-098).
+// The errors below name the Redis and the key. dxlib adds no value to them: a
+// stored value is often a session or a token, and the error text goes into logs
+// (BUG-098). The key is often enough to use the session, so it does not go into
+// the trace span: spanErrorText writes the status (BUG-165).
 
 func (r *DXRedis) Set(ctx context.Context, key string, value utils.JSON, expirationDuration time.Duration) (err error) {
 	ctx, endOtel := r.redisOtelStart(ctx, "SET")

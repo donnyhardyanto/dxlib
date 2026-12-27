@@ -1624,6 +1624,25 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   purges first, so every secret stored until then is lost: store them all again, not only this one.
 - **Data or deployment steps**: none.
 
+### The span of a failed `redis` call does not have the key (BUG-165, behaviour, security)
+
+- **What changed**: with OpenTelemetry on, the status text of the span of a failed `Ping`, `Set`, `Get`, `GetEx`,
+  `MustGet` or `Delete` of `DXRedis` is `redis <operation>: <reason>`. The operation is `PING`, `SET`, `GET`, `GETEX` or
+  `DEL`. The reason is the code of a server error, a network or context error, a fixed text of go-redis, or the Go type of
+  any other error. Before, it was the text of the returned error, with the key in it. The status code (`Error`), the span
+  name, the attributes and the returned error do not change.
+- **Who is affected**: a team with an alert, a dashboard or a search that reads the old status text of the spans of the
+  tracer `dxlib.redis`. Not affected: code that reads the returned error; a program without OpenTelemetry.
+- **How to detect it**: search the rules of the trace backend for `Cannot save to Redis`, `Cannot get from Redis`,
+  `Cannot find key in Redis`, `Cannot decode the value of Redis`, `Error in deleting key Redis` and
+  `ERROR_IN_REDIS_PING`.
+- **Before**: `Cannot get from Redis session key <the key>: WRONGTYPE Operation against a key holding the wrong kind of
+  value`.
+- **After**: `redis GET: WRONGTYPE (error of the server; the rest of its text is left out, it can hold the key or the
+  value)`. To find the key of a failed call, use the returned error.
+- **Data or deployment steps**: spans that the collector stored before the update can have keys of sessions. Delete these
+  spans, or end the sessions that are still valid, when more people can read the traces than the sessions.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

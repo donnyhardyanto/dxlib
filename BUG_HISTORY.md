@@ -2,6 +2,25 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-165: a failed `redis` call puts the key into the OpenTelemetry span
+
+- **Reported**: 2026-12-27, found by reading the code of v1.141.0. With OpenTelemetry on, a failed `Set`, `Get`, `GetEx`,
+  `MustGet` or `Delete` of `redis` writes the key into the status of its span. The key of a session or a token is
+  often enough to use it, so a reader of the traces could take a live session.
+- **Cause**: `redisOtelStart` (`redis/redis.go`) set the status to the text of the returned error, and that text names
+  the key. The cause in the error can hold the key too, and the value: a server that does not know a command (`GETEX`
+  before Redis 6.2, or a command that is renamed) answers with the arguments, and go-redis quotes a reply it cannot
+  read.
+- **Confirmed**: 2026-12-27, with `TestAFailedCallPutsNoKeyIntoTheSpan` at the commit before the fix: the key was in the
+  span for all five calls, and the value of `Set` too when the server repeated the arguments. Valkey 9.1.3 with `GETEX`
+  and `SET` renamed answers `ERR unknown command 'SET', with args beginning with: '<key>' '<value>'`.
+- **Fixed**: 2026-12-27, in the commit that says `Fixes BUG-165`. `spanErrorText` (`redis/span_status.go`) writes the
+  status from the operation and from texts that cannot hold a key or a value: the code of a server error, a network or
+  context error, a fixed text of go-redis, or the Go type of any other error. The returned error does not change.
+- **What stays**: the returned error names the key, and a server that repeats the arguments of `SET` puts the value into
+  it. A program that logs this error writes both into its log. Spans that a collector stored before the update still
+  have the keys.
+
 ## BUG-164: a purge of memguard while `secure_memory` decrypts a secret can end the program
 
 - **Reported**: 2026-12-27, found with a stress run after BUG-162. When `memguard.Purge` runs while `Get`, `Use` or

@@ -822,6 +822,8 @@ Redis client wrapper using `go-redis/v8`. Supports a single node (ring), Sentine
 
 `ca-trust` is `system`, `custom` (with `ca-files`) or `system-and-custom`; `cert-file`/`key-file` are needed only when the server requires a client certificate; `server-name` is needed when the certificate does not name the host in `address` (or, under Sentinel, the addresses the sentinels report). The connect log line and every connect error carry the TLS posture (`tls=off`, or `tls=on (...)`).
 
+**Tracing.** With OpenTelemetry on, each call has a span `redis.<operation>`. The status of a failed call is `redis <operation>: <reason>` and never has the key or the value: the reason is the code of a server error, a network or context error, a fixed text of go-redis, or the Go type of any other error. The returned error names the key, and its cause can hold the value when the server repeats the arguments of a command it does not know, so do not put it into a span.
+
 **`DXRedisManager`** — Manages multiple Redis instances.
 | Method | Description |
 |---|---|

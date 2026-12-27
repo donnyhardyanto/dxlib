@@ -61,6 +61,10 @@ that follows turns this heading into its own version heading.
   `fatal error: fault`, which a recover does not stop. Any other panic of memguard in the decryption is this error
   too. When memory cannot be locked, the read returns this error or, as before, never returns: LIBRARY.md,
   `secure_memory`, says when (BUG-164).
+- **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a failed `redis` call has no key and no value in
+  its status. The text is now `redis <operation>: <reason>`, for example `redis GETEX: ERR unknown command (error of the
+  server)`. Before, it was the text of the returned error, with the key of the session or token in it. The returned error
+  does not change (BUG-165).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

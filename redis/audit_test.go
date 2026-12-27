@@ -11,7 +11,8 @@ import (
 )
 
 // BUG-098: an error from Set, Get, GetEx or MustGet names the Redis and the
-// key, never the stored value; the same text goes into the trace span.
+// key, never the stored value. The trace span gets another text, without the key
+// (span_status_test.go).
 func TestRedisErrorsCarryNoValue(t *testing.T) {
 	const secret = "session-secret-4711"
 	ctx := context.Background()
