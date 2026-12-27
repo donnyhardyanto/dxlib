@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/core"
 	dxlibOtel "github.com/donnyhardyanto/dxlib/otel"
 	"go.opentelemetry.io/otel"
@@ -76,19 +77,38 @@ func dbOtelCallerInfo(skip int) (string, string, int) {
 // DbOtelStart creates a span with rich DB attributes. Returns the modified context
 // and a finish function. The finish function accepts an error and an optional rows-affected count.
 // callerSkip controls how many stack frames to skip for code.* attributes (use 2 from raw functions, 3+ from wrappers).
+//
+// The span gets no value: the texts and numbers of the query are "?" in it, and
+// the status of a failed call has the error code, not the text of the error
+// (BUG-166). This function does not know the engine, so it cuts the query in the
+// span at the first character that the engines read differently, as in "$1".
+// DbOtelStartForDriver cuts only what cannot be read without doubt on its engine.
 func DbOtelStart(ctx context.Context, spanName string, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64)) {
+	return dbOtelStart(ctx, "", spanName, query, callerSkip+1)
+}
+
+// DbOtelStartForDriver is DbOtelStart for a query of the engine of driverName,
+// the name that sqlx gives in DriverName.
+func DbOtelStartForDriver(ctx context.Context, driverName string, spanName string, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64)) {
+	return dbOtelStart(ctx, driverName, spanName, query, callerSkip+1)
+}
+
+func dbOtelStart(ctx context.Context, driverName string, spanName string, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64)) {
 	if !core.IsOtelEnabled {
 		return ctx, func(error, int64) { /* no-op: OTel disabled */ }
 	}
 
 	op := dbOtelParseOperation(query)
-	tableName := dbOtelParseTableName(query)
+	// The table is read from the masked text, and the text is cut after it is
+	// masked: no part of a value may get into the span.
+	statement := dbOtelMaskStatement(base.StringToDXDatabaseType(driverName), query)
+	tableName := dbOtelParseTableName(statement)
 	funcName, fileName, lineNo := dbOtelCallerInfo(callerSkip)
 
 	spanAttrs := []attribute.KeyValue{
 		attribute.String("db.system", "postgresql"),
 		attribute.String("db.operation", op),
-		attribute.String("db.statement", dbOtelTruncate(query, dbOtelMaxStatementLen)),
+		attribute.String("db.statement", dbOtelTruncate(statement, dbOtelMaxStatementLen)),
 		attribute.String("peer.service", "postgresql"),
 	}
 	if tableName != "" {
@@ -120,7 +140,7 @@ func DbOtelStart(ctx context.Context, spanName string, query string, callerSkip 
 			span.SetAttributes(attribute.Int64("db.rows_affected", rowsAffected))
 		}
 		if err != nil {
-			span.SetStatus(codes.Error, err.Error())
+			span.SetStatus(codes.Error, dbOtelErrorText(op, err))
 		}
 		span.End()
 	}

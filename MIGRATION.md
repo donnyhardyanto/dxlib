@@ -1643,6 +1643,38 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: spans that the collector stored before the update can have keys of sessions. Delete these
   spans, or end the sessions that are still valid, when more people can read the traces than the sessions.
 
+### The span of a database call has no value of a row or of the SQL text (BUG-166, behaviour, security)
+
+- **What changed**: with OpenTelemetry on, for the spans of the tracer `dxlib.db`:
+  - The status text of a failed call is `database <operation>: <reason>`. The operation is `SELECT`, `INSERT`, `UPDATE`,
+    `DELETE` or `UNKNOWN`. The reason is the error code of the server, a network or context error, a fixed text of Go or
+    of a driver, or the Go type of any other error. Before, it was the text of the returned error, with the SQL text and
+    the text of the server in it.
+  - The attribute `db.statement` has `?` in place of each text and number, and no comments, also for a call that
+    succeeds. It ends with `[the rest is left out]` where the SQL text cannot be read without doubt: a quote that is not
+    closed, a backslash before a quote, a `$$` text, a `q'...'` text, a `/*! ... */` comment.
+  - The attribute `db.sql.table` is read from the masked text.
+  - `db.DbOtelStart` does not know the engine, so it also cuts the statement at each character that the engines read
+    differently: `$`, `[`, `#`, a backquote, and `--` with no space after it. It writes `?` for a name in double quotes,
+    so `db.sql.table` does not have the name of a table that is quoted so.
+  - The status code (`Error`), the span name, the other attributes, the returned error and the log do not change.
+- **Who is affected**: a team with an alert, a dashboard or a search that reads the old status text, or that looks for a
+  value or a comment in `db.statement`; code that calls `db.DbOtelStart` with a query that has one of these
+  characters. Not affected: code that reads the returned error; a program without OpenTelemetry.
+- **How to detect it**: search the rules of the trace backend for `DB_EXEC_ERROR`, `DB_TX_EXEC_ERROR`, `DB_QUERY_ERROR`,
+  `DB_TX_QUERY_ERROR`, `DB_ROWS_ITERATION_ERROR`, `NAMED_QUERY_ROWS_`, `TX_QUERY_ROWS_`, `FIELD_TYPE_CONVERSION_ERROR`,
+  `failed to get columns`, `failed to scan row`, `failed to deformat keys` and `db.statement`. In the code:
+  `grep -rn 'DbOtelStart(' --include='*.go' .`
+- **Before**: status `DB_EXEC_ERROR sql=insert into users (email) values (?): Error 1062 (23000): Duplicate entry '<the
+  email>' for key 'users.email'`; `db.statement` `select id from users where pin = 1234`;
+  `db.DbOtelStart(ctx, "db.EXEC", query, 2)`.
+- **After**: status `database INSERT: MariaDB error 1062, SQLSTATE 23000 (its text is left out, it can hold a value)`;
+  `db.statement` `select id from users where pin = ?`;
+  `db.DbOtelStartForDriver(ctx, connection.DriverName(), "db.EXEC", query, 2)`. To find the value of a failed call, use
+  the returned error.
+- **Data or deployment steps**: spans that the collector stored before the update can have values of rows. Delete these
+  spans when more people can read the traces than the data.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

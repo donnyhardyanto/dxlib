@@ -630,6 +630,19 @@ clause, args, err := utils.SQLBuildWhereInClauseStringsFor(dbType, "code", codes
 where := utils.JSON{"code": db.SQLExpression{Expression: clause, Arguments: args}}
 ```
 
+### `databases/db`: tracing
+
+With OpenTelemetry on, each call has a span of the tracer `dxlib.db`. The span has no value of a row:
+
+- The status of a failed call is `database <operation>: <reason>`. The reason is the error code of the server, a network or context error, a fixed text of Go or of a driver, or the Go type of any other error. The returned error has the text of the server, which can quote a value, and the SQL text, so do not put it into a span.
+- `db.statement` is the SQL text with `?` in place of each text and number, and no comments. Names, `true`, `false`, `null` and placeholders stay. It ends with `[the rest is left out]` where the SQL text cannot be read without doubt, for example at a backslash before a quote or at a `$$` text.
+- `db.sql.table` is read from that masked text.
+
+| Identifier | Description |
+|---|---|
+| `db.DbOtelStartForDriver(ctx, driverName, spanName, query string, callerSkip int) (context.Context, func(err error, rowsAffected int64))` | Starts such a span for a query of your own. `driverName` is what sqlx gives in `DriverName()`: it decides, for example, if `"x"` is a text (MariaDB) or a name. Call the returned function with the error and the row count (below 0: not known) |
+| `db.DbOtelStart(ctx, spanName, query string, callerSkip int)` | The same without the engine: the statement in the span ends at the first character that the engines read differently, also at the `$1` of PostgreSQL |
+
 ### `databases/models`: the catalogue of a declared model
 
 `ModelDB.CatalogueAsJSON(path, commit string) ([]byte, error)` writes the model as the catalogue document of the PostgreSQL database its DDL makes: the JSON that SpecArch's catalogue query (`tools/catalogue/catalogue.sql`) prints from `pg_catalog` after the DDL is applied, in `jsonb_pretty`'s layout, so a declared model and a live database can be compared with `diff`. `"catalogue"` is `"postgresql"` (`models.CatalogueFormat`); `path` and `commit` are written as given.

@@ -2,6 +2,31 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-166: a database call puts the values of a row and of the SQL text into the OpenTelemetry span
+
+- **Reported**: 2026-12-27, found by reading the code of v1.141.0. With OpenTelemetry on, a failed database call writes
+  the text of its error into the status of its span. A server quotes the value it refuses in that text (MariaDB:
+  `Duplicate entry '<value>' for key`), so an email address or a name can reach the traces. More people read the traces
+  than the data.
+- **Cause**: `DbOtelStart` (`databases/db/otel.go`) set the status to the text of the returned error, which has the text
+  of the server and the SQL text. It also wrote the SQL text as it was into the attribute `db.statement`, for a call that
+  succeeds too, so a value that is written in the SQL text was in the span. The attribute `db.sql.table` was read from
+  that text, so a word after "from" in a value could become the name of the table. sqlx puts all arguments into the
+  error of a named parameter that is missing.
+- **Confirmed**: 2026-12-27, with the tests in `databases/db/otel_span_test.go` at the commit before the fix: the value
+  was in the span for `RawExec`, `RawTxExec`, `RawQueryRows`, `RawTxQueryRows`, `BaseQueryRows2` and
+  `TxBaseQueryRows2`, with the error types of all four drivers.
+- **Fixed**: 2026-12-27, in the commit that says `Fixes BUG-166`. `dbOtelErrorText` (`databases/db/otel_status.go`)
+  writes the status from the operation and the error code of the server, a network or context error, a fixed text of Go
+  or of a driver, or the Go type of any other error. `dbOtelMaskStatement` (`databases/db/otel_statement.go`) writes `?`
+  in place of each text and number of the SQL text and leaves out the comments; it cuts the statement where the text
+  cannot be read without doubt. `db.sql.table` is read from the masked text. The new `DbOtelStartForDriver` takes the
+  driver name, since the engines do not read all quotes in the same way.
+- **What stays**: the returned error has the text of the server and the SQL text, as before, and the debug log has the SQL
+  text. A program that logs the error writes both into its log. Names of tables and columns, `true`, `false`, `null`,
+  placeholders and network addresses stay in the span. Spans that a collector stored before the update still have the
+  values.
+
 ## BUG-165: a failed `redis` call puts the key into the OpenTelemetry span
 
 - **Reported**: 2026-12-27, found by reading the code of v1.141.0. With OpenTelemetry on, a failed `Set`, `Get`, `GetEx`,

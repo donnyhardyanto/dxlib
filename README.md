@@ -66,6 +66,13 @@ release.
   token in it. Now: `redis <operation>: <reason>`, without the key and the value. The returned error does not change.
   Affected: an alert or a search on the old text; stored traces, which can have keys of sessions. Do: change the rule, and
   delete the old spans or end the sessions. Details: MIGRATION.md, "Unreleased".
+- **BUG-166: the span of a database call has no value of a row or of the SQL text. Breaking for an alert that reads the
+  status text or `db.statement`.** Before: with OpenTelemetry on, the status of a failed call was the text of the
+  returned error, with the SQL text and the value that the server quotes, and `db.statement` was the SQL text as it was.
+  Now: the status is `database <operation>: <reason>` with the error code, and `db.statement` has `?` in place of each
+  text and number, also for a call that succeeds. The returned error does not change. Affected: an alert or a search on
+  the old texts; code that calls `db.DbOtelStart` with a `$1` in the query; stored traces, which can have values. Do:
+  change the rule, call `db.DbOtelStartForDriver`, and delete the old spans. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

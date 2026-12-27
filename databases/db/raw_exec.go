@@ -12,7 +12,7 @@ import (
 )
 
 func RawExec(ctx context.Context, db *sqlx.DB, query string, arg []any) (result sql.Result, err error) {
-	ctx, endOtel := DbOtelStart(ctx, "db.EXEC", query, 3)
+	ctx, endOtel := DbOtelStartForDriver(ctx, db.DriverName(), "db.EXEC", query, 3)
 	defer func() {
 		var ra int64 = -1
 		if result != nil {
@@ -33,7 +33,7 @@ func RawExec(ctx context.Context, db *sqlx.DB, query string, arg []any) (result 
 }
 
 func RawTxExec(ctx context.Context, tx *sqlx.Tx, query string, arg []any) (result sql.Result, err error) {
-	ctx, endOtel := DbOtelStart(ctx, "db.TX_EXEC", query, 3)
+	ctx, endOtel := DbOtelStartForDriver(ctx, tx.DriverName(), "db.TX_EXEC", query, 3)
 	defer func() {
 		var ra int64 = -1
 		if result != nil {

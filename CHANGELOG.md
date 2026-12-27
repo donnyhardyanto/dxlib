@@ -65,6 +65,17 @@ that follows turns this heading into its own version heading.
   its status. The text is now `redis <operation>: <reason>`, for example `redis GETEX: ERR unknown command (error of the
   server)`. Before, it was the text of the returned error, with the key of the session or token in it. The returned error
   does not change (BUG-165).
+- **BREAKING** (behaviour, security): with OpenTelemetry on, the span of a failed database call has the error code in its
+  status, not the text of the error: `database <operation>: <reason>`, for example `database INSERT: MariaDB error 1062,
+  SQLSTATE 23000 (its text is left out, it can hold a value)`. Before, it was the text of the returned error, with the
+  SQL text and the value that the server quotes. The returned error does not change (BUG-166).
+- **BREAKING** (behaviour, security): the attribute `db.statement` of each database span, also of a call that succeeds,
+  has `?` in place of each text and number of the SQL text, and no comments. It ends with `[the rest is left out]` where
+  the SQL text cannot be read without doubt. `db.sql.table` is read from that masked text (BUG-166).
+- Added (databases): `db.DbOtelStartForDriver(ctx, driverName, spanName, query, callerSkip)`, which is `DbOtelStart` for
+  a known engine. `DbOtelStart` keeps its signature, but it does not know the engine, so it cuts the statement in the
+  span at the first character that the engines read differently, also at the `$1` of PostgreSQL, and writes `?` for a
+  name in double quotes (BUG-166).
 - **BREAKING** (behaviour, security): with `cors-allowed-origins` (`DXAPI.CORSAllowedOrigins`) set to a list, a
   WebSocket endpoint of `api` refuses a page of a website that is not in the list and not of the same host as the
   service: a plain 403 before any middleware of the endpoint, and the warning `WEBSOCKET_ORIGIN_REFUSED` with the

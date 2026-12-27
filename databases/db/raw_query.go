@@ -13,7 +13,7 @@ import (
 )
 
 func RawQueryRows(ctx context.Context, db *sqlx.DB, fieldTypeMapping DXDatabaseTableFieldTypeMapping, query string, arg []any) (rowsInfo *DXDatabaseTableRowsInfo, r []utils.JSON, err error) {
-	ctx, endOtel := DbOtelStart(ctx, "db.SELECT", query, 3)
+	ctx, endOtel := DbOtelStartForDriver(ctx, db.DriverName(), "db.SELECT", query, 3)
 	defer func() { endOtel(err, int64(len(r))) }()
 
 	r = []utils.JSON{}
@@ -56,7 +56,7 @@ func RawQueryRows(ctx context.Context, db *sqlx.DB, fieldTypeMapping DXDatabaseT
 }
 
 func RawTxQueryRows(ctx context.Context, tx *sqlx.Tx, fieldTypeMapping DXDatabaseTableFieldTypeMapping, query string, arg []any) (rowsInfo *DXDatabaseTableRowsInfo, r []utils.JSON, err error) {
-	ctx, endOtel := DbOtelStart(ctx, "db.TX_SELECT", query, 3)
+	ctx, endOtel := DbOtelStartForDriver(ctx, tx.DriverName(), "db.TX_SELECT", query, 3)
 	defer func() { endOtel(err, int64(len(r))) }()
 
 	r = []utils.JSON{}
