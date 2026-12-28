@@ -60,6 +60,7 @@ func TestVaultMapStringKeepsTheTextAroundAPlaceholder(t *testing.T) {
 		"postgres://VAULT:USER:VAULT:PASS@VAULT:HOST:5432/VAULT:DB?x=1": "postgres://ani:p1@h1:5432/d1?x=1",
 		"VAULT:HOST.example.com": "h1.example.com",
 		"VAULT:DB-old":           "d1-old",
+		"VAULT:USERVAULT:PASS":   "anip1",
 		"VAULT:DB-MAIN":          "m1",
 		"see VAULT: docs":        "see VAULT: docs",
 		"VAULT:":                 "VAULT:",

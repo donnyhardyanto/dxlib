@@ -162,6 +162,9 @@ release.
 - **BUG-186: a delete builder with no condition is refused. Breaking.** Before: it deleted every row of the table. Now: an
   error with the name of the table, and nothing is sent. Affected: a service that uses the delete builder and can leave
   the condition out. Do: to empty a table on purpose, add `And("1=1")`. Details: MIGRATION.md, "Unreleased".
+- **BUG-187: `VaultMapString` refuses a key that is not in Vault. Breaking.** Before: the placeholder itself, or the value of a
+  shorter key, was used with no error. Now: an error with the name of the key and the path. Affected: a service with a
+  wrong name in its configuration. Do: compare the names with the keys in Vault. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

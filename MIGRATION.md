@@ -2023,6 +2023,20 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: the error. To empty a table on purpose, add a condition that is always true: `And("1=1")`.
 - **Data or deployment steps**: none.
 
+### `VaultMapString` refuses a key that is not in Vault (BUG-187, behaviour)
+
+- **What changed**: the name after the prefix (letters, digits, underscores) must be a key at the configured path. If it is
+  not, the call gives `vault key <name> not found at path <path>` and no text.
+- **Who is affected**: a service that calls `VaultMapString` with a name that is not in Vault, with letters, digits or an
+  underscore directly behind a key (`VAULT:DB2` with the key `DB`), or with a text that has the prefix for another
+  reason (`http://VAULT:8200`).
+- **How to detect it**: a search for `VaultMapString`; compare the names in the texts with the keys in Vault.
+- **Before**: `VAULT:REDIS_PASS` stayed as it is; `VAULT:DB_PASS` became the value of `DB` and `_PASS`.
+- **After**: the error for both. A placeholder before `:`, `/`, `@`, `.`, `-` or a space works as before, and so does a text with
+  more than one placeholder. The prefix with no name behind it stays in the text.
+- **Data or deployment steps**: correct the names, or add the keys to Vault, before the upgrade. When `VAULT:<key>_...` was
+  used in this way, the value of `<key>` went to the server that the text was for: change that secret if needed.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

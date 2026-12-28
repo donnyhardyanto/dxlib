@@ -418,6 +418,10 @@ func (hv *DXHashicorpVault) VaultMapping(ctx context.Context, log *log.DXLog, te
 // Where one placeholder starts another (VAULT:DB and VAULT:DB_PASS), the
 // longest one is replaced, and a replaced value is never scanned again, so a
 // secret holding a placeholder stays as it is (BUG-102).
+//
+// A name after Prefix that is no key gives an error, also when a key only
+// starts it: with DB and no DB_PASS, VAULT:DB_PASS is refused (BUG-187). A name
+// is letters, digits and underscores; Prefix with no name after it stays.
 func (hv *DXHashicorpVault) VaultMapString(ctx context.Context, log *log.DXLog, text string) (string, error) {
 	if strings.Contains(text, hv.Prefix) {
 		data, err := hv.readData(ctx)
@@ -438,13 +442,55 @@ func (hv *DXHashicorpVault) VaultMapString(ctx context.Context, log *log.DXLog, 
 			}
 			return keys[a] < keys[b]
 		})
-		pairs := make([]string, 0, 2*len(keys))
-		for _, key := range keys {
-			pairs = append(pairs, hv.Prefix+key, data[key].(string))
+		if hv.Prefix == "" {
+			// Nothing marks a placeholder: each key is replaced where it stands.
+			pairs := make([]string, 0, 2*len(keys))
+			for _, key := range keys {
+				pairs = append(pairs, key, data[key].(string))
+			}
+			return strings.NewReplacer(pairs...).Replace(text), nil
 		}
-		return strings.NewReplacer(pairs...).Replace(text), nil
+		var out strings.Builder
+		for {
+			before, rest, found := strings.Cut(text, hv.Prefix)
+			out.WriteString(before)
+			if !found {
+				return out.String(), nil
+			}
+			text = rest
+			key := ""
+			for _, k := range keys { // the longest first
+				if strings.HasPrefix(rest, k) {
+					key = k
+					break
+				}
+			}
+			after := rest[len(key):]
+			// Another placeholder can stand directly behind a key.
+			another := key != "" && strings.HasPrefix(after, hv.Prefix)
+			switch more := leadingKeyName(after); {
+			case more != "" && !another:
+				return "", errors.Errorf("vault key %s not found at path %s", key+more, hv.SafePath())
+			case key != "":
+				out.WriteString(data[key].(string))
+				text = after
+			default:
+				out.WriteString(hv.Prefix)
+			}
+		}
 	}
 	return text, nil
+}
+
+// leadingKeyName is the letters, digits and underscores that s starts with.
+func leadingKeyName(s string) string {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '_' && (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+			return s[:i]
+		}
+	}
+	return s
 }
 
 // readData reads the configured path with ctx and returns its `data` map. It

@@ -171,6 +171,9 @@ that follows turns this heading into its own version heading.
   and the name of the table: `DeleteWithDeleteQueryBuilder2`, `TxDeleteWithDeleteQueryBuilder2`, and `DeleteWithBuilder`,
   `TxDeleteWithBuilder` and their `Auto` forms in `tables`. Before, it deleted every row. `ModelDBTable.Delete` refuses
   an empty `where` in the same way (BUG-186).
+- **BREAKING** (behaviour): `VaultMapString` gives the error `vault key <name> not found at path <path>` for a placeholder
+  whose key is not in Vault. Before, the placeholder stayed in the text, or the value of a shorter key was put in with
+  the rest of the name behind it (BUG-187).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

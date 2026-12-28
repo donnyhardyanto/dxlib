@@ -2,6 +2,19 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-187: a placeholder whose key is not in Vault gives a wrong secret and no error
+
+- **Reported**: 2026-12-29, found by reading `vault` line by line. `VaultMapString` returns `VAULT:REDIS_PASS` as it is when
+  Vault has no such key. When Vault has the key `DB` only, `VAULT:DB_PASS` becomes the value of `DB` with `_PASS` behind it.
+  Both give no error, so a wrong text is used as the password, and the second one sends the secret of another key to
+  the server that is signed in to.
+- **Cause**: `VaultMapString` (`vault/vault.go`) replaced the keys that Vault has, and did not look for a placeholder that was
+  left or cut. `VaultMapping` refuses a missing key.
+- **Confirmed**: 2026-12-29, before the fix, with `TestVaultMapStringRefusesAKeyThatIsNotThere`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-187`. The name after the prefix (letters, digits, underscores)
+  must be a key. The error names the missing key and the path, and no secret.
+  `TestVaultMapStringKeepsTheTextAroundAPlaceholder` holds what stays the same.
+
 ## BUG-186: a delete builder with no condition deletes every row of the table
 
 - **Reported**: 2026-12-29, found by reading `databases/db/query` line by line. `DeleteWithDeleteQueryBuilder2` and
