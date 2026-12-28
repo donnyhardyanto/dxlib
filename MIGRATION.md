@@ -1971,6 +1971,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: correct the saved texts with an exponent, if there are any. A number above
   9007199254740991 is rounded when the JSON is read, before and after this change: a client sends it as a text.
 
+### `api` can wait for running requests at a stop (BUG-183, new setting)
+
+- **What changed**: an API with `shutdown-timeout-sec` in its configuration, or with `DXAPI.ShutdownTimeoutSec` set,
+  waits this number of seconds at most for the requests that still run. New requests are refused at once. The APIs of a
+  service stop at the same time. When the time is over, the warning `API_SHUTDOWN_NOT_COMPLETE` names the API.
+- **Who is affected**: only a service that sets it. Without the setting, or with 0, a stop signal does not wait, as before.
+- **How to detect it**: a search for `API_SHUTDOWN_NOT_COMPLETE` in the log of a stop: requests were cut.
+- **Before**: a stop signal cut each request that still ran.
+- **After**: with the setting, a request that ends in time is completed. The databases and Redis close after the wait.
+- **Data or deployment steps**: set it below the time after which the host kills the process. Podman and Docker kill a
+  container 10 seconds after the stop signal when nothing else is set, so 8 fits. A WebSocket connection is not waited
+  for.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

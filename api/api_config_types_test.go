@@ -42,8 +42,9 @@ var configBoolSettings = map[string]func(a *DXAPI) bool{
 
 // configTimeoutSettings are the timeouts, each with the field it sets.
 var configTimeoutSettings = map[string]func(a *DXAPI) int{
-	"writetimeout-sec": func(a *DXAPI) int { return a.WriteTimeoutSec },
-	"readtimeout-sec":  func(a *DXAPI) int { return a.ReadTimeoutSec },
+	"writetimeout-sec":     func(a *DXAPI) int { return a.WriteTimeoutSec },
+	"readtimeout-sec":      func(a *DXAPI) int { return a.ReadTimeoutSec },
+	"shutdown-timeout-sec": func(a *DXAPI) int { return a.ShutdownTimeoutSec },
 }
 
 // ApplyConfigurations reads every form utils/json reads: a true or false may
@@ -102,6 +103,9 @@ func TestApplyConfigurationsReadsItsSettings(t *testing.T) {
 		}
 		if a.WriteTimeoutSec != DXAPIDefaultWriteTimeoutSec || a.ReadTimeoutSec != DXAPIDefaultReadTimeoutSec {
 			t.Errorf("timeouts absent give %d and %d, want the defaults", a.WriteTimeoutSec, a.ReadTimeoutSec)
+		}
+		if a.ShutdownTimeoutSec != 0 {
+			t.Errorf("shutdown-timeout-sec absent gives %d, want 0", a.ShutdownTimeoutSec)
 		}
 		if a.ProblemTypeBaseURI != "" {
 			t.Errorf("ProblemTypeBaseURI absent = %q, want empty", a.ProblemTypeBaseURI)

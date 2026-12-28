@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-183: a stop signal cuts the requests that still run
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. When a service gets SIGTERM or an interrupt, the server
+  does not wait for the requests that still run: the process ends and the callers get a broken connection. A handler
+  that saves in more than one step can stop between two steps.
+- **Cause**: the signal ends `core.RootContext`, and `StartShutdown` (`api/api.go`) gave that ended context to
+  `http.Server.Shutdown`, which waits until its context ends.
+- **Confirmed**: 2026-12-28, before the fix, with `TestAStopWaitsForARunningRequest`: the stop was done while the request
+  still ran.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-183`, for an API that sets `shutdown-timeout-sec`
+  (`DXAPI.ShutdownTimeoutSec`). Without the setting a stop signal works as before, so a service of today sees no change.
+
 ## BUG-182: a number in a `map-string-string` parameter gets an exponent
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. A client that sends a number in a parameter of the type

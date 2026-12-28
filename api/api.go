@@ -109,6 +109,7 @@ type DXAPI struct {
 	Address                      string
 	WriteTimeoutSec              int
 	ReadTimeoutSec               int
+	ShutdownTimeoutSec           int    // seconds a stop waits for the requests that still run ("shutdown-timeout-sec"); 0 = a stop signal does not wait
 	CORSAllowedOrigins           string // comma-separated allowed websites, for the CORS headers and for who may open a WebSocket endpoint (LIBRARY.md); empty or "*" = allow all
 	EnableBrowserSecurityHeaders bool   // when true, adds X-Content-Type-Options, HSTS, X-Frame-Options
 	EndPoints                    []DXAPIEndPoint
@@ -284,12 +285,18 @@ func (am *DXAPIManager) StartAll(errorGroup *errgroup.Group, errorGroupContext c
 		case <-stopRequested:
 		}
 		log.Log.Info("API Manager shutting down... start")
+		// At the same time: one API that waits must not keep another one open
+		// for new requests, nor add its wait to the other's.
+		var shutdowns sync.WaitGroup
 		for _, v := range am.APIs {
-			// Logged and not returned: the group's result is about serving.
-			if err := v.StartShutdown(); err != nil {
-				log.Log.Warnf("API_SHUTDOWN_NOT_COMPLETE:API=%s:ADDRESS=%s:%v: requests that still ran were not waited for", v.NameId, v.Address, err)
-			}
+			shutdowns.Go(func() {
+				// Logged and not returned: the group's result is about serving.
+				if err := v.StartShutdown(); err != nil {
+					log.Log.Warnf("API_SHUTDOWN_NOT_COMPLETE:API=%s:ADDRESS=%s:SHUTDOWN_TIMEOUT_SEC=%d:%v: the stop goes on while requests still run", v.NameId, v.Address, v.ShutdownTimeoutSec, err)
+				}
+			})
 		}
+		shutdowns.Wait()
 		log.Log.Info("API Manager shutting down... done")
 		return nil
 	})
@@ -367,6 +374,10 @@ func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 		return err
 	}
 	a.ReadTimeoutSec, err = readSetting(c1, configurationNameId, a.NameId, "readtimeout-sec", DXAPIDefaultReadTimeoutSec, utilsJSON.GetInt, expectedWholeNumber)
+	if err != nil {
+		return err
+	}
+	a.ShutdownTimeoutSec, err = readSetting(c1, configurationNameId, a.NameId, "shutdown-timeout-sec", 0, utilsJSON.GetInt, expectedWholeNumber)
 	if err != nil {
 		return err
 	}
@@ -1139,13 +1150,23 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 	return nil
 }
 
+// StartShutdown stops the server: it takes no new request and waits for those
+// that still run, for ShutdownTimeoutSec at most. With 0 it waits until
+// core.RootContext ends, and a stop signal has ended that already.
 func (a *DXAPI) StartShutdown() (err error) {
 	a.runtimeMu.Lock()
 	active, server := a.RuntimeIsActive, a.HTTPServer
 	a.runtimeMu.Unlock()
 	if active && server != nil {
 		log.Log.Infof("Shutdown api %s start...", a.NameId)
-		err = server.Shutdown(core.RootContext)
+		ctx := core.RootContext
+		if a.ShutdownTimeoutSec > 0 {
+			// Not from RootContext: the stop signal has ended it.
+			waitContext, cancel := context.WithTimeout(context.Background(), time.Duration(a.ShutdownTimeoutSec)*time.Second)
+			defer cancel()
+			ctx = waitContext
+		}
+		err = server.Shutdown(ctx)
 		if err != nil {
 			return errors.Wrap(err, "error occurred in HTTPServer.Shutdown()")
 		}

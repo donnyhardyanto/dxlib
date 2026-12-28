@@ -149,6 +149,9 @@ release.
 - **BUG-182: `api` keeps the digits of a number in a `map-string-string` parameter.** Before: 12345678 became
   `1.2345678e+07`. Now: it becomes `12345678`. Affected: a service with such a parameter whose clients send numbers. Do:
   correct saved texts with an exponent. Details: MIGRATION.md, "Unreleased".
+- **BUG-183: `api` can wait for running requests at a stop.** Before: a stop signal cut each request that still ran. Now:
+  an API with the new setting `shutdown-timeout-sec` waits this number of seconds at most. Affected: only a service that
+  sets it. Do: set it below the kill time of the host, for example 8 with Podman. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

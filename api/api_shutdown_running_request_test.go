@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,9 +14,11 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// A stop signal ends core.RootContext, and the shutdown used that ended
-// context, so it did not wait for a request that still ran.
-func TestAStopWaitsForARunningRequest(t *testing.T) {
+// stopWhileARequestRuns starts an API with the timeout, sends the stop signal
+// while a request of the length runs, and answers whether the request had
+// ended when the stop was done, and how long the stop took.
+func stopWhileARequestRuns(t *testing.T, timeoutSec int, length time.Duration) (finished bool, took time.Duration) {
+	t.Helper()
 	root, stop := context.WithCancel(context.Background())
 	defer stop()
 	setHook(t, &core.RootContext, root)
@@ -25,13 +29,14 @@ func TestAStopWaitsForARunningRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Address = freeAddress(t)
+	a.ShutdownTimeoutSec = timeoutSec
 	entered := make(chan struct{})
-	var finished atomic.Bool
+	var ended atomic.Bool
 	a.NewEndPoint("save", "", "/save", http.MethodGet, EndPointTypeHTTPJSON, utilsHttp.RequestContentTypeNone, nil,
 		func(*DXAPIEndPointRequest) error {
 			close(entered)
-			time.Sleep(500 * time.Millisecond)
-			finished.Store(true)
+			time.Sleep(length)
+			ended.Store(true)
 			return nil
 		}, nil, nil, nil, nil, 0, "")
 	group, groupContext := errgroup.WithContext(root)
@@ -51,12 +56,40 @@ func TestAStopWaitsForARunningRequest(t *testing.T) {
 		}
 	}()
 	<-entered
+	start := time.Now()
 	stop()
 	if err := group.Wait(); err != nil {
 		t.Errorf("Wait = %v", err)
 	}
-	if !finished.Load() {
+	finished, took = ended.Load(), time.Since(start)
+	<-answered
+	return finished, took
+}
+
+// A stop signal ends core.RootContext, and the shutdown used that ended
+// context, so it did not wait for a request that still ran.
+func TestAStopWaitsForARunningRequest(t *testing.T) {
+	if finished, _ := stopWhileARequestRuns(t, 10, 500*time.Millisecond); !finished {
 		t.Error("the stop did not wait for the running request")
 	}
-	<-answered
+}
+
+// The wait has an end: the stop goes on and the log names the API and why.
+func TestAStopWaitsNoLongerThanItsTimeout(t *testing.T) {
+	logged := captureLogAt(t, slog.LevelWarn)
+	finished, took := stopWhileARequestRuns(t, 1, 3*time.Second)
+	if finished || took < 900*time.Millisecond {
+		t.Errorf("request ended: %v, the stop took %v; want a stop after 1s with the request still running", finished, took)
+	}
+	lines := strings.Join(logged.lines("API_SHUTDOWN_NOT_COMPLETE"), "\n")
+	if !strings.Contains(lines, "stop-test") || !strings.Contains(lines, "deadline exceeded") {
+		t.Errorf("the log does not name the API and the end of the wait: %q", lines)
+	}
+}
+
+// Without the setting a stop signal does not wait, as before it existed.
+func TestAStopWithoutTheSettingDoesNotWait(t *testing.T) {
+	if finished, took := stopWhileARequestRuns(t, 0, 2*time.Second); finished {
+		t.Errorf("the stop waited %v for the request", took)
+	}
 }
