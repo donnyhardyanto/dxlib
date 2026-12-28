@@ -1996,6 +1996,21 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: each value is under its own name. `CreateDDL` writes these columns in the order of their names.
 - **Data or deployment steps**: check data that a service saved from such a read. An existing table needs no change.
 
+### The error of a failed SELECT hides the searched values (BUG-185, behaviour)
+
+- **What changed**: when the database refuses a SELECT, the error is a `*db.DBOperationError` with the operation
+  `SELECT`, the table and the masked WHERE and HAVING. The statement and the reason of the database follow. The error of
+  `RawCount` holds the statement and the names of the arguments.
+- **Who is affected**: a service that reads the text of such an error, or that looks for a `DBOperationError` to find a
+  failed write: a failed read is one now too. Its `Operation` tells them apart.
+- **How to detect it**: a search for `failed to execute SELECT` and `error executing count query` in the code and in the
+  rules of a log monitor, and for `DBOperationError` in the code.
+- **Before**: `failed to execute SELECT query=... value=map[email:ani@example.com token:...]: DB_QUERY_ERROR sql=...`
+- **After**: `DB_SELECT_ERROR table=... data=where={email=ani@example.com, token=***MASKED***}: DB_QUERY_ERROR sql=...` in
+  the log. The answer of the API shows no value. As for an UPDATE, a value whose name is not sensitive stays in the log.
+- **Data or deployment steps**: an old log can hold session tokens and personal data from failed reads: keep it closed or
+  delete it.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

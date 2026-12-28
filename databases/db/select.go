@@ -405,7 +405,8 @@ func baseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMap
 
 	rowsInfo, r, err = QueryRows(ctx, db, fieldTypeMapping, s, wKV)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed to execute SELECT query=%s value=%+v", s, wKV)
+		// err holds the statement; the values are masked as those of an UPDATE.
+		return nil, nil, NewDBOperationErrorWithWhere("SELECT", tableName, wKV, err)
 	}
 	return rowsInfo, r, err
 }

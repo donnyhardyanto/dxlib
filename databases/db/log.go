@@ -205,7 +205,7 @@ func LogDBDelete(tableName string, whereData utils.JSON, err error) {
 // DBOperationError wraps a DB error with operation context for consolidated logging.
 // The routeHandler extracts this context to produce a single log entry with all details.
 type DBOperationError struct {
-	Operation  string // "INSERT", "UPDATE", "DELETE"
+	Operation  string // "SELECT", "INSERT", "UPDATE", "DELETE", "UPSERT"
 	TableName  string
 	MaskedData string // pre-formatted, sensitive-masked string
 	Cause      error

@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-185: the error of a failed SELECT holds the values that were searched for
+
+- **Reported**: 2026-12-29, found by reading `databases/db` line by line. When the database refuses a SELECT or the count of
+  a raw query, the error holds every value of the WHERE as it is: a session token, an email, an identity number. The
+  error is logged, and the 500 answer of the API shows it to the caller. The answer masks a token in most cases, and no
+  personal data.
+- **Cause**: `BaseSelect` (`databases/db/select.go`) and `RawCount` (`databases/db/raw_query.go`) wrote the values into the
+  text of the error. INSERT, UPDATE, DELETE and UPSERT use `DBOperationError`, which masks the values of sensitive names
+  and which `api` takes out of an answer.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAFailedSelectNamesNoWhereValue` and
+  `TestAFailedRawCountNamesNoArgumentValue` on the four database types, and with
+  `TestAFailedSelectShowsTheCallerNoSearchedValue` for the answer.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-185`. A failed SELECT gives a `DBOperationError`. The error of
+  `RawCount` holds the names of the arguments only.
+
 ## BUG-184: a read of a table model gives values under the names of other columns
 
 - **Reported**: 2026-12-28, found by reading `databases/models` line by line. `ModelDBTable.SelectOne` and `SelectMany` can

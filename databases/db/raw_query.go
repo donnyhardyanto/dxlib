@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -216,7 +218,8 @@ func RawCount(
 	// Call the original RawQueryRows function with the modified SQL and arguments
 	_, r, err := RawQueryRows(ctx, db, nil, modifiedSQL, args)
 	if err != nil {
-		return 0, errors.Wrapf(err, "error executing count query %s with args %+v", modifiedSQL, args)
+		// The names only: a value can be a token or personal data.
+		return 0, errors.Wrapf(err, "error executing count query %s with the arguments %v", modifiedSQL, slices.Sorted(maps.Keys(sqlArguments)))
 	}
 
 	if len(r) != 1 {

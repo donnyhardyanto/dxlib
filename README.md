@@ -155,6 +155,10 @@ release.
 - **BUG-184: `databases/models` reads each value under its own name.** Before: `SelectOne` and `SelectMany` of a
   `ModelDBTable` could mix the names of fields with the same `Order`. Now: each value is under its own name. Affected: a
   service that calls them with such fields. Do: check data saved from such a read. Details: MIGRATION.md, "Unreleased".
+- **BUG-185: the error of a failed SELECT hides the searched values.** Before: the log and the 500 answer held each value
+  of the WHERE, for example a session token or an email. Now: the log masks the values of sensitive names, and the answer
+  shows no value. Affected: a service that reads the text of this error. Do: search your log rules for `failed to execute
+  SELECT`. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 
