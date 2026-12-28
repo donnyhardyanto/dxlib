@@ -1898,6 +1898,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: none. A service that adds an endpoint to `EndPoints` itself gets the shared set at the
   start of the API: take the copy after the start. Remove a way around the fault, or a client gets the message twice.
 
+### `api` getters return the error of a missing mandatory parameter (BUG-177, behaviour)
+
+- **What changed**: `GetParameterValueAsString`, `GetParameterValueAsNullableString`, `GetParameterValueAsNullableInt64`
+  and `GetParameterValueAsBool` with a default return an error when a mandatory parameter has no value. The other getters
+  did so before. The messages `PARAMETER_DEFAULT_VALUE_IS_NOT_STRING` and `PARAMETER_DEFAULT_VALUE_IS_NOT_NULLABLE_INT64`
+  show the default that was given.
+- **Who is affected**: a service that makes entries in `ParameterValues` itself, for example with
+  `NewAPIEndPointRequestParameter`. In a normal request dxlib refuses the missing value before the handler runs.
+- **How to detect it**: a search for `NewAPIEndPointRequestParameter(` and `ParameterValues[` in the service.
+- **Before**: the caller got 422, the error was nil, and the handler went on with an empty value or with the default.
+- **After**: the caller gets 422 and the handler gets the error. A default is for an optional parameter only.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

@@ -78,7 +78,9 @@ func (aepr *DXAPIEndPointRequest) GetParameterValueAsAny(k string) (isExist bool
 
 func (aepr *DXAPIEndPointRequest) GetParameterValueAsNullableString(k string, defaultValue ...any) (isExist bool, val *string, err error) {
 	isExist, valAsAny, err := aepr.GetParameterValueAsAny(k)
-	ok := false
+	if err != nil {
+		return isExist, val, err
+	}
 	if !isExist {
 		if defaultValue != nil {
 			if len(defaultValue) > 0 {
@@ -87,7 +89,7 @@ func (aepr *DXAPIEndPointRequest) GetParameterValueAsNullableString(k string, de
 				} else {
 					v1, ok := defaultValue[0].(string)
 					if !ok {
-						err = aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "PARAMETER_DEFAULT_VALUE_IS_NOT_STRING:%s=%v", k, v1)
+						err = aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "PARAMETER_DEFAULT_VALUE_IS_NOT_STRING:%s=%v", k, defaultValue[0])
 						return false, nil, err
 					}
 					return false, &v1, nil
@@ -108,13 +110,15 @@ func (aepr *DXAPIEndPointRequest) GetParameterValueAsNullableString(k string, de
 
 func (aepr *DXAPIEndPointRequest) GetParameterValueAsString(k string, defaultValue ...any) (isExist bool, val string, err error) {
 	isExist, valAsAny, err := aepr.GetParameterValueAsAny(k)
-	ok := false
+	if err != nil {
+		return isExist, val, err
+	}
 	if !isExist {
 		if defaultValue != nil {
 			if len(defaultValue) > 0 {
 				v1, ok := defaultValue[0].(string)
 				if !ok {
-					err = aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "PARAMETER_DEFAULT_VALUE_IS_NOT_STRING:%s=%v", k, v1)
+					err = aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "PARAMETER_DEFAULT_VALUE_IS_NOT_STRING:%s=%v", k, defaultValue[0])
 					return false, "", err
 				}
 				return false, v1, nil
@@ -134,7 +138,9 @@ func (aepr *DXAPIEndPointRequest) GetParameterValueAsString(k string, defaultVal
 
 func (aepr *DXAPIEndPointRequest) GetParameterValueAsNullableInt64(k string, defaultValue ...any) (isExist bool, val *int64, err error) {
 	isExist, valAsAny, err := aepr.GetParameterValueAsAny(k)
-	ok := false
+	if err != nil {
+		return isExist, val, err
+	}
 	if !isExist {
 		if defaultValue != nil {
 			if len(defaultValue) > 0 {
@@ -143,7 +149,7 @@ func (aepr *DXAPIEndPointRequest) GetParameterValueAsNullableInt64(k string, def
 				} else {
 					v1, ok := defaultValue[0].(int64)
 					if !ok {
-						err = aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "PARAMETER_DEFAULT_VALUE_IS_NOT_NULLABLE_INT64:%s=%v", k, v1)
+						err = aepr.WriteResponseAndNewErrorf(http.StatusBadRequest, "", "PARAMETER_DEFAULT_VALUE_IS_NOT_NULLABLE_INT64:%s=%v", k, defaultValue[0])
 						return false, nil, err
 					}
 					return false, &v1, nil
@@ -192,6 +198,9 @@ func (aepr *DXAPIEndPointRequest) GetParameterValueAsNullableInt32(k string, def
 
 func getParameterValue[A any](aepr *DXAPIEndPointRequest, k string, defaultValue ...A) (isExist bool, val A, err error) {
 	isExist, valAsAny, err := aepr.GetParameterValueAsAny(k)
+	if err != nil {
+		return isExist, val, err
+	}
 	if !isExist {
 		if len(defaultValue) > 0 {
 			return false, defaultValue[0], nil

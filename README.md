@@ -127,6 +127,9 @@ release.
   endpoint that `NewWSEndPoint` or `FindEndPoint` returned reached nobody. Now: it reaches the connected clients.
   Affected: a service that calls `WSBroadcast` or `WSClients` outside a handler. Do: remove a way around the fault, if
   there is one. Details: MIGRATION.md, "Unreleased".
+- **BUG-177: `api` getters return the error of a missing mandatory parameter.** Before: the caller got 422 and the handler
+  got no error, so it went on. Now: the handler gets the error. Affected: only a service that makes entries in
+  `ParameterValues` itself. Do: declare a parameter that has a default as optional. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

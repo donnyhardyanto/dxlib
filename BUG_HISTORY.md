@@ -2,6 +2,22 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-177: a getter hides the error of a missing mandatory parameter
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. `GetParameterValueAsString`,
+  `GetParameterValueAsNullableString` and `GetParameterValueAsNullableInt64` answer the caller with 422 when a mandatory
+  parameter has no value, and return no error. `GetParameterValueAsBool` does so when a default is given. The handler
+  goes on with an empty value or with the default. The severity is low: dxlib refuses a request without a mandatory
+  value before the handler runs, so only a service that makes the entry in `ParameterValues` itself reaches this.
+  Second fault: the message of a default of the wrong type shows an empty value in place of the default.
+- **Cause**: the getters (`api/api_endpoint_request_get_parameter_value.go`) looked at `isExist` and did not look at the
+  error of `GetParameterValueAsAny`. The message printed the result of the failed type check.
+- **Confirmed**: 2026-12-28, before the fix, with `TestAGetterReturnsTheErrorOfAMissingMandatoryParameter`: each of these
+  getters gave the status 422 and a nil error. `TestAGetterNamesTheDefaultOfTheWrongType`: the message for the default
+  4711 ended in `k=` or `k=0`.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-177`. The getters return the error first, also when a default
+  is given, and the message shows the default.
+
 ## BUG-176: a broadcast on the endpoint that a service keeps reaches no WebSocket client
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. `WSBroadcast` on the endpoint that `NewWSEndPoint`,
