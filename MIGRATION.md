@@ -1874,6 +1874,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: none. An API whose callers must not see the cause of a 500 sets
   `omit-server-error-cause`; the cause of a 400 is always in the answer.
 
+### `api` closes a WebSocket connection after a panic in its handler (BUG-175, behaviour)
+
+- **What changed**: when `OnWSMessage`, `OnWSOpen`, `OnWSClose` or `OnWSLoop` panics, the connection is closed. The panic is
+  recovered and logged as before.
+- **Who is affected**: a service with a WebSocket endpoint whose handler panics. A connection that ends in another way is
+  closed as before.
+- **How to detect it**: a search for `PANIC_RECOVERED` in the log, for a WebSocket endpoint.
+- **Before**: the client had an open connection and got no more answers.
+- **After**: the client gets the end of the connection, without a closing frame (a browser reports the code 1006), and
+  can connect again.
+- **Data or deployment steps**: none. A client that does not connect again after the end of a connection needs that code.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

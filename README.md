@@ -119,6 +119,10 @@ release.
   cause, the error is in the log, the headers are there, and the audit log gets 101 or the real status. Affected: a
   service with a WebSocket endpoint. Do: check the clients and the reports on the audit log. Details: MIGRATION.md,
   "Unreleased".
+- **BUG-175: `api` closes a WebSocket connection after a panic in its handler.** Before: the connection stayed open and
+  nobody read it. Now: the client gets the end of the connection and can connect again. Affected: a service with a
+  WebSocket endpoint whose handler panics. Do: nothing, when the client connects again. Details: MIGRATION.md,
+  "Unreleased".
 
 ### Next release after v1.139.0
 

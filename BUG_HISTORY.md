@@ -2,6 +2,17 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-175: a WebSocket connection stays open after a panic in its handler
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. When `OnWSMessage`, `OnWSOpen`, `OnWSClose` or `OnWSLoop`
+  panics, the panic is recovered and logged, and the connection stays open with nobody who reads it. The client waits
+  for ever, and each panic leaves one open connection in the process.
+- **Cause**: `handleWebSocket` (`api/api_endpoint_websocket.go`) closed the connection in its last line, which a panic
+  skips. net/http does not close it: the upgrade took the connection over.
+- **Confirmed**: 2026-12-28, before the fix, with `TestAPanicInAWebSocketHandlerClosesTheConnection`: the connection was
+  still open 3 seconds after the panic.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-175`. The connection is closed in a deferred call.
+
 ## BUG-174: a WebSocket endpoint hides the reason of a refusal and gives its checks no headers
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. On an endpoint of type `EndPointTypeWS`:

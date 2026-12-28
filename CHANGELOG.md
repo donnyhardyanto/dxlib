@@ -137,6 +137,8 @@ that follows turns this heading into its own version heading.
   empty 200 and the log had no line. The middlewares find the headers of the request in `EffectiveRequestHeader`, which
   was empty, so a session check that reads `Authorization` there now accepts a good session. The audit log gets 101 for
   an opened WebSocket and the real status for a failed handshake, in place of 0 (BUG-174).
+- Fixed (behaviour): `api` closes a WebSocket connection when a handler of its endpoint panics. Before, the panic was
+  recovered and the connection stayed open with nobody who read it (BUG-175).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

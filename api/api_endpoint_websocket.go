@@ -158,6 +158,9 @@ func (a *DXAPI) handleWebSocket(w http.ResponseWriter, r *http.Request, aepr *DX
 
 	p.wsRegister(client)
 	defer p.wsUnregister(client)
+	// Deferred, so a panic in a handler closes it too: the server gave the
+	// connection away with the upgrade and does not close it.
+	defer func() { _ = conn.Close() }()
 
 	switch {
 	case p.OnWSLoop != nil:
@@ -170,8 +173,6 @@ func (a *DXAPI) handleWebSocket(w http.ResponseWriter, r *http.Request, aepr *DX
 	default:
 		aepr.Log.Warn("WS_ENDPOINT_WITHOUT_HANDLER")
 	}
-
-	_ = conn.Close()
 	return nil
 }
 
