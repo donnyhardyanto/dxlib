@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-184: a read of a table model gives values under the names of other columns
+
+- **Reported**: 2026-12-28, found by reading `databases/models` line by line. `ModelDBTable.SelectOne` and `SelectMany` can
+  give a value under the name of another column, with no error, when two fields have the same `Order` (0 when it is not
+  set).
+- **Cause**: `getOrderedFields` (`databases/models/database_model_table.go`) sorted the fields of a map by `Order` only, so
+  fields with the same `Order` came in a random order. A read calls it for the column list and again for the result, and
+  the two lists could differ.
+- **Confirmed**: 2026-12-28, before the fix, with `TestSelectReadsFieldsOfEqualOrderUnderTheirOwnNames`: most of 50 reads
+  gave a value under a wrong name.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-184`. Fields with the same `Order` are sorted by name.
+
 ## BUG-183: a stop signal cuts the requests that still run
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. When a service gets SIGTERM or an interrupt, the server

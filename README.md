@@ -152,6 +152,9 @@ release.
 - **BUG-183: `api` can wait for running requests at a stop.** Before: a stop signal cut each request that still ran. Now:
   an API with the new setting `shutdown-timeout-sec` waits this number of seconds at most. Affected: only a service that
   sets it. Do: set it below the kill time of the host, for example 8 with Podman. Details: MIGRATION.md, "Unreleased".
+- **BUG-184: `databases/models` reads each value under its own name.** Before: `SelectOne` and `SelectMany` of a
+  `ModelDBTable` could mix the names of fields with the same `Order`. Now: each value is under its own name. Affected: a
+  service that calls them with such fields. Do: check data saved from such a read. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

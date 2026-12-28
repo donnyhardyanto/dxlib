@@ -139,7 +139,9 @@ func (t *ModelDBTable) referenceName(dbType base.DXDatabaseType) string {
 	return t.FullTableName()
 }
 
-// getOrderedFields returns field names sorted by Order
+// getOrderedFields returns the field names sorted by Order, and by name where
+// Order is the same: a read builds its column list and its result from two
+// calls, which must agree.
 func (t *ModelDBTable) getOrderedFields() []string {
 	type fieldOrder struct {
 		name  string
@@ -150,7 +152,10 @@ func (t *ModelDBTable) getOrderedFields() []string {
 		fields = append(fields, fieldOrder{name: name, order: field.Order})
 	}
 	sort.Slice(fields, func(i, j int) bool {
-		return fields[i].order < fields[j].order
+		if fields[i].order != fields[j].order {
+			return fields[i].order < fields[j].order
+		}
+		return fields[i].name < fields[j].name
 	})
 	var names []string
 	for _, f := range fields {

@@ -1984,6 +1984,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   container 10 seconds after the stop signal when nothing else is set, so 8 fits. A WebSocket connection is not waited
   for.
 
+### `databases/models` reads each value under its own name (BUG-184, behaviour)
+
+- **What changed**: fields of a `ModelDBTable` with the same `Order` are used in the order of their names. Before, their
+  order was random at each call.
+- **Who is affected**: a service that calls `SelectOne` or `SelectMany` of a `ModelDBTable` with two fields of the same
+  `Order`, for example when `Order` is not set. The reads of the packages `tables` and `databases` take the names from
+  the result of the database and are not affected.
+- **How to detect it**: a search for `ModelDBField{` without `Order`, and for calls of the two functions.
+- **Before**: a value could be under the name of another column, with no error.
+- **After**: each value is under its own name. `CreateDDL` writes these columns in the order of their names.
+- **Data or deployment steps**: check data that a service saved from such a read. An existing table needs no change.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
