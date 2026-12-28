@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-176: a broadcast on the endpoint that a service keeps reaches no WebSocket client
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. `WSBroadcast` on the endpoint that `NewWSEndPoint`,
+  `NewEndPoint`, `FindEndPoint` or `FindEndPointByURI` returned gives 0, and `WSClients` gives an empty list, while
+  clients are connected. No error and no log line says why. Inside a handler of the endpoint both work.
+- **Cause**: these functions return a copy of the endpoint, and the server uses a copy too. The set of clients was made at
+  its first use (`wsClientSetEnsure`, `api/api_endpoint_websocket.go`), so each copy made its own.
+- **Confirmed**: 2026-12-28, before the fix, with `TestABroadcastReachesTheClientsOfTheServedEndPoint`: the returned and
+  the found endpoint delivered to 0 clients with one client connected.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-176`. The set is made when the endpoint is registered, and at
+  the start of the API for an endpoint that a service adds to `EndPoints` itself. All later copies share it.
+
 ## BUG-175: a WebSocket connection stays open after a panic in its handler
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. When `OnWSMessage`, `OnWSOpen`, `OnWSClose` or `OnWSLoop`

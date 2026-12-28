@@ -123,6 +123,10 @@ release.
   nobody read it. Now: the client gets the end of the connection and can connect again. Affected: a service with a
   WebSocket endpoint whose handler panics. Do: nothing, when the client connects again. Details: MIGRATION.md,
   "Unreleased".
+- **BUG-176: a broadcast reaches the WebSocket clients from each copy of the endpoint.** Before: `WSBroadcast` on the
+  endpoint that `NewWSEndPoint` or `FindEndPoint` returned reached nobody. Now: it reaches the connected clients.
+  Affected: a service that calls `WSBroadcast` or `WSClients` outside a handler. Do: remove a way around the fault, if
+  there is one. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

@@ -544,6 +544,7 @@ func openAPIEndPointFromWebSocket(a *DXAPI, ws *DXOpenAPIWebSocketEndPoint, h *D
 		}
 		ep.WSPeriodicInterval = d
 	}
+	ep.wsClientSetEnsure()
 	return ep, nil
 }
 

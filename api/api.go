@@ -534,6 +534,9 @@ func (a *DXAPI) NewEndPoint(title, description, uri, method string, endPointType
 		RequestMaxContentLength: requestMaxContentLength,
 		RateLimitGroupNameId:    rateLimitGroupNameId,
 	}
+	if endPointType == EndPointTypeWS {
+		ae.wsClientSetEnsure()
+	}
 	// A built-in security field declared as a parameter is a definition
 	// error, refused like a duplicate: the service stops before it serves.
 	if err := checkBuiltInSecurityParameters(&ae); err != nil {
@@ -585,6 +588,7 @@ func (a *DXAPI) NewWSEndPoint(title, description, uri, method string,
 		Privileges:           privileges,
 		RateLimitGroupNameId: rateLimitGroupNameId,
 	}
+	ae.wsClientSetEnsure()
 	a.EndPoints = append(a.EndPoints, ae)
 	return &ae
 }
@@ -1047,6 +1051,13 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 			}
 			// If New Relic is not enabled, just call the handler directly
 			handler(w, r)
+		}
+	}
+
+	// The served copies share the clients of the registered endpoint.
+	for i := range a.EndPoints {
+		if a.EndPoints[i].EndPointType == EndPointTypeWS {
+			a.EndPoints[i].wsClientSetEnsure()
 		}
 	}
 

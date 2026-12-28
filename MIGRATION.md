@@ -1886,6 +1886,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   can connect again.
 - **Data or deployment steps**: none. A client that does not connect again after the end of a connection needs that code.
 
+### `api` broadcasts from each copy of a WebSocket endpoint (BUG-176, behaviour)
+
+- **What changed**: all copies of a registered WebSocket endpoint share one set of clients. `WSBroadcast` and `WSClients`
+  work on the endpoint that `NewWSEndPoint`, `NewEndPoint`, `FindEndPoint` or `FindEndPointByURI` returns.
+- **Who is affected**: a service that calls `WSBroadcast` or `WSClients` outside a handler of the endpoint. Inside a
+  handler nothing changes.
+- **How to detect it**: a search for `WSBroadcast(` and `WSClients(` in the service.
+- **Before**: `WSBroadcast` returned 0 and sent nothing, and `WSClients` returned an empty list.
+- **After**: the message goes to the connected clients, and the list holds them.
+- **Data or deployment steps**: none. A service that adds an endpoint to `EndPoints` itself gets the shared set at the
+  start of the API: take the copy after the start. Remove a way around the fault, or a client gets the message twice.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
