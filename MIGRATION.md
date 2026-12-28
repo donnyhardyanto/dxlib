@@ -2234,6 +2234,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: the call works, and its metrics go nowhere until a meter provider is set. `SetupOpenTelemetry` works as before.
 - **Data or deployment steps**: none.
 
+### An empty list gives no rows (BUG-193, behaviour)
+
+- **What changed**: `TableSelectQueryBuilder.InInt64`, `InStrings`, `ArrayContainsAnyInt64`, `ConditionGroup.InInt64`, `InStrings`,
+  `OrInStrings` and the operator `in` of `filter_key_values` add `1=0` for an empty list. The methods of the table builder also
+  check the column name then.
+- **Who is affected**: a service that calls one of these with a list that can be empty, and a page that sends
+  `{"op": "in", "value": []}` to mean "all".
+- **How to detect it**: a search for these names; for each call, whether the list can be empty and what must happen then.
+- **Before**: `InInt64("branch_id", nil)` gave the rows of every branch.
+- **After**: no rows. To mean "all", leave the call out. In `filter_key_values`, a plain `{"branch_id": []}` still means no filter,
+  and `not_in` with an empty list excludes nothing.
+- **Data or deployment steps**: none. A service that limited rows by such a list may have shown too many: check it.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

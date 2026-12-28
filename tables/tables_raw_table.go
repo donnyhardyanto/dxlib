@@ -822,7 +822,11 @@ func (t *DXRawTable) applyOperatorFilter(
 		qb.Ne(fieldName, value)
 
 	case "in":
-		qb.EqOrIn(fieldName, value) // Already handles IN with params
+		if list, ok := value.([]any); ok && len(list) == 0 {
+			qb.And("1=0") // no value, so no row; EqOrIn would add no condition
+		} else {
+			qb.EqOrIn(fieldName, value) // Already handles IN with params
+		}
 
 	case "not_in":
 		qb.NotIn(fieldName, value)

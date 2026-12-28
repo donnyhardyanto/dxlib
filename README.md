@@ -216,6 +216,9 @@ release.
 - **BUG-192: OpenTelemetry on without its setup does not panic.** Before: a program with `OTEL_EXPORTER_OTLP_ENDPOINT` set
   that does not call `SetupOpenTelemetry` stopped at its first query or HTTP call. Now: it works, with no metrics. Affected:
   tools that do not use `app`. Do: nothing. Details: MIGRATION.md, "Unreleased".
+- **BUG-193: an empty list of allowed values gives no rows. Breaking.** Before: `InInt64`, `InStrings`, `ArrayContainsAnyInt64`,
+  the same of `ConditionGroup` and the filter operator `in` gave every row for an empty list. Now: none. Affected: a call with
+  a list that can be empty. Do: to mean "all", leave the call out. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

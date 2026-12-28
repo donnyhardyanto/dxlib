@@ -118,7 +118,9 @@ func (tqb *TableSelectQueryBuilder) Eq(fieldName string, value any) *TableSelect
 	return tqb
 }
 
-// EqOrIn adds field = value for single values, or field IN (values) for arrays
+// EqOrIn adds field = value for single values, or field IN (values) for arrays.
+// It serves the plain value of a request filter, where an empty array means that
+// nothing was selected: it adds no condition.
 func (tqb *TableSelectQueryBuilder) EqOrIn(fieldName string, value any) *TableSelectQueryBuilder {
 	tqb.CheckFieldExist(fieldName)
 	if tqb.Error != nil {
@@ -284,13 +286,15 @@ func (tqb *TableSelectQueryBuilder) In(fieldName string, values any) *TableSelec
 	return tqb
 }
 
-// InInt64 adds field IN (values) for int64 slice with field validation
+// InInt64 adds field IN (values) for int64 slice with field validation. An
+// empty slice gives no rows (BUG-193).
 func (tqb *TableSelectQueryBuilder) InInt64(fieldName string, values []int64) *TableSelectQueryBuilder {
-	if len(values) == 0 {
-		return tqb
-	}
 	tqb.CheckFieldExist(fieldName)
 	if tqb.Error != nil {
+		return tqb
+	}
+	if len(values) == 0 {
+		tqb.Conditions = append(tqb.Conditions, "1=0") // no value, so no row
 		return tqb
 	}
 	var strVals []string
@@ -301,13 +305,15 @@ func (tqb *TableSelectQueryBuilder) InInt64(fieldName string, values []int64) *T
 	return tqb
 }
 
-// InStrings adds field IN (values) for string slice with field validation
+// InStrings adds field IN (values) for string slice with field validation. An
+// empty slice gives no rows (BUG-193).
 func (tqb *TableSelectQueryBuilder) InStrings(fieldName string, values []string) *TableSelectQueryBuilder {
-	if len(values) == 0 {
-		return tqb
-	}
 	tqb.CheckFieldExist(fieldName)
 	if tqb.Error != nil {
+		return tqb
+	}
+	if len(values) == 0 {
+		tqb.Conditions = append(tqb.Conditions, "1=0") // no value, so no row
 		return tqb
 	}
 	// Each value is bound, never written into the statement.
@@ -541,17 +547,18 @@ func (tqb *TableSelectQueryBuilder) NotIn(fieldName string, values any) *TableSe
 }
 
 // ArrayContainsAnyInt64 adds a condition that checks whether an array-typed column
-// contains any of the given int64 values.
+// contains any of the given int64 values. No values give no rows (BUG-193).
 //
 // PostgreSQL: uses native array operators (= ANY or &&)
 // MariaDB / MySQL: uses JSON_CONTAINS with a JSON array literal
 // SQL Server / Oracle: falls back to LIKE-based membership check on the serialised JSON string
 func (tqb *TableSelectQueryBuilder) ArrayContainsAnyInt64(fieldName string, values []int64) *TableSelectQueryBuilder {
-	if len(values) == 0 {
-		return tqb
-	}
 	tqb.CheckFieldExist(fieldName)
 	if tqb.Error != nil {
+		return tqb
+	}
+	if len(values) == 0 {
+		tqb.Conditions = append(tqb.Conditions, "1=0") // no value, so no row
 		return tqb
 	}
 	var strVals []string

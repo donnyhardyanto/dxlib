@@ -74,6 +74,18 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-193: an empty list of allowed values gives every row
+
+- **Reported**: 2026-12-28, found by reading `tables` line by line. `InInt64`, `InStrings` and `ArrayContainsAnyInt64` of the table
+  query builder, `InInt64`, `InStrings` and `OrInStrings` of `ConditionGroup`, and the filter operator `in` add no condition for
+  an empty list. A service that limits the rows to a list of allowed ids then shows every row to a user with none.
+- **Cause**: each of them returned early for an empty list. `In`, `BuildInClause` and `SQLBuildWhereInClauseStringsFor` (BUG-024)
+  give `1=0`.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAnEmptyListOfInGivesNoRows`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-193`. All of them give `1=0`. A plain empty list in
+  `filter_key_values` still means that nothing was selected, and `not_in` with an empty list excludes nothing:
+  `TestAnEmptyListThatExcludesNothing`.
+
 ## BUG-192: with OpenTelemetry on and its setup not called, each database, Redis or HTTP call panics
 
 - **Reported**: 2026-12-28, found by reading `redis`, `databases` and `api` line by line. `OTEL_EXPORTER_OTLP_ENDPOINT` turns

@@ -31,8 +31,10 @@ func (cg *ConditionGroup) nextParam(hint string) string {
 }
 
 // InInt64 adds field IN (1, 2, 3) — literal integers, no named params needed.
+// No values: a condition that is always false.
 func (cg *ConditionGroup) InInt64(field string, values []int64) *ConditionGroup {
 	if len(values) == 0 {
+		cg.Conditions = append(cg.Conditions, "1=0") // no value, so no row
 		return cg
 	}
 	var parts []string
@@ -44,8 +46,10 @@ func (cg *ConditionGroup) InInt64(field string, values []int64) *ConditionGroup 
 }
 
 // InStrings adds field IN (:param0, :param1, ...) with named parameters.
+// No values: a condition that is always false.
 func (cg *ConditionGroup) InStrings(field string, values []string) *ConditionGroup {
 	if len(values) == 0 {
+		cg.Conditions = append(cg.Conditions, "1=0") // no value, so no row
 		return cg
 	}
 	var paramRefs []string
@@ -59,8 +63,13 @@ func (cg *ConditionGroup) InStrings(field string, values []string) *ConditionGro
 }
 
 // OrInStrings adds (f1 IN (:p0,:p1) OR f2 IN (:p0,:p1)) with shared named parameters.
+// No values: a condition that is always false.
 func (cg *ConditionGroup) OrInStrings(fields []string, values []string) *ConditionGroup {
-	if len(values) == 0 || len(fields) == 0 {
+	if len(fields) == 0 {
+		return cg
+	}
+	if len(values) == 0 {
+		cg.Conditions = append(cg.Conditions, "1=0") // no value, so no row
 		return cg
 	}
 	var paramRefs []string
