@@ -560,11 +560,9 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_GET_PRE_KEY_INDEX:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_GET_PRE_KEY_INDEX")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
-
-		aepr.ResponseStatusCode = statusCode
 
 		payLoadStatusCodeAsBytes := make([]byte, 8)
 		// --- BIG-ENDIAN ---
@@ -576,7 +574,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_NEW_LV_PAYLOAD_STATUS_CODE:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_NEW_LV_PAYLOAD_STATUS_CODE")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -584,7 +582,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_MARSHAL_PAYLOAD_HEADER_AS_BYTES:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_MARSHAL_PAYLOAD_HEADER_AS_BYTES")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 		payLoadHeaderAsBase64 := base64.StdEncoding.EncodeToString(payLoadHeaderAsBytes)
@@ -593,7 +591,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_NEW_LV_PAYLOAD_HEADER:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_NEW_LV_PAYLOAD_HEADER")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -603,7 +601,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_NEW_LV_PAYLOAD_BODY:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_NEW_LV_PAYLOAD_BODY")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -611,21 +609,21 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_GET_ED_B0_PRIVATE_KEY_AS_BYTES:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_GET_ED_B0_PRIVATE_KEY_AS_BYTES")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 		sharedKey2AsBytes, err := utils.GetBytesFromKV(aepr.EncryptionParameters, "SHARED_KEY_2_AS_BYTES")
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_GET_SHARED_KEY_2_AS_BYTES:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_GET_SHARED_KEY_2_AS_BYTES")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
 		if OnE2EEPrekeyPack == nil {
 			aepr.Log.Errorf(err, "NOT_IMPLEMENTED:OnE2EEPrekeyPack_IS_NIL:%v", aepr.EndPoint.EndPointType)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusUnprocessableEntity, "OnE2EEPrekeyPack_IS_NIL")
-			responseWriter.WriteHeader(http.StatusUnprocessableEntity)
+			aepr.answerPackFailure(responseWriter, http.StatusUnprocessableEntity)
 			return
 		}
 
@@ -633,7 +631,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_PACKLVPAYLOAD:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "ERROR_PACKLVPAYLOAD")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -711,7 +709,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if OnE2EEV3Pack == nil {
 			aepr.Log.Errorf(nil, "NOT_IMPLEMENTED:OnE2EEV3Pack_IS_NIL:%v", aepr.EndPoint.EndPointType)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusUnprocessableEntity, "OnE2EEV3Pack_IS_NIL")
-			responseWriter.WriteHeader(http.StatusUnprocessableEntity)
+			aepr.answerPackFailure(responseWriter, http.StatusUnprocessableEntity)
 			return
 		}
 
@@ -724,7 +722,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V3_ERROR_NEW_LV_PAYLOAD_STATUS_CODE:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V3_ERROR_NEW_LV_PAYLOAD_STATUS_CODE")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -732,21 +730,21 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V3_ERROR_MARSHAL_PAYLOAD_HEADER_AS_BYTES:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V3_ERROR_MARSHAL_PAYLOAD_HEADER_AS_BYTES")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 		lvPayLoadHeaderV3, err := lv.NewLV([]byte(base64.StdEncoding.EncodeToString(payLoadHeaderAsBytesV3)))
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V3_ERROR_NEW_LV_PAYLOAD_HEADER:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V3_ERROR_NEW_LV_PAYLOAD_HEADER")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 		lvPayLoadBodyV3, err := lv.NewLV([]byte(base64.StdEncoding.EncodeToString(bodyAsBytes)))
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V3_ERROR_NEW_LV_PAYLOAD_BODY:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V3_ERROR_NEW_LV_PAYLOAD_BODY")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -754,7 +752,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V3_ERROR_PACK:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V3_ERROR_PACK")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -814,7 +812,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if OnE2EEV4Pack == nil {
 			aepr.Log.Errorf(nil, "NOT_IMPLEMENTED:OnE2EEV4Pack_IS_NIL:%v", aepr.EndPoint.EndPointType)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusUnprocessableEntity, "OnE2EEV4Pack_IS_NIL")
-			responseWriter.WriteHeader(http.StatusUnprocessableEntity)
+			aepr.answerPackFailure(responseWriter, http.StatusUnprocessableEntity)
 			return
 		}
 
@@ -825,7 +823,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V4_ERROR_NEW_LVLE_PAYLOAD_STATUS_CODE:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V4_ERROR_NEW_LVLE_PAYLOAD_STATUS_CODE")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -833,21 +831,21 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V4_ERROR_MARSHAL_PAYLOAD_HEADER_AS_BYTES:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V4_ERROR_MARSHAL_PAYLOAD_HEADER_AS_BYTES")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 		lvPayLoadHeaderV4, err := lv.NewLVLE([]byte(base64.StdEncoding.EncodeToString(payLoadHeaderAsBytesV4)))
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V4_ERROR_NEW_LVLE_PAYLOAD_HEADER:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V4_ERROR_NEW_LVLE_PAYLOAD_HEADER")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 		lvPayLoadBodyV4, err := lv.NewLVLE([]byte(base64.StdEncoding.EncodeToString(bodyAsBytes)))
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V4_ERROR_NEW_LVLE_PAYLOAD_BODY:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V4_ERROR_NEW_LVLE_PAYLOAD_BODY")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -855,7 +853,7 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		if err != nil {
 			aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:V4_ERROR_PACK:%+v\n", err)
 			aepr.logResponseTrace("response_write_end", responseWriteStartTime, http.StatusBadRequest, "V4_ERROR_PACK")
-			responseWriter.WriteHeader(http.StatusBadRequest)
+			aepr.answerPackFailure(responseWriter, http.StatusBadRequest)
 			return
 		}
 
@@ -912,6 +910,15 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsBytes(statusCode int, header ma
 		aepr.logResponseTrace("response_write_end", responseWriteStartTime, statusCode, "")
 	}
 	return
+}
+
+// answerPackFailure answers a response that could not be encrypted: the status
+// alone. It counts as the answer of the request, so nothing runs or writes
+// after it: a handler does not run for a caller whose refusal was not packed.
+func (aepr *DXAPIEndPointRequest) answerPackFailure(w http.ResponseWriter, statusCode int) {
+	aepr.ResponseHeaderSent = true
+	aepr.ResponseStatusCode = statusCode
+	w.WriteHeader(statusCode)
 }
 
 func (aepr *DXAPIEndPointRequest) NewAPIEndPointRequestParameter(aepp DXAPIEndPointParameter) *DXAPIEndPointRequestParameterValue {

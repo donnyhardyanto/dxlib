@@ -102,6 +102,11 @@ release.
   text.** Before: with OpenTelemetry on, the status was the text of the error, with the URL and what the server wrote.
   Now: `vault READ: <reason>`, with the HTTP status. The returned error does not change. Affected: an alert or a search on
   the old text. Do: change the rule. Details: MIGRATION.md, "Unreleased".
+- **BUG-172: an encrypted answer of `api` that cannot be encrypted ends the request.** Before: on an endpoint with end to
+  end encryption, the handler ran for a caller that a middleware had refused, when that refusal could not be encrypted,
+  and the audit log got the status 0 or 200. Now: the handler does not run, and the audit log gets 400 or 422. The caller
+  gets the same status as before. Affected: a service with an endpoint of type `EndToEndEncryptionV2`, `V3` or `V4`. Do:
+  look for `ERROR_PACK` in the old logs, and check what those requests changed. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

@@ -2,6 +2,21 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-172: the handler runs for a refused caller when the refusal cannot be encrypted
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. On an endpoint of type `EndToEndEncryptionV2`, `V3` or
+  `V4`, a middleware writes a refusal (for example 401 `SESSION_EXPIRED`) and returns no error. When that answer cannot be
+  encrypted, or its pack hook is not set, the caller gets an empty 400 or 422 and the handler runs all the same, so its
+  data changes are done for a caller that was refused. The audit log gets the status 0 or 200.
+- **Cause**: the failure exits of `WriteResponseAsBytes` (`api/api_endpoint_request.go`) sent the status and did not set
+  `ResponseHeaderSent` and `ResponseStatusCode`. The route handler reads the first one to know that a middleware has
+  answered.
+- **Confirmed**: 2026-12-28, with `TestAnEncryptedRefusalThatCannotBePackedStillStopsTheHandler` at the commit before the
+  fix: the handler ran once in each of the 6 cases (3 endpoint types; the hook fails, the hook is not set).
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-172`. A failed encryption counts as the answer of the request:
+  each of these exits goes through `answerPackFailure`, which records the answer and its status. The caller gets the same
+  status as before.
+
 ## BUG-171: `secure_memory` waits for ever when the process reaches its limit of locked memory
 
 - **Reported**: 2026-12-27, found in the review of BUG-164's fix. When the process has almost no locked memory left

@@ -1815,6 +1815,25 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: spans that the collector stored before the update can have the text of the server. Delete
   these spans when that text is private and more people can read the traces than the logs.
 
+### An encrypted answer of `api` that cannot be encrypted ends the request (BUG-172, behaviour, security)
+
+- **What changed**: on an endpoint of type `EndPointTypeHTTPEndToEndEncryptionV2`, `V3` or `V4`, when an answer cannot be
+  encrypted, or the hook that does it (`OnE2EEPrekeyPack`, `OnE2EEV3Pack`, `OnE2EEV4Pack`) is not set, `ResponseHeaderSent`
+  is true and `ResponseStatusCode` is the status that was sent. So the handler does not run after a middleware whose
+  refusal could not be encrypted, a second answer is not written, and `OnAuditLogEnd` gets 400 or 422. Before, the handler
+  ran and changed data for the refused caller, and `OnAuditLogEnd` got 0 or 200. The caller gets the same status as before,
+  without a body.
+- **Who is affected**: a service with such an endpoint, at the moment an answer cannot be encrypted. Not affected: an
+  endpoint of another type, and an answer that is encrypted.
+- **How to detect it**: `grep -rn 'EndToEndEncryptionV[234]' --include='*.go' .` in the consumer. In the logs of the old
+  version: `ERROR_PACKLVPAYLOAD`, `V3_ERROR_PACK`, `V4_ERROR_PACK`, or `OnE2EE...Pack_IS_NIL`, and for the same request a
+  start of the handler.
+- **Before**: a middleware wrote 401 and returned `nil`, the pack hook failed, the caller got an empty 400, and
+  `OnExecute` ran.
+- **After**: the same, and `OnExecute` does not run.
+- **Data or deployment steps**: none for the update. When the old logs have one of the texts above, check the data that
+  the endpoint changed in that request.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
