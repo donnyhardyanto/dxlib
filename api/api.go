@@ -783,7 +783,7 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 
 	// WebSocket endpoints bypass PreProcessRequest entirely
 	if p.EndPointType == EndPointTypeWS {
-		a.handleWebSocket(w, r, aepr)
+		err = a.handleWebSocket(w, r, aepr)
 		return
 	}
 
@@ -856,20 +856,7 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 			LogExecutionTrace(requestContext, fmt.Sprintf("middleware_%d_end", i), aepr.Id, p.Uri, r.Method, middlewareItemStartTime, http.StatusBadRequest, err.Error())
 			LogExecutionTrace(requestContext, "middleware_end", aepr.Id, p.Uri, r.Method, middlewareStartTime, http.StatusBadRequest, err.Error())
 
-			// Always log full error + request dump (including decrypted body), even if response already sent
-			requestDump, err2 := aepr.RequestDumpAsString()
-			if err2 != nil {
-				requestDump = "REQUEST_DUMP_ERROR"
-			}
-			decryptedDump := "\n\n" + aepr.DecryptedRequestDumpAsString()
-			aepr.Log.Errorf(err, "MIDDLEWARE_ERROR:%+v\nRaw Request:\n%s%s", err, requestDump, decryptedDump)
-			if aepr.ResponseHeaderSent {
-				return
-			}
-			// Answer with the cause and the error_log reference for correlation
-			aepr.writeErrorAnswer(http.StatusBadRequest, "MIDDLEWARE_ERROR",
-				aepr.operationName(fmt.Sprintf("running middleware %d of %d for", i+1, len(p.Middlewares))), err,
-				"the request was refused before it reached the endpoint; correct it as the cause says (a session or permission check names what is missing) and send it again", true)
+			aepr.answerMiddlewareError(i, len(p.Middlewares), err)
 			return
 		}
 
@@ -935,6 +922,21 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 		}
 	}
 	return
+}
+
+// answerMiddlewareError logs the error of middleware index of count with the
+// request dump, also when the middleware has answered itself, and answers 400
+// with the cause and the error_log reference when it has not.
+func (aepr *DXAPIEndPointRequest) answerMiddlewareError(index, count int, err error) {
+	requestDump, err2 := aepr.RequestDumpAsString()
+	if err2 != nil {
+		requestDump = "REQUEST_DUMP_ERROR"
+	}
+	decryptedDump := "\n\n" + aepr.DecryptedRequestDumpAsString()
+	aepr.Log.Errorf(err, "MIDDLEWARE_ERROR:%+v\nRaw Request:\n%s%s", err, requestDump, decryptedDump)
+	aepr.writeErrorAnswer(http.StatusBadRequest, "MIDDLEWARE_ERROR",
+		aepr.operationName(fmt.Sprintf("running middleware %d of %d for", index+1, count)), err,
+		"the request was refused before it reached the endpoint; correct it as the cause says (a session or permission check names what is missing) and send it again", true)
 }
 
 func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {

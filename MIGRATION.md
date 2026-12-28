@@ -1856,6 +1856,24 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: the logs that the old version wrote can have passwords and tokens. Delete them or limit
   who reads them. Change a token or key of another service that was in the Debug log.
 
+### A WebSocket endpoint of `api` answers and logs a refusal (BUG-174, behaviour)
+
+- **What changed**: on an endpoint of type `EndPointTypeWS`:
+  1. An error that a middleware returns is logged as `MIDDLEWARE_ERROR` and answered with 400. An error of `OnExecute` is
+     logged as `EXECUTE_ERROR` and answered with 500. A `*DXAPIError` and a domain error are answered with their own
+     status and body. When the middleware or `OnExecute` wrote an answer, that answer stays, and the error is logged.
+  2. `EffectiveRequestHeader` has the headers of the request before the first middleware runs.
+  3. `OnAuditLogEnd` gets 101 for an opened WebSocket and the status of the answer for a failed handshake, such as 400.
+- **Who is affected**: a service with a WebSocket endpoint. A client that took an empty 200 as the sign of a refusal gets
+  400 or 500. A middleware that reads `EffectiveRequestHeader` refused each caller and now accepts those with a good
+  header. A report on the audit log finds 101 and 400 where it had 0. An alert on errors in the log can fire more.
+- **How to detect it**: `grep -rnE 'NewWSEndPoint|EndPointTypeWS|OnWSLoop|OnWSMessage' --include='*.go' .` in the consumer,
+  and a search for the status 0 in the reports on the audit log.
+- **Before**: the session check returned an error, and the client got an empty 200.
+- **After**: the client gets 400 with `MIDDLEWARE_ERROR`, the cause and the `error_log_ref`.
+- **Data or deployment steps**: none. An API whose callers must not see the cause of a 500 sets
+  `omit-server-error-cause`; the cause of a 400 is always in the answer.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

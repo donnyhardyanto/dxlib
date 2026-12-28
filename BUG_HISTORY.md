@@ -2,6 +2,22 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-174: a WebSocket endpoint hides the reason of a refusal and gives its checks no headers
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. On an endpoint of type `EndPointTypeWS`:
+  1. When a middleware or `OnExecute` returns an error and wrote no answer, the caller gets an empty 200 and the log has
+     no line. The WebSocket is not opened.
+  2. `EffectiveRequestHeader` is empty while the middlewares run. A session check that reads `Authorization` there, as it
+     does for an HTTP endpoint, refuses each caller.
+  3. The audit log gets the status 0 for an opened WebSocket and for a call that is no WebSocket handshake.
+- **Cause**: `handleWebSocket` (`api/api_endpoint_websocket.go`) runs in place of the steps of an HTTP endpoint. It dropped
+  the errors, did not fill the headers and did not record the status of the upgrade.
+- **Confirmed**: 2026-12-28, before the fix, with `TestAWebSocketRefusalIsAnsweredAndLogged`,
+  `TestAWebSocketMiddlewareSeesTheRequestHeaders` and `TestAFailedWebSocketUpgradeIsRecordedWithItsStatus`.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-174`. The errors are logged and answered as those of an HTTP
+  endpoint, the headers are filled before the middlewares, and the status of the upgrade is recorded: 101, or the
+  status of the refusal.
+
 ## BUG-173: `api` writes passwords and tokens in refusals, in the log of outbound calls and in request dumps
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. Three places write a secret as it was sent:

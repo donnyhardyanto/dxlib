@@ -892,6 +892,8 @@ Which websites may call: `cors-allowed-origins` in the API's configuration besid
 
 The check trusts `Host`: a proxy that sends another `Host` than the browser did makes the service's own page a strange one, so add that website to the list; and a service that must refuse a `Host` name it does not know does it in `OuterMiddleware`. A raw handler that upgrades by itself is not checked.
 
+Before the upgrade, the middlewares and `OnExecute` of a WebSocket endpoint run as those of an HTTP endpoint do: they find the headers in `EffectiveRequestHeader`, and an error they return is logged and answered (400 for a middleware, 500 for `OnExecute`, or the status of a `*DXAPIError` or a domain error). The audit log gets 101 for an opened WebSocket, and the status of the answer for one that was not opened.
+
 An endpoint may not declare a built-in security field (`base.BuiltInSecurityFields`: `is_deleted`,
 `created_at`, `last_modified_at`, `created_by_user_id`, `created_by_user_nameid`, `last_modified_by_user_id`,
 `last_modified_by_user_nameid`, compared without case) as a parameter, at any depth: top level, a child in

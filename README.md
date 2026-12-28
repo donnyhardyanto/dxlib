@@ -113,6 +113,12 @@ release.
   a credential is `***REDACTED***`, and an outbound body that is not JSON or a form is written as its size and type.
   Affected: a test, an alert or a search on the old texts; stored logs, which can have secrets. Do: delete the old logs or
   limit who reads them, and change a token that was logged. Details: MIGRATION.md, "Unreleased".
+- **BUG-174: a WebSocket endpoint of `api` answers and logs a refusal. Breaking for a client that takes an empty 200 as a
+  refusal.** Before: an error of a middleware or of `OnExecute` gave an empty 200 and no log line, the middlewares found
+  no headers in `EffectiveRequestHeader`, and the audit log got the status 0. Now: the caller gets 400 or 500 with the
+  cause, the error is in the log, the headers are there, and the audit log gets 101 or the real status. Affected: a
+  service with a WebSocket endpoint. Do: check the clients and the reports on the audit log. Details: MIGRATION.md,
+  "Unreleased".
 
 ### Next release after v1.139.0
 

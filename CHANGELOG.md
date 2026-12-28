@@ -132,6 +132,11 @@ that follows turns this heading into its own version heading.
   `HTTPClientDoBodyAsJSONString`, `HTTPClient`, `HTTPClient2`, `ProxyHTTPAPIClient`), and the dump of a request whose JSON
   body is a text outside an object. The Debug lines of an outbound call have only the size and type of a body that is
   not JSON or a form, for example XML. The handler, the called service and the status codes see no change (BUG-173).
+- **BREAKING** (behaviour): a WebSocket endpoint of `api` logs and answers an error of a middleware (400) or of `OnExecute`
+  (500) as an HTTP endpoint does; a `*DXAPIError` and a domain error keep their own status. Before, the caller got an
+  empty 200 and the log had no line. The middlewares find the headers of the request in `EffectiveRequestHeader`, which
+  was empty, so a session check that reads `Authorization` there now accepts a good session. The audit log gets 101 for
+  an opened WebSocket and the real status for a failed handshake, in place of 0 (BUG-174).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

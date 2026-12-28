@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/donnyhardyanto/dxlib/errors"
+	utilsHttp "github.com/donnyhardyanto/dxlib/utils/http"
 	websocket "github.com/donnyhardyanto/dxlib/websocket/gorillaws"
 	"github.com/google/uuid"
 )
@@ -88,43 +89,65 @@ func (a *DXAPI) warnWebSocketOriginNotChecked() {
 
 // handleWebSocket checks which website asks, upgrades the HTTP connection to
 // WebSocket and delegates to the endpoint's OnWSLoop. Called from routeHandler
-// when EndPointType == EndPointTypeWS.
-func (a *DXAPI) handleWebSocket(w http.ResponseWriter, r *http.Request, aepr *DXAPIEndPointRequest) {
+// when EndPointType == EndPointTypeWS. The error it returns is logged and
+// answered already; it is for the trace of the route.
+func (a *DXAPI) handleWebSocket(w http.ResponseWriter, r *http.Request, aepr *DXAPIEndPointRequest) error {
 	p := aepr.EndPoint
 
 	// First of all, so a strange page never reaches the sign-in.
 	if !a.webSocketOriginAllowed(r) {
 		a.refuseWebSocketOrigin(r, aepr)
-		return
+		return nil
+	}
+
+	// A middleware reads the headers here, as it does for an HTTP endpoint.
+	if aepr.EffectiveRequestHeader == nil {
+		aepr.EffectiveRequestHeader = utilsHttp.HeaderToMapStringString(r.Header)
 	}
 
 	// Run middlewares (auth, rate limit, etc.) before upgrading
-	for _, mw := range p.Middlewares {
+	for i, mw := range p.Middlewares {
 		if err := mw(aepr); err != nil {
-			return
+			aepr.answerMiddlewareError(i, len(p.Middlewares), err)
+			return err
 		}
 		if aepr.ResponseHeaderSent {
-			return
+			return nil
 		}
 	}
 
 	// Optional pre-upgrade hook — useful for token validation before upgrading
 	if p.OnExecute != nil {
 		if err := p.OnExecute(aepr); err != nil {
-			return
+			var domainErr DXAPIDomainError
+			if errors.As(err, &domainErr) {
+				aepr.WriteResponseAsDomainError(domainErr)
+				return nil
+			}
+			aepr.WriteResponseAsInternalServerError("EXECUTE_ERROR", err)
+			return err
 		}
 		if aepr.ResponseHeaderSent {
-			return
+			return nil
 		}
 	}
 
 	// Upgrade HTTP → WebSocket
-	conn, err := wsUpgrader.Upgrade(w, r, nil)
+	upgrader := wsUpgrader
+	upgrader.Error = func(w http.ResponseWriter, _ *http.Request, status int, _ error) {
+		// The answer of the upgrader itself, with its status recorded.
+		aepr.ResponseHeaderSent = true
+		aepr.ResponseStatusCode = status
+		w.Header().Set("Sec-Websocket-Version", "13")
+		http.Error(w, http.StatusText(status), status)
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		aepr.Log.Errorf(err, "WS_UPGRADE_FAILED")
-		return
+		return err
 	}
 	aepr.ResponseHeaderSent = true // prevent further HTTP writes
+	aepr.ResponseStatusCode = http.StatusSwitchingProtocols
 
 	client := &DXAPIEndPointWebSocketClient{
 		Id:   uuid.New().String(),
@@ -149,6 +172,7 @@ func (a *DXAPI) handleWebSocket(w http.ResponseWriter, r *http.Request, aepr *DX
 	}
 
 	_ = conn.Close()
+	return nil
 }
 
 // runWSLoop is the lifecycle every WebSocket endpoint would otherwise write for
