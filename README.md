@@ -146,6 +146,9 @@ release.
   `OuterMiddleware` that copies the request, each upload of more than 10 MiB left its files on the disk. Now: they are
   deleted when the request ends. Affected: a service that takes such uploads. Do: delete the old `multipart-*` files in
   the temp folder one time. Details: MIGRATION.md, "Unreleased".
+- **BUG-182: `api` keeps the digits of a number in a `map-string-string` parameter.** Before: 12345678 became
+  `1.2345678e+07`. Now: it becomes `12345678`. Affected: a service with such a parameter whose clients send numbers. Do:
+  correct saved texts with an exponent. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

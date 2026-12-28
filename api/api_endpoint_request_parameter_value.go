@@ -637,9 +637,13 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveValue(nameIdPath string
 		}
 		s := make(map[string]string, len(rawMap))
 		for k, v := range rawMap {
-			if str, ok := v.(string); ok {
-				s[k] = str
-			} else {
+			switch typed := v.(type) {
+			case string:
+				s[k] = typed
+			case float64:
+				// %v writes an exponent from 1e+06 up on a decoded number.
+				s[k] = strconv.FormatFloat(typed, 'f', -1, 64)
+			default:
 				s[k] = fmt.Sprintf("%v", v)
 			}
 		}

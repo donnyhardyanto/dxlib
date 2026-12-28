@@ -157,6 +157,8 @@ that follows turns this heading into its own version heading.
 - Fixed (security, behaviour): `api` deletes the temporary files of a multipart request when the request ends, also when
   OpenTelemetry, New Relic or an `OuterMiddleware` handed on a copy of the request. Before, the files stayed on the
   disk in that case (BUG-181).
+- Fixed (behaviour): a number in a `map-string-string` parameter becomes a text with all its digits. Before, a number from
+  1000000 up got an exponent: 12345678 became `1.2345678e+07` (BUG-182).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

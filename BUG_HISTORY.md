@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-182: a number in a `map-string-string` parameter gets an exponent
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. A client that sends a number in a parameter of the type
+  `map-string-string` gets it changed to a text. The number 12345678 became `1.2345678e+07`, so a service that keeps
+  the text as an id does not find it again. Numbers below 1000000 were correct.
+- **Cause**: `resolveValue` (`api/api_endpoint_request_parameter_value.go`) wrote the decoded float64 with `%v`, which
+  uses an exponent from 1e+06 up and below 1e-04.
+- **Confirmed**: 2026-12-28, before the fix, with `TestMapStringStringKeepsTheDigitsOfANumber`: the value was
+  `map[id:1.2345678e+07 on:true ratio:0.5]`.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-182`. A number is written with its digits and without an
+  exponent. A number above 2^53 - 1 is rounded when the JSON is read, before this code, as it was.
+
 ## BUG-181: the temporary file of a large upload stays on the disk
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. A multipart request with more than 10 MiB of files is

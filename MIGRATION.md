@@ -1959,6 +1959,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: delete the old `multipart-*` files in the temp folder one time, while the service is
   stopped. They can hold private data.
 
+### `api` keeps the digits of a number in a `map-string-string` parameter (BUG-182, behaviour)
+
+- **What changed**: a JSON number in a parameter of the type `map-string-string` becomes a text without an exponent.
+  Texts, `true` and `false` stay as they are.
+- **Who is affected**: a service with such a parameter whose clients send numbers without quotation marks, from 1000000
+  up or between -0.0001 and 0.0001.
+- **How to detect it**: a search for texts such as `1.2345678e+07` in what the service saved from the parameter.
+- **Before**: 12345678 became `1.2345678e+07`.
+- **After**: 12345678 becomes `12345678`.
+- **Data or deployment steps**: correct the saved texts with an exponent, if there are any. A number above
+  9007199254740991 is rounded when the JSON is read, before and after this change: a client sends it as a text.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
