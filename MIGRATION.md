@@ -1924,6 +1924,17 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: none. What the handler saved before its answer failed stays saved, so a client that
   repeats the request after the 500 can save it twice. Correct the value in the service.
 
+### `api` traces and counts a panicked request with status 500 (BUG-179, behaviour)
+
+- **What changed**: after a panic in a handler or a middleware, the `route_end` line of the execution trace, the trace and
+  the metrics `http.server.request.count` and `http.server.request.duration` have the status that the caller got, 500.
+  The `route_end` line has the text of the panic, and the trace is marked as failed.
+- **Who is affected**: a service whose monitor or report counts requests by status.
+- **How to detect it**: a search for `http.status_code` 0 in the metrics, or for `route_end` with status 0 in the log.
+- **Before**: status 0 and no error. The panic was in the log as `PANIC_RECOVERED` only.
+- **After**: status 500 and the error. `PANIC_RECOVERED` is in the log as before.
+- **Data or deployment steps**: none. The number of 500 answers in a monitor can go up; check the limits of its alarms.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

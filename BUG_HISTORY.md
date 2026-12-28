@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-179: a request that panicked is traced and counted with status 0
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. When a handler panics, the caller gets 500, but the
+  `route_end` line of the execution trace and the request metric have status 0, the line has no error, and the trace
+  is not marked as failed. A monitor that counts the answers with 500 does not see the panic.
+- **Cause**: in `routeHandler` (`api/api.go`) the deferred `route_end` step ran before the deferred recovery, which sets
+  the status and the error.
+- **Confirmed**: 2026-12-28, before the fix, with `TestAPanicIsTracedWithItsStatus`: the `route_end` line of a request
+  that got 500 had no status 500 and no text of the panic.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-179`. The recovery runs before `route_end`, and once more after
+  it for a panic in `route_end` itself.
+
 ## BUG-178: an answer that JSON cannot hold gives an empty 200, and a refusal of that kind lets the handler run
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. When the body given to `WriteResponseAsJSON` holds a value

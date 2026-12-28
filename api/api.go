@@ -720,7 +720,7 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 	aepr = p.NewEndPointRequest(requestContext, w, r)
 
 	// Panic recovery - prevents HTTP connection reset on panic
-	defer func() {
+	recoverPanic := func() {
 		if rec := recover(); rec != nil {
 			// Get stack trace
 			stackTrace := string(debug.Stack())
@@ -746,7 +746,9 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 			// Set error for other defer functions
 			err = panicErr
 		}
-	}()
+	}
+	// Runs after route_end, for a panic in route_end itself.
+	defer recoverPanic()
 
 	// TRACE: route_start
 	LogExecutionTrace(requestContext, "route_start", aepr.Id, p.Uri, r.Method, routeStartTime, 0, "")
@@ -784,6 +786,9 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 			}
 		}
 	}()
+	// Runs before route_end, so a panicked request is traced and counted with
+	// the 500 the caller got.
+	defer recoverPanic()
 
 	// WebSocket endpoints bypass PreProcessRequest entirely
 	if p.EndPointType == EndPointTypeWS {

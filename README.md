@@ -134,6 +134,10 @@ release.
   200, and a refusal of that kind let the handler run. Now: 500 with the reason, and an error in the log. Affected: a
   service whose answers can hold such a value. Do: search the log for `ERROR_AT_MARSHAL_JSON` and correct the value.
   Details: MIGRATION.md, "Unreleased".
+- **BUG-179: `api` traces and counts a panicked request with status 500.** Before: the log line `route_end`, the trace and
+  the request metric had status 0. Now: they have the 500 that the caller got, and the line has the text of the panic.
+  Affected: a service whose monitor counts requests by status. Do: check the limits of the alarms. Details:
+  MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 
