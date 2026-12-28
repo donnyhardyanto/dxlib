@@ -193,6 +193,9 @@ that follows turns this heading into its own version heading.
   same time share one attempt and its result. Before, each opened a pool and the others stayed open. A failed attempt
   keeps the pool of before in `Connection` and `PgxPool`; before, both were nil. `Disconnect` closes the pool also after a
   failed ping. `db.IsConnectionError` is true for `sql: database is closed` and `closed pool` (BUG-191).
+- Fixed: with `OTEL_EXPORTER_OTLP_ENDPOINT` set and `SetupOpenTelemetry` not called, a program that uses `databases`, `redis`,
+  `api`, `vault`, `object_storage` or `utils/http/client` no longer panics at its first call. The metric handles of `otel`
+  exist from the start of the program (BUG-192).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

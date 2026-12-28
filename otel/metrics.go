@@ -16,6 +16,15 @@ var (
 	HTTPClientCount     metric.Int64Counter
 )
 
+// The handles are usable from the start: core.IsOtelEnabled can be true in a
+// program that never calls SetupOpenTelemetry, and before the call in one that
+// does. Until a meter provider is set, a recorded value goes nowhere (BUG-192).
+func init() {
+	if err := InitMetrics(); err != nil {
+		panic(err)
+	}
+}
+
 func InitMetrics() error {
 	meter := otel.Meter("dxlib")
 

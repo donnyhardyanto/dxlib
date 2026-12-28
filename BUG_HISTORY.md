@@ -74,6 +74,17 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-192: with OpenTelemetry on and its setup not called, each database, Redis or HTTP call panics
+
+- **Reported**: 2026-12-28, found by reading `redis`, `databases` and `api` line by line. `OTEL_EXPORTER_OTLP_ENDPOINT` turns
+  `core.IsOtelEnabled` on. A program that does not use `app` and does not call `SetupOpenTelemetry` then panics with a nil
+  pointer after its first query, Redis operation, outbound HTTP call, Vault call or request.
+- **Cause**: the metric handles of `otel/metrics.go` were nil until `InitMetrics`, and their users look at `IsOtelEnabled` only.
+- **Confirmed**: 2026-12-29, before the fix, with `TestMetricsCanBeRecordedBeforeSetup` and
+  `TestHTTPClientWithOtelOnAndNoSetup`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-192`. The package makes the handles when the program starts. Until
+  a meter provider is set, a recorded value goes nowhere.
+
 ## BUG-191: a lost connection leaves pools open, and each caller opens its own
 
 - **Reported**: 2026-12-29, found by reading `databases` line by line. After a failed ping, the next use calls `Connect`, which

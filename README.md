@@ -213,6 +213,9 @@ release.
   opened a pool, and the old ones stayed open. Now: one attempt at a time, and the replaced pool is closed. Affected: code
   that keeps `Connection` or `PgxPool` in its own variable. Do: read the field at each use. Details: MIGRATION.md,
   "Unreleased".
+- **BUG-192: OpenTelemetry on without its setup does not panic.** Before: a program with `OTEL_EXPORTER_OTLP_ENDPOINT` set
+  that does not call `SetupOpenTelemetry` stopped at its first query or HTTP call. Now: it works, with no metrics. Affected:
+  tools that do not use `app`. Do: nothing. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

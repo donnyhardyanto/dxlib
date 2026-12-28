@@ -2223,6 +2223,17 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   `OnCannotConnect` can still call `Connect`.
 - **Data or deployment steps**: none.
 
+### The metric handles of `otel` exist from the start (BUG-192, behaviour)
+
+- **What changed**: `otel.HTTPRequestDuration`, `DBQueryDuration` and the other handles are set when the program starts, not only by
+  `InitMetrics`.
+- **Who is affected**: a program with `OTEL_EXPORTER_OTLP_ENDPOINT` set that does not call `SetupOpenTelemetry`. And code that
+  compares a handle with nil to know if the setup was done.
+- **How to detect it**: a search for `otel.` handles compared with `nil`.
+- **Before**: a nil pointer panic at the first query, Redis operation or HTTP call.
+- **After**: the call works, and its metrics go nowhere until a meter provider is set. `SetupOpenTelemetry` works as before.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
