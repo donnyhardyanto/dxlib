@@ -28,7 +28,7 @@ func TestEveryFilterOperatorRefusesAColumnNoListNames(t *testing.T) {
 // every operator, also when the table has no FilterableFieldNames.
 func TestEveryFilterOperatorAcceptsAColumnAListNames(t *testing.T) {
 	values := map[string]any{
-		"eq": "a", "ne": "a", "in": []any{"a"}, "not_in": []any{"a"}, "like": "a", "ilike": "a",
+		"eq": "a", "ne": "a", "in": []any{"a"}, "not_in": []string{"a"}, "like": "a", "ilike": "a",
 		"gt": "a", "gte": "a", "lt": "a", "lte": "a",
 		"between": []any{"a", "b"}, "like_any": []any{"a"},
 		"is_null": nil, "not_null": nil, "not_empty": nil, "not_null_and_not_empty": nil,
