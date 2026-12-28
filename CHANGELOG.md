@@ -146,6 +146,9 @@ that follows turns this heading into its own version heading.
   and `GetParameterValueAsBool` with a default return the error of a mandatory parameter without a value. Before, the
   caller got 422 and the handler got no error. Only a service that makes entries in `ParameterValues` itself is affected.
   The message of a default of the wrong type shows that default (BUG-177).
+- Fixed (security, behaviour): `WriteResponseAsJSON` answers 500 with the reason, and logs an error, when the body holds a
+  value that JSON does not have (NaN, an infinity). Before, the caller got an empty 200, and a middleware that refused a
+  request with such a body let the handler run (BUG-178).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-178: an answer that JSON cannot hold gives an empty 200, and a refusal of that kind lets the handler run
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. When the body given to `WriteResponseAsJSON` holds a value
+  that JSON does not have (NaN, an infinity, a channel), the caller gets an empty 200 and the log has one warning. When
+  a middleware refuses a request with such a body, the handler runs for the refused caller.
+- **Cause**: `WriteResponseAsJSON` (`api/api_endpoint_request.go`) returned after the warning and wrote no answer, so
+  net/http sent its default 200. `ResponseHeaderSent` stayed false, which the route handler reads as "not refused".
+- **Confirmed**: 2026-12-28, before the fix, with `TestAnAnswerThatCannotBeMarshalledIsA500`: the status was 200 with an
+  empty body, and the handler ran after a refusal with 403.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-178`. The failure is logged as an error and answered with 500,
+  `INTERNAL_SERVER_ERROR`, the cause and the `error_log_ref`.
+
 ## BUG-177: a getter hides the error of a missing mandatory parameter
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. `GetParameterValueAsString`,

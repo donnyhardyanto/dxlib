@@ -429,7 +429,11 @@ func (aepr *DXAPIEndPointRequest) WriteResponseAsJSON(statusCode int, header map
 
 	jsonBytes, err = json.Marshal(bodyAsJSON)
 	if err != nil {
-		_ = aepr.Log.WarnAndCreateErrorf("SHOULD_NOT_HAPPEN:ERROR_AT_MARSHAL_JSON=%s", err.Error())
+		// Without an answer the caller would get an empty 200, and a refusal
+		// would let the handler run. The body of this answer holds texts only.
+		aepr.Log.Errorf(err, "SHOULD_NOT_HAPPEN:ERROR_AT_MARSHAL_JSON:status=%d:%v", statusCode, err)
+		aepr.writeErrorAnswer(http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", aepr.operationName("writing the answer of"), errors.Errorf("ERROR_AT_MARSHAL_JSON:%v", err),
+			"the endpoint answered with a value JSON cannot hold; send the error_log_ref to the service's operator", true)
 		return
 	}
 

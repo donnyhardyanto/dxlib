@@ -130,6 +130,10 @@ release.
 - **BUG-177: `api` getters return the error of a missing mandatory parameter.** Before: the caller got 422 and the handler
   got no error, so it went on. Now: the handler gets the error. Affected: only a service that makes entries in
   `ParameterValues` itself. Do: declare a parameter that has a default as optional. Details: MIGRATION.md, "Unreleased".
+- **BUG-178: `api` answers 500 when JSON cannot hold the answer.** Before: NaN or an infinity in an answer gave an empty
+  200, and a refusal of that kind let the handler run. Now: 500 with the reason, and an error in the log. Affected: a
+  service whose answers can hold such a value. Do: search the log for `ERROR_AT_MARSHAL_JSON` and correct the value.
+  Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

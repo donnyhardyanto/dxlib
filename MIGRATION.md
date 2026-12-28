@@ -1911,6 +1911,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: the caller gets 422 and the handler gets the error. A default is for an optional parameter only.
 - **Data or deployment steps**: none.
 
+### `api` answers 500 when JSON cannot hold the answer (BUG-178, behaviour)
+
+- **What changed**: `WriteResponseAsJSON` answers 500 with the reason `INTERNAL_SERVER_ERROR` when its body cannot be
+  written as JSON, whatever status the service gave. The log has an error in place of a warning. The cause is in the
+  answer unless the API sets `omit-server-error-cause`.
+- **Who is affected**: a service whose answer can hold NaN, an infinity or another value that JSON does not have, for
+  example an average of zero rows.
+- **How to detect it**: a search for `ERROR_AT_MARSHAL_JSON` in the log.
+- **Before**: an empty 200. After a refusal by a middleware the handler ran.
+- **After**: a 500 with the reason, and the handler does not run after a refusal.
+- **Data or deployment steps**: none. What the handler saved before its answer failed stays saved, so a client that
+  repeats the request after the 500 can save it twice. Correct the value in the service.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
