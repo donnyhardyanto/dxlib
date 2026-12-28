@@ -107,6 +107,12 @@ release.
   and the audit log got the status 0 or 200. Now: the handler does not run, and the audit log gets 400 or 422. The caller
   gets the same status as before. Affected: a service with an endpoint of type `EndToEndEncryptionV2`, `V3` or `V4`. Do:
   look for `ERROR_PACK` in the old logs, and check what those requests changed. Details: MIGRATION.md, "Unreleased".
+- **BUG-173: `api` masks passwords and tokens in every refusal, in the log of outbound calls and in request dumps.
+  Breaking for a rule that reads those texts.** Before: a refusal of a parameter such as `password` could have its value,
+  in the log and in the answer, and the Debug lines of an outbound call had its query and its bodies as they were. Now:
+  a credential is `***REDACTED***`, and an outbound body that is not JSON or a form is written as its size and type.
+  Affected: a test, an alert or a search on the old texts; stored logs, which can have secrets. Do: delete the old logs or
+  limit who reads them, and change a token that was logged. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

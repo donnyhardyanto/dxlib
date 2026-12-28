@@ -1834,6 +1834,28 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: none for the update. When the old logs have one of the texts above, check the data that
   the endpoint changed in that request.
 
+### `api` masks secrets in refusals, outbound calls and request dumps (BUG-173, behaviour, security)
+
+- **What changed**: a value whose field name is a credential (`password`, `pin`, `otp`, `token` and the other names that
+  `utils.MaskForLog` masks) is `***REDACTED***` in three more places:
+  1. The text of each refusal of a parameter, in the log and in the answer: the check for SQL injection, the formats of an
+     email, a phone number, a tax number, a number, a date and a time, and a wrong JSON type. A parameter with another
+     name keeps its value in the text, so an email address or an amount still shows.
+  2. The Debug lines `Send Request to`, `Request :`, `Response :` and `Response data=` of an outbound call: the query,
+     the URL and the bodies. A JSON body is written again with its keys in order. A body that is not JSON or a form is
+     written as its size and type. The error that `HTTPClientDo` and the functions on it return has the masked URL.
+  3. `RequestDump`: a JSON text or number outside an object is written as `(not dumped: ...)`.
+- **Who is affected**: a program or a person that reads these texts: a test or an alert that compares the text of a
+  refusal of a secret parameter, and a search in the Debug log for an XML or plain text body. Not affected: the values
+  that the handler reads, what the called service gets, the response that the caller of these functions gets, and the
+  status codes.
+- **How to detect it**: `grep -rnE 'HTTPClientDo|HTTPClient2?\(|ProxyHTTPAPIClient' --include='*.go' .` in the consumer,
+  and a search in its tests and alerts for `Possible SQL injection found`, `INVALID_` and `INCOMPATIBLE_TYPE`.
+- **Before**: `Possible SQL injection found [hunter2' OR 1=1 --]` for the parameter `password`.
+- **After**: `Possible SQL injection found [***REDACTED***]`.
+- **Data or deployment steps**: the logs that the old version wrote can have passwords and tokens. Delete them or limit
+  who reads them. Change a token or key of another service that was in the Debug log.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

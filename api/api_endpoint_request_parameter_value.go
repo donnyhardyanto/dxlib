@@ -61,7 +61,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) SetRawValue(rv any, variablePa
 	if aeprpv.Metadata.Type == dxlibTypes.APIParameterTypeJSON {
 		jsonValue, ok := rv.(map[string]interface{})
 		if !ok {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, variablePath, aeprpv.Metadata.Type, utils.TypeAsString(rv), rv)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, variablePath, aeprpv.Metadata.Type, utils.TypeAsString(rv), aeprpv.maskedForMessage(rv))
 		}
 		for _, v := range aeprpv.Metadata.Children {
 			aVariablePath := variablePath + "." + v.NameId
@@ -82,14 +82,14 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) SetRawValue(rv any, variablePa
 	if aeprpv.Metadata.Type == dxlibTypes.APIParameterTypeArrayJSONTemplate {
 		jsonArrayValue, ok := rv.([]any)
 		if !ok {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, variablePath, aeprpv.Metadata.Type, utils.TypeAsString(rv), rv)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, variablePath, aeprpv.Metadata.Type, utils.TypeAsString(rv), aeprpv.maskedForMessage(rv))
 		}
 		for i, j := range jsonArrayValue {
 			aVariablePath := fmt.Sprintf("%s[%d]", variablePath, i)
 
 			jj, ok := j.(map[string]interface{})
 			if !ok {
-				return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, aVariablePath, aeprpv.Metadata.Type, utils.TypeAsString(j), j)
+				return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, aVariablePath, aeprpv.Metadata.Type, utils.TypeAsString(j), aeprpv.maskedForMessage(j))
 			}
 
 			// Create a new object for each array element that will hold all children
@@ -221,10 +221,10 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) rawValueToInt64(nameIdPath str
 	switch val := aeprpv.RawValue.(type) {
 	case float64:
 		if !utils.IfFloatIsInt(val) {
-			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_OUT_OF_RANGE:%s=%v", nameIdPath, val)
+			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_OUT_OF_RANGE:%s=%v", nameIdPath, aeprpv.maskedForMessage(val))
 		}
 		if !jsonNumberHoldsInt64Exactly(val) {
-			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_NOT_EXACT_AS_JSON_NUMBER:%s=%v:SEND_IT_AS_A_DECIMAL_STRING", nameIdPath, val)
+			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_NOT_EXACT_AS_JSON_NUMBER:%s=%v:SEND_IT_AS_A_DECIMAL_STRING", nameIdPath, aeprpv.maskedForMessage(val))
 		}
 		return int64(val), nil
 	case int:
@@ -236,7 +236,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) rawValueToInt64(nameIdPath str
 	case string:
 		v, err := strconv.ParseInt(val, 10, 64)
 		if err != nil {
-			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_INT64_FORMAT:%s=%q", nameIdPath, val)
+			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_INT64_FORMAT:%s=%q", nameIdPath, aeprpv.maskedForMessage(val))
 		}
 		return v, nil
 	default:
@@ -293,7 +293,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) rawValueToInt32(nameIdPath str
 	switch val := aeprpv.RawValue.(type) {
 	case float64:
 		if val != math.Trunc(val) || val < math.MinInt32 || val > math.MaxInt32 {
-			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT32_OUT_OF_RANGE:%s=%v", nameIdPath, val)
+			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT32_OUT_OF_RANGE:%s=%v", nameIdPath, aeprpv.maskedForMessage(val))
 		}
 		v = int64(val)
 	case int:
@@ -305,14 +305,14 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) rawValueToInt32(nameIdPath str
 	case string:
 		p, err := strconv.ParseInt(val, 10, 32)
 		if err != nil {
-			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_INT32_FORMAT:%s=%q", nameIdPath, val)
+			return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_INT32_FORMAT:%s=%q", nameIdPath, aeprpv.maskedForMessage(val))
 		}
 		return int32(p), nil
 	default:
 		return 0, aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, nameIdPath, aeprpv.Metadata.Type, utils.TypeAsString(aeprpv.RawValue), aeprpv.maskedForMessage(aeprpv.RawValue))
 	}
 	if v < math.MinInt32 || v > math.MaxInt32 {
-		return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT32_OUT_OF_RANGE:%s=%v", nameIdPath, v)
+		return 0, aeprpv.Owner.Log.WarnAndCreateErrorf("INT32_OUT_OF_RANGE:%s=%v", nameIdPath, aeprpv.maskedForMessage(v))
 	}
 	return int32(v), nil
 }
@@ -357,11 +357,11 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToMoney(nameIdPath stri
 		return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, nameIdPath, aeprpv.Metadata.Type, utils.TypeAsString(aeprpv.RawValue), aeprpv.maskedForMessage(aeprpv.RawValue))
 	}
 	if !isPlainDecimalString(s) {
-		return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_MONEY_FORMAT:%s=%q", nameIdPath, s)
+		return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_MONEY_FORMAT:%s=%q", nameIdPath, aeprpv.maskedForMessage(s))
 	}
 	d, err := decimal.NewFromString(s)
 	if err != nil {
-		return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_MONEY_FORMAT:%s=%q", nameIdPath, s)
+		return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_MONEY_FORMAT:%s=%q", nameIdPath, aeprpv.maskedForMessage(s))
 	}
 	aeprpv.Value = d
 	return nil
@@ -480,7 +480,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToStringXXX(nameIdPath 
 			return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, nameIdPath, aeprpv.Metadata.Type, utils.TypeAsString(aeprpv.RawValue), aeprpv.maskedForMessage(aeprpv.RawValue))
 		}
 		if security.StringCheckPossibleSQLInjection(s) {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf("Possible SQL injection found [%s]", s)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf("Possible SQL injection found [%s]", aeprpv.maskedForMessage(s))
 		}
 		aeprpv.Value = s
 		return nil
@@ -494,7 +494,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToStringXXX(nameIdPath 
 			return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, nameIdPath, aeprpv.Metadata.Type, utils.TypeAsString(aeprpv.RawValue), aeprpv.maskedForMessage(aeprpv.RawValue))
 		}
 		if security.StringCheckPossibleSQLInjection(s) {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf("Possible SQL injection found [%s]", s)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf("Possible SQL injection found [%s]", aeprpv.maskedForMessage(s))
 		}
 		aeprpv.Value = s
 		return nil
@@ -504,7 +504,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToStringXXX(nameIdPath 
 			return aeprpv.Owner.Log.WarnAndCreateErrorf(ErrorMessageIncompatibleTypeReceived, nameIdPath, aeprpv.Metadata.Type, utils.TypeAsString(aeprpv.RawValue), aeprpv.maskedForMessage(aeprpv.RawValue))
 		}
 		if security.PartSQLStringCheckPossibleSQLInjection(s) {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf("Possible SQL injection found [%s]", s)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf("Possible SQL injection found [%s]", aeprpv.maskedForMessage(s))
 		}
 		aeprpv.Value = s
 		return nil
@@ -544,7 +544,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToStringXXX(nameIdPath 
 		}
 		if s != "" {
 			if !FormatEMailCheckValid(s) {
-				return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_EMAIL_FORMAT:%s", s)
+				return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_EMAIL_FORMAT:%s", aeprpv.maskedForMessage(s))
 			}
 		}
 		aeprpv.Value = s
@@ -556,7 +556,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToStringXXX(nameIdPath 
 		}
 		if s != "" {
 			if !FormatPhoneNumberCheckValid(s) {
-				return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_PHONENUMBER_FORMAT:%s", s)
+				return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_PHONENUMBER_FORMAT:%s", aeprpv.maskedForMessage(s))
 			}
 		}
 		aeprpv.Value = s
@@ -568,7 +568,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveToStringXXX(nameIdPath 
 		}
 		if s != "" {
 			if !FormatNPWPorNIKCheckValid(s) {
-				return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_NPWP_FORMAT:%s", s)
+				return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_NPWP_FORMAT:%s", aeprpv.maskedForMessage(s))
 			}
 		}
 		aeprpv.Value = s
@@ -694,16 +694,16 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveValue(nameIdPath string
 			switch aNumber := v.(type) {
 			case float64:
 				if !utils.IfFloatIsInt(aNumber) {
-					return aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_OUT_OF_RANGE:%s[%d]=%v", nameIdPath, i, aNumber)
+					return aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_OUT_OF_RANGE:%s[%d]=%v", nameIdPath, i, aeprpv.maskedForMessage(aNumber))
 				}
 				if !jsonNumberHoldsInt64Exactly(aNumber) {
-					return aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_NOT_EXACT_AS_JSON_NUMBER:%s[%d]=%v:SEND_IT_AS_A_DECIMAL_STRING", nameIdPath, i, aNumber)
+					return aeprpv.Owner.Log.WarnAndCreateErrorf("INT64_NOT_EXACT_AS_JSON_NUMBER:%s[%d]=%v:SEND_IT_AS_A_DECIMAL_STRING", nameIdPath, i, aeprpv.maskedForMessage(aNumber))
 				}
 				s[i] = int64(aNumber)
 			case string:
 				parsed, err := strconv.ParseInt(aNumber, 10, 64)
 				if err != nil {
-					return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_INT64_FORMAT:%s[%d]=%q", nameIdPath, i, aNumber)
+					return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_INT64_FORMAT:%s[%d]=%q", nameIdPath, i, aeprpv.maskedForMessage(aNumber))
 				}
 				s[i] = parsed
 			default:
@@ -726,7 +726,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveValue(nameIdPath string
 		}
 		t, err := time.Parse(time.RFC3339Nano, s)
 		if err != nil {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_RFC3339NANO_FORMAT:%s", s)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_RFC3339NANO_FORMAT:%s", aeprpv.maskedForMessage(s))
 		}
 		aeprpv.Value = t
 		return nil
@@ -741,7 +741,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveValue(nameIdPath string
 		}
 		t, err := time.Parse(time.DateOnly, s)
 		if err != nil {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_DATE_FROMAT:%s=%s", nameIdPath, s)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_DATE_FROMAT:%s=%s", nameIdPath, aeprpv.maskedForMessage(s))
 		}
 		aeprpv.Value = t
 		return nil
@@ -756,7 +756,7 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) resolveValue(nameIdPath string
 		}
 		t, err := time.Parse(time.TimeOnly, s)
 		if err != nil {
-			return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_TIME_FROMAT:%s=%s", nameIdPath, s)
+			return aeprpv.Owner.Log.WarnAndCreateErrorf("INVALID_TIME_FROMAT:%s=%s", nameIdPath, aeprpv.maskedForMessage(s))
 		}
 		aeprpv.Value = t
 		return nil

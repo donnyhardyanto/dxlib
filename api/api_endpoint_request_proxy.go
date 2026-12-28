@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	neturl "net/url"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/utils"
 	utilsHttp "github.com/donnyhardyanto/dxlib/utils/http"
 	utilsHttpClient "github.com/donnyhardyanto/dxlib/utils/http/client"
@@ -111,7 +114,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters ut
 		request, err = http.NewRequest(method, effectiveUrl, bytes.NewBuffer(parametersAsJSONString))
 	}
 	if err != nil {
-		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", err.Error())
+		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", outboundErrorText(err))
 		return nil, err
 	}
 	if parameters != nil {
@@ -127,7 +130,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters ut
 		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_IN_DUMP_REQUEST:%v", err.Error())
 		return nil, err
 	}
-	aepr.Log.Debugf("Send Request to %s:\n%s\n", effectiveUrl, requestDump)
+	aepr.Log.Debugf("Send Request to %s:\n%s\n", outboundURLForLog(effectiveUrl), requestDump)
 
 	response, err = client.Do(request)
 	if err != nil {
@@ -145,7 +148,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters ut
 		// suppressed HTTPClient2's DIAL_ERROR, ProxyHTTPAPIClient's
 		// PROXY_HTTP_API_CLIENT_ERROR, and any guarded fallback a consumer wrote
 		// around this call.
-		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", err.Error())
+		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", outboundErrorText(err))
 		return nil, err
 	}
 
@@ -166,7 +169,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDoBodyAsJSONString(method, url strin
 	request, err = http.NewRequest(method, effectiveUrl, bytes.NewBuffer([]byte(parametersAsJSONString)))
 
 	if err != nil {
-		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", err.Error())
+		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", outboundErrorText(err))
 		return nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
@@ -185,7 +188,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDoBodyAsJSONString(method, url strin
 	response, err = client.Do(request)
 	if err != nil {
 		utilsHttpClient.LogHandshakeFailure(&aepr.Log, effectiveUrl, err)
-		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", err.Error())
+		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", outboundErrorText(err))
 		return nil, err
 	}
 
@@ -221,7 +224,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClient(method, url string, parameters util
 		return responseStatusCode, nil, err
 	}
 
-	vAsString, err := utilsJson.PrettyPrint(responseAsJSON)
+	vAsString, err := utilsJson.PrettyPrint(utils.MaskForLog(responseAsJSON))
 	if err != nil {
 		aepr.Log.Errorf(err, "Error in make HTTP request %+v", err)
 		return responseStatusCode, nil, err
@@ -263,7 +266,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClient2(method, url string, parameters uti
 		return r.StatusCode, nil, err
 	}
 
-	vAsString, err := utilsJson.PrettyPrint(responseAsJSON)
+	vAsString, err := utilsJson.PrettyPrint(utils.MaskForLog(responseAsJSON))
 	if err != nil {
 		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "SHOULD_NOT_HAPPEN:HTTPCLIENT2-0:ERROR_IN_JSON_PRETTY_PRINT:%v", err.Error())
 		return r.StatusCode, nil, err
@@ -273,17 +276,36 @@ func (aepr *DXAPIEndPointRequest) HTTPClient2(method, url string, parameters uti
 	return r.StatusCode, responseAsJSON, nil
 }
 
+// outboundURLForLog is a URL as a log line or an answer may carry it: each query
+// value masked by its name, and the password of a user part.
+func outboundURLForLog(rawUrl string) string {
+	rawUrl, _, _ = strings.Cut(rawUrl, "#") // a fragment is never sent
+	return userInfoInURL.ReplaceAllString(maskedQueryForLog(rawUrl), "$1:***REDACTED***@")
+}
+
+// outboundErrorText is the text of an outbound call's error. Go repeats the
+// whole URL in it, quoted and with the query; here it is outboundURLForLog's form.
+func outboundErrorText(err error) string {
+	text := err.Error()
+	var urlErr *neturl.Error
+	if errors.As(err, &urlErr) && urlErr.URL != "" {
+		text = strings.ReplaceAll(text, strconv.Quote(urlErr.URL), strconv.Quote(outboundURLForLog(urlErr.URL)))
+	}
+	return text
+}
+
 // outboundRequestDump renders an outbound request for a log the way httputil.DumpRequest does,
 // request line, headers and body, except that a credential header's value is masked (the
-// declared lists and the credential keywords, see utils.WriteHeadersForLog). The body is read
-// and put back, so the request can still be sent.
+// declared lists and the credential keywords, see utils.WriteHeadersForLog), and so are the
+// query and the body (maskedQueryForLog, maskedBodyForLog). The body is read and put back, so
+// the request can still be sent.
 func outboundRequestDump(request *http.Request) (string, error) {
 	var b strings.Builder
 	reqURI := request.URL.RequestURI()
 	if reqURI == "" {
 		reqURI = "/"
 	}
-	fmt.Fprintf(&b, "%s %s HTTP/%d.%d\r\n", request.Method, reqURI, request.ProtoMajor, request.ProtoMinor)
+	fmt.Fprintf(&b, "%s %s HTTP/%d.%d\r\n", request.Method, maskedQueryForLog(reqURI), request.ProtoMajor, request.ProtoMinor)
 	if host := request.Host; host != "" || request.URL != nil {
 		if host == "" {
 			host = request.URL.Host
@@ -299,14 +321,15 @@ func outboundRequestDump(request *http.Request) (string, error) {
 		}
 		_ = request.Body.Close()
 		request.Body = io.NopCloser(bytes.NewReader(body))
-		b.Write(body)
+		b.WriteString(maskedBodyForLog(request.Header.Get("Content-Type"), body, math.MaxInt))
 	}
 	return b.String(), nil
 }
 
 // outboundResponseDump renders an upstream response for a log the way httputil.DumpResponse
 // does, status line, headers and body, with a credential header's value masked (Set-Cookie
-// among them). The body is read and put back, so the caller can still read it.
+// among them) and the body masked (maskedBodyForLog). The body is read and put back, so the
+// caller can still read it.
 func outboundResponseDump(response *http.Response) (string, error) {
 	var b strings.Builder
 	status := response.Status
@@ -318,12 +341,12 @@ func outboundResponseDump(response *http.Response) (string, error) {
 	b.WriteString("\r\n")
 	if response.Body != nil && response.Body != http.NoBody {
 		body, err := io.ReadAll(response.Body)
+		_ = response.Body.Close()
 		if err != nil {
 			return "", err
 		}
-		_ = response.Body.Close()
 		response.Body = io.NopCloser(bytes.NewReader(body))
-		b.Write(body)
+		b.WriteString(maskedBodyForLog(response.Header.Get("Content-Type"), body, math.MaxInt))
 	}
 	return b.String(), nil
 }

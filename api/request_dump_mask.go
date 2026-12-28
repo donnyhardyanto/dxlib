@@ -77,16 +77,7 @@ func maskedBodyForLog(contentType string, body []byte, maxBytes int) string {
 		if err := decoder.Decode(&parsed); err != nil {
 			return fmt.Sprintf("(body not dumped: %d bytes (%s) are not valid JSON: %v; they cannot be masked)", len(body), describeMediaType(mediaType), err)
 		}
-		var masked any
-		switch v := parsed.(type) {
-		case map[string]any:
-			masked = utils.MaskForLog(v)
-		case []any:
-			masked = utils.MaskForLog(utils.JSON{"body": v})["body"]
-		default:
-			masked = v
-		}
-		b, err := json.Marshal(masked)
+		b, err := json.Marshal(maskedJSONValueForLog(parsed))
 		if err != nil {
 			return fmt.Sprintf("(body not dumped: masking %d bytes of JSON failed: %v)", len(body), err)
 		}
@@ -98,6 +89,27 @@ func maskedBodyForLog(contentType string, body []byte, maxBytes int) string {
 		return fmt.Sprintf("%s...(truncated, masked body %d bytes, request body %d bytes)", out[:maxBytes], len(out), len(body))
 	}
 	return out
+}
+
+// maskedJSONValueForLog masks a parsed JSON body: an object by its field names,
+// at every depth, and each element of an array. A text or a number outside an
+// object has no field name to mask it by, so only what it is gets written.
+func maskedJSONValueForLog(v any) any {
+	switch typed := v.(type) {
+	case map[string]any:
+		return utils.MaskForLog(typed)
+	case []any:
+		out := make([]any, len(typed))
+		for i, element := range typed {
+			out[i] = maskedJSONValueForLog(element)
+		}
+		return out
+	case string:
+		return fmt.Sprintf("(not dumped: a text of %d bytes without a field name)", len(typed))
+	case json.Number:
+		return "(not dumped: a number without a field name)"
+	}
+	return v
 }
 
 func describeMediaType(mediaType string) string {
@@ -127,6 +139,10 @@ func (aeprpv *DXAPIEndPointRequestParameterValue) maskName() string {
 // is masked with utils.MaskForAnswer: the debug override that shows raw values
 // in a log never sends a caller's password or token back to them.
 func (aeprpv *DXAPIEndPointRequestParameterValue) maskedForMessage(v any) any {
-	name := aeprpv.maskName()
+	return maskedValueForMessage(aeprpv.maskName(), v)
+}
+
+// maskedValueForMessage is maskedForMessage for a value known by its name only.
+func maskedValueForMessage(name string, v any) any {
 	return utils.MaskForAnswer(utils.JSON{name: v})[name]
 }

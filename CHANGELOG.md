@@ -127,6 +127,11 @@ that follows turns this heading into its own version heading.
   cannot be encrypted, or whose pack hook is not set, is the answer of the request. No later answer and no
   handler follows it, and the audit log gets the real status, 400 or 422. Before, the handler ran for a caller that a
   middleware had refused, and the audit log got 0 or 200. The caller gets the same status as before (BUG-172).
+- **BREAKING** (behaviour, security): `api` masks a password, PIN, OTP, token or key by its field name in the places that
+  still wrote it: each refusal of a parameter, the Debug lines and the errors of an outbound call (`HTTPClientDo`,
+  `HTTPClientDoBodyAsJSONString`, `HTTPClient`, `HTTPClient2`, `ProxyHTTPAPIClient`), and the dump of a request whose JSON
+  body is a text outside an object. The Debug lines of an outbound call have only the size and type of a body that is
+  not JSON or a form, for example XML. The handler, the called service and the status codes see no change (BUG-173).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

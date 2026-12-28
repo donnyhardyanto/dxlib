@@ -2,6 +2,25 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-173: `api` writes passwords and tokens in refusals, in the log of outbound calls and in request dumps
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. Three places write a secret as it was sent:
+  1. A refusal of a parameter named `password`, `pin`, `otp` or `token`, for 15 parameter types. For the check for SQL
+     injection, an email, a phone number, a tax number, a timestamp and a JSON type the value is in the log and in the
+     answer to the caller. For a number, a date and a time it is in the log.
+  2. An outbound call (`HTTPClientDo`, `HTTPClientDoBodyAsJSONString`, `HTTPClient`, `HTTPClient2`,
+     `ProxyHTTPAPIClient`): the Debug lines have the query, the request body and the response body. When the call fails,
+     the error that the service gets, and its log line, have the query. The answer to the caller was masked.
+  3. The dump of a request whose JSON body is a text, or an array of texts, outside an object.
+- **Cause**: the other refusals mask the value by the name of the parameter (`maskedForMessage`); these did not. The dumps
+  of an outbound call masked the headers only. A JSON text outside an object has no field name, and was written.
+- **Confirmed**: 2026-12-28, at the commit before the fix, with `TestARefusalNeverShowsTheValueOfASecretParameter`,
+  `TestAnOutboundCallIsLoggedMasked`, `TestAFailedOutboundCallNeverShowsASecretOfItsURL` and
+  `TestRequestDumpLeavesOutABareJSONValue`.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-173`. The refusals go through `maskedForMessage`. The query,
+  the URL, the body and the error text of an outbound call are masked by field name, and a body that is not JSON or a
+  form is written as its size and type. Of a JSON text or number without a field name, the value is left out.
+
 ## BUG-172: the handler runs for a refused caller when the refusal cannot be encrypted
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. On an endpoint of type `EndToEndEncryptionV2`, `V3` or
