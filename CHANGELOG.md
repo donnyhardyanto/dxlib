@@ -187,6 +187,8 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour): `DXConfiguration.FilterSensitiveData` masks in maps and lists of every type, also in a YAML map with
   number keys. It returns such a map as `map[string]any`, and a list of maps or lists as `[]any`, in place of the typed one.
   Before, a password in them was in the start-up log (BUG-189).
+- Fixed (security): `NewIfNotExistConfiguration` adds the `sensitiveDataKey` of the caller to a configuration that exists
+  already. Before, they had no effect, and the values were in the start-up log (BUG-190).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

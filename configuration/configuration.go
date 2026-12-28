@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/secure_memory"
@@ -62,6 +63,11 @@ func (cm *DXConfigurationManager) NewIfNotExistConfiguration(nameId string, file
 		c := cm.Configurations[nameId]
 		for k, v := range data {
 			(*c.Data)[k] = v
+		}
+		for _, k := range sensitiveDataKey {
+			if !slices.Contains(c.SensitiveDataKey, k) {
+				c.SensitiveDataKey = append(slices.Clip(c.SensitiveDataKey), k)
+			}
 		}
 		return c
 	}

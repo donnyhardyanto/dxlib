@@ -480,7 +480,7 @@ Loads JSON or YAML config files into `map[string]any` structures. Supports dot-p
 | Method | Description |
 |---|---|
 | `NewConfiguration(nameId, filename, fileFormat string, mustExist, mustLoadFile bool, data utils.JSON, sensitiveDataKey []string) *DXConfiguration` | Creates and registers a new config. `data` provides default values; file values override on load. |
-| `NewIfNotExistConfiguration(...)` | Same as `NewConfiguration` but updates existing entry's defaults if nameId already registered. |
+| `NewIfNotExistConfiguration(...)` | Same as `NewConfiguration` but updates existing entry's defaults if nameId already registered, and adds `sensitiveDataKey` to its `SensitiveDataKey`. |
 | `GetConfigurationData(nameId string) (*utils.JSON, error)` | Returns raw data pointer for a registered config. |
 | `Load() error` | Loads all configs with `MustLoadFile=true`. Called by `app` at startup. |
 | `ShowToLog() error` | Calls `ShowToLog()` on every registered config. |

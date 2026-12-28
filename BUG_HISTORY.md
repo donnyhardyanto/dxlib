@@ -74,6 +74,15 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-190: the start-up log shows a value that a second caller names as sensitive
+
+- **Reported**: 2026-12-29, found by reading `configuration` line by line. When a configuration exists already,
+  `NewIfNotExistConfiguration` adds the data of the caller, but its `sensitiveDataKey` has no effect and there is no message.
+  A value with a name that is no credential keyword (`upstream.dsn`) is then readable in the start-up log.
+- **Cause**: the branch for an existing configuration (`configuration/configuration.go`) did not use the parameter.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAnAddedConfigurationKeepsItsSensitiveKeys`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-190`. The names are added to `SensitiveDataKey`, each name once.
+
 ## BUG-189: the start-up log shows a password that is in a typed map or under a number key
 
 - **Reported**: 2026-12-29, found by reading `configuration` line by line. `ShowToLog`, `AsNonSensitiveString` and the log of

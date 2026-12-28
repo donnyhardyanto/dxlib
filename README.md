@@ -206,6 +206,9 @@ release.
 - **BUG-189: the start-up log masks a password in every type of map and list. Breaking.** Before: a password in a
   `map[string]string`, a `[]map[string]any` or a YAML map with number keys was readable. Now: it is masked. Affected: a service
   with a secret in such a map. Do: change a secret that an old log holds. Details: MIGRATION.md, "Unreleased".
+- **BUG-190: the sensitive names of each `NewIfNotExistConfiguration` caller count.** Before: those of a second caller had no
+  effect, and the start-up log showed the values. Now: they are masked. Affected: two callers with one configuration. Do:
+  change a secret that an old log holds. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

@@ -2198,6 +2198,15 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   of plain values keeps its type.
 - **Data or deployment steps**: when an old log holds a secret, change that secret and delete the log.
 
+### `NewIfNotExistConfiguration` keeps the sensitive names of each caller (BUG-190, behaviour)
+
+- **What changed**: when the configuration exists already, the names in `sensitiveDataKey` are added to its `SensitiveDataKey`.
+- **Who is affected**: a service in which two callers add to one configuration, and the second one gives `sensitiveDataKey`.
+- **How to detect it**: a search for `NewIfNotExistConfiguration` with the same `nameId` in more than one place.
+- **Before**: the values of the second caller were in the start-up log.
+- **After**: they are masked as `***REDACTED***`. No other output changes.
+- **Data or deployment steps**: when an old log holds such a value, change that secret and delete the log.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
