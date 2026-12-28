@@ -152,6 +152,8 @@ that follows turns this heading into its own version heading.
 - Fixed (behaviour): a request whose handler panicked has status 500 and the text of the panic in the `route_end` line, and
   status 500 in the trace and in the metric `http.server.request.count`. Before, the status there was 0. The answer to
   the caller is the same (BUG-179).
+- Fixed: `api` logs an error of `OnAuditLogStart`, `OnAuditLogUserIdentified` and `OnAuditLogEnd`, and a failed shutdown of
+  an API. Before, these errors left no line in the log. No request is refused for them, as before (BUG-180).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

@@ -278,16 +278,16 @@ func (am *DXAPIManager) StartAll(errorGroup *errgroup.Group, errorGroupContext c
 	am.stopOnce = sync.Once{}
 	stopRequested := am.stopRequested
 
-	am.ErrorGroup.Go(func() (err error) {
+	am.ErrorGroup.Go(func() error {
 		select {
 		case <-am.ErrorGroupContext.Done():
 		case <-stopRequested:
 		}
 		log.Log.Info("API Manager shutting down... start")
 		for _, v := range am.APIs {
-			vErr := v.StartShutdown()
-			if (err == nil) && (vErr != nil) {
-				err = vErr
+			// Logged and not returned: the group's result is about serving.
+			if err := v.StartShutdown(); err != nil {
+				log.Log.Warnf("API_SHUTDOWN_NOT_COMPLETE:API=%s:ADDRESS=%s:%v: requests that still ran were not waited for", v.NameId, v.Address, err)
 			}
 		}
 		log.Log.Info("API Manager shutting down... done")
@@ -694,8 +694,10 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 	auditLogId := int64(0)
 	auditLogStartTime := time.Now()
 
+	// An error of an audit hook goes to the log and refuses nothing.
+	var auditLogStartErr error
 	if a.OnAuditLogStart != nil {
-		auditLogId, err = a.OnAuditLogStart(requestContext, auditLogId, &DXAPIAuditLogEntry{
+		auditLogId, auditLogStartErr = a.OnAuditLogStart(requestContext, auditLogId, &DXAPIAuditLogEntry{
 			StartTime:    auditLogStartTime,
 			IPAddress:    GetIPAddress(r),
 			PeerIdentity: PeerIdentityFromRequest(r),
@@ -709,15 +711,22 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 		if a.OnAuditLogEnd != nil {
 			auditCtx, auditCancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer auditCancel()
-			_, err = a.OnAuditLogEnd(auditCtx, auditLogId, &DXAPIAuditLogEntry{
+			_, auditErr := a.OnAuditLogEnd(auditCtx, auditLogId, &DXAPIAuditLogEntry{
 				StartTime:  auditLogStartTime,
 				EndTime:    time.Now(),
 				StatusCode: aepr.ResponseStatusCode,
 			})
+			if auditErr != nil {
+				aepr.Log.Errorf(auditErr, "AUDIT_LOG_END_ERROR:%s %s:audit_log_id=%d:%v", r.Method, p.Uri, auditLogId, auditErr)
+			}
 		}
 	}()
 
 	aepr = p.NewEndPointRequest(requestContext, w, r)
+
+	if auditLogStartErr != nil {
+		aepr.Log.Errorf(auditLogStartErr, "AUDIT_LOG_START_ERROR:%s %s:%v", r.Method, p.Uri, auditLogStartErr)
+	}
 
 	// Panic recovery - prevents HTTP connection reset on panic
 	recoverPanic := func() {
@@ -879,7 +888,7 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 
 	if aepr.CurrentUser.Id != "" {
 		if a.OnAuditLogUserIdentified != nil {
-			_, err = a.OnAuditLogUserIdentified(requestContext, auditLogId, &DXAPIAuditLogEntry{
+			_, auditErr := a.OnAuditLogUserIdentified(requestContext, auditLogId, &DXAPIAuditLogEntry{
 				StartTime:    auditLogStartTime,
 				IPAddress:    GetIPAddress(r),
 				PeerIdentity: aepr.PeerIdentity,
@@ -891,6 +900,9 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 				UserLoginId:  aepr.CurrentUser.LoginId,
 				UserFullName: aepr.CurrentUser.FullName,
 			})
+			if auditErr != nil {
+				aepr.Log.Errorf(auditErr, "AUDIT_LOG_USER_IDENTIFIED_ERROR:%s %s:audit_log_id=%d:%v", r.Method, p.Uri, auditLogId, auditErr)
+			}
 		}
 
 	}

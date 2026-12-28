@@ -1935,6 +1935,17 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: status 500 and the error. `PANIC_RECOVERED` is in the log as before.
 - **Data or deployment steps**: none. The number of 500 answers in a monitor can go up; check the limits of its alarms.
 
+### `api` logs the errors of the audit hooks and of a shutdown (BUG-180, new log lines)
+
+- **What changed**: an error that an audit hook returns is logged as an error: `AUDIT_LOG_START_ERROR`,
+  `AUDIT_LOG_USER_IDENTIFIED_ERROR` or `AUDIT_LOG_END_ERROR`, with the method, the endpoint and the reason. A failed
+  shutdown of an API is logged as the warning `API_SHUTDOWN_NOT_COMPLETE`, with the API, its address and the reason.
+- **Who is affected**: a service with an audit hook that can fail, and a service that stops while requests still run.
+- **How to detect it**: a search for these four names in the log.
+- **Before**: no line in the log.
+- **After**: one line for each error. The request goes on, and `StopAll` returns no error for a failed shutdown, as before.
+- **Data or deployment steps**: none. An alarm on error lines can find failures that were there before.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

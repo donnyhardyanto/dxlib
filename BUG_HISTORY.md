@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-180: an error of an audit hook or of a shutdown leaves no line in the log
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. When `OnAuditLogStart`, `OnAuditLogUserIdentified` or
+  `OnAuditLogEnd` returns an error, the audit log misses an entry and no log line says so. When the shutdown of an API
+  fails, for example because a request still runs and the context has ended, the log says only that it is done.
+- **Cause**: `routeHandler` (`api/api.go`) wrote the error of a hook into the error of the request, where the next step
+  replaced it. The goroutine of `StartAll` kept the first shutdown error and returned nil.
+- **Confirmed**: 2026-12-28, before the fix, with `TestAuditHookErrorsAreLogged` and `TestAShutdownErrorIsLogged`: none of
+  the four errors was in the log.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-180`. An error of a hook is logged as an error and does not
+  refuse the request. A failed shutdown is logged as a warning.
+
 ## BUG-179: a request that panicked is traced and counted with status 0
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. When a handler panics, the caller gets 500, but the

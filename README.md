@@ -138,6 +138,10 @@ release.
   the request metric had status 0. Now: they have the 500 that the caller got, and the line has the text of the panic.
   Affected: a service whose monitor counts requests by status. Do: check the limits of the alarms. Details:
   MIGRATION.md, "Unreleased".
+- **BUG-180: `api` logs the errors of the audit hooks and of a shutdown.** Before: these errors left no line in the log.
+  Now: `AUDIT_LOG_START_ERROR`, `AUDIT_LOG_USER_IDENTIFIED_ERROR`, `AUDIT_LOG_END_ERROR` and
+  `API_SHUTDOWN_NOT_COMPLETE` name the reason. Affected: a service with audit hooks. Do: search the log for these names
+  after the upgrade. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 
