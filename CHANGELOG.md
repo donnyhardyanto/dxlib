@@ -180,6 +180,10 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour): `VaultMapString` gives the error `vault key <name> not found at path <path>` for a placeholder
   whose key is not in Vault. Before, the placeholder stayed in the text, or the value of a shorter key was put in with
   the rest of the name behind it. That still happens for a missing key with `-` or `.` in its name (BUG-187).
+- **BREAKING** (behaviour): on a table with no `FilterableFieldNames`, the filter operators `gt`, `gte`, `lt`, `lte`, `between`,
+  `like_any`, `is_null`, `not_null`, `not_empty` and `not_null_and_not_empty` refuse a column that no list of the table names,
+  with `SHOULD_NOT_HAPPEN:INVALID_FIELD_NAME_IN_TABLE:<table>:<column>`, as `eq` does. Before, they were accepted on every
+  column (BUG-188).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

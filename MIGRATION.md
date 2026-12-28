@@ -2172,6 +2172,20 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: change the type of such a column to the one that the library makes, before the new
   version is deployed. None for the other tables.
 
+### Every filter operator refuses a column that no list names (BUG-188, behaviour)
+
+- **What changed**: in `filter_key_values`, the operators `gt`, `gte`, `lt`, `lte`, `between`, `like_any`, `is_null`, `not_null`,
+  `not_empty` and `not_null_and_not_empty` check the column as `eq`, `ne`, `in`, `not_in`, `like` and `ilike` do. The column must be in
+  `SearchTextFieldNames`, `OrderByFieldNames` or `FilterableFieldNames`, or be the name of an encrypted column.
+- **Who is affected**: a table with no `FilterableFieldNames` that gets one of these operators on a column that is in no list. A
+  table with `FilterableFieldNames` sees no change.
+- **How to detect it**: look for tables made with `nil` or an empty list as `filterableFields`, and for the filters that their
+  callers send. After the upgrade, the error `SHOULD_NOT_HAPPEN:INVALID_FIELD_NAME_IN_TABLE:<table>:<column>`.
+- **Before**: `{"password_hash": {"op": "gt", "value": "a"}}` gave the rows, so a caller could find out the value.
+- **After**: the error, and no query. For a column that callers may filter on, add its name to `FilterableFieldNames`. A list
+  that is not empty is the full list: also add the other columns that callers filter on.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

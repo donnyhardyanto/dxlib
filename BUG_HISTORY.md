@@ -74,6 +74,18 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-188: a filter finds out the value of a column that the table does not name
+
+- **Reported**: 2026-12-29, found by reading `tables` line by line. On a table with no `FilterableFieldNames`, a filter with
+  `eq` on a column that no list of the table names is refused, but `gt`, `gte`, `lt`, `lte`, `between`, `like_any`, `is_null`,
+  `not_null`, `not_empty` and `not_null_and_not_empty` are accepted. With `gt` on such a column, step by step, a caller
+  finds out its value.
+- **Cause**: `applyOperatorFilter` (`tables/tables_raw_table.go`) writes the condition of these operators itself. The others go
+  through a method of the query builder, which calls `CheckFieldExist`.
+- **Confirmed**: 2026-12-29, before the fix, with `TestEveryFilterOperatorRefusesAColumnNoListNames`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-188`. `applyOperatorFilter` calls `CheckFieldExist` first, for every
+  operator. `TestEveryFilterOperatorAcceptsAColumnAListNames` holds what stays the same.
+
 ## BUG-187: a placeholder whose key is not in Vault gives a wrong secret and no error
 
 - **Reported**: 2026-12-29, found by reading `vault` line by line. `VaultMapString` returns `VAULT:REDIS_PASS` as it is when

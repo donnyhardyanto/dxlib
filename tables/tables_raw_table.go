@@ -689,10 +689,13 @@ type OnResultList func(aepr *api.DXAPIEndPointRequest, list []utils.JSON) ([]uti
 
 // === Filter Operator Support (SQL-injection-proof filtering) ===
 
-// isFieldFilterable checks if a field is in the filterable fields whitelist
+// isFieldFilterable checks if a field is in the filterable fields whitelist. With
+// no whitelist it lets every field through, and CheckFieldExist of the query
+// builder decides: the search, sort or filter list must name the field, or it
+// is the name of an encrypted column.
 func (t *DXRawTable) isFieldFilterable(fieldName string) bool {
 	if len(t.FilterableFieldNames) == 0 {
-		return true // No restriction if not specified (backwards compat)
+		return true
 	}
 	for _, allowed := range t.FilterableFieldNames {
 		if allowed == fieldName {
@@ -765,6 +768,13 @@ func (t *DXRawTable) applyOperatorFilter(
 	fieldName string,
 	operatorObj map[string]any,
 ) error {
+	// SECURITY: one check for every operator; the ones that write their own
+	// condition below do not pass through a builder method that has it.
+	qb.CheckFieldExist(fieldName)
+	if qb.Error != nil {
+		return qb.Error
+	}
+
 	op, ok := operatorObj["op"].(string)
 	if !ok {
 		return errors.New("OPERATOR_MUST_BE_STRING")
@@ -880,7 +890,7 @@ func (t *DXRawTable) processFilterKeyValues(
 ) error {
 	for fieldName, filterValue := range filterKeyValues {
 		// SECURITY: the key comes from the request and is written into the
-		// statement as a column; with no FilterableFieldNames it is the only check.
+		// statement as a column.
 		if !queryUtils.IsValidIdentifier(fieldName) {
 			return errors.Errorf("INVALID_FILTER_FIELD_NAME:%q", fieldName)
 		}
