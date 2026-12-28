@@ -2186,6 +2186,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   that is not empty is the full list: also add the other columns that callers filter on.
 - **Data or deployment steps**: none.
 
+### `FilterSensitiveData` masks in maps and lists of every type (BUG-189, behaviour)
+
+- **What changed**: the masked copy of a configuration, and so the start-up log, masks a password, token or key in every map and
+  list. Before, only in `map[string]any` and `[]any`.
+- **Who is affected**: a service that has a secret in a typed map of its own code (`map[string]string`, `[]map[string]any`), or
+  in a YAML map with a key that is not text. And a caller of `FilterSensitiveData` that reads such an entry with a type check.
+- **How to detect it**: a search for `FilterSensitiveData`; a look at the configuration in an old start-up log.
+- **Before**: the entry had its own type and its secret. `result["upstream"].(map[string]string)` worked.
+- **After**: the entry is a `map[string]any` (a list of maps or lists is a `[]any`) with `***REDACTED***` for the secret. A list
+  of plain values keeps its type.
+- **Data or deployment steps**: when an old log holds a secret, change that secret and delete the log.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

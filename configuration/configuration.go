@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"reflect"
 
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/secure_memory"
@@ -79,8 +80,9 @@ func (c *DXConfiguration) ByteArrayYAMLToJSON(v []byte) (r utils.JSON, err error
 
 func (c *DXConfiguration) FilterSensitiveData() (r utils.JSON) {
 	// A deep copy that masks as it goes: credential keys (by name or dot
-	// path) and *SecureValue entries, at every depth, objects inside arrays
-	// included. The configuration itself is never changed.
+	// path) and *SecureValue entries, at every depth, in maps and lists of every
+	// type. A struct, or a pointer that is not a *SecureValue, is copied as it is.
+	// The configuration itself is never changed.
 	r = maskConfigMap(*c.Data, "")
 
 	// Also apply explicit sensitive key list (for backwards compatibility and unique cases)
@@ -120,9 +122,31 @@ func maskConfigValue(v any, keyPath string) any {
 			out[i] = maskConfigValue(e, keyPath)
 		}
 		return out
-	default:
-		return v
 	}
+	// A container of another type: code can put a map[string]string in the data,
+	// and a YAML key that is not text gives a map[any]any.
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Map:
+		if rv.IsNil() {
+			return v
+		}
+		m := make(map[string]any, rv.Len())
+		for it := rv.MapRange(); it.Next(); {
+			m[fmt.Sprint(it.Key().Interface())] = it.Value().Interface()
+		}
+		return maskConfigMap(m, keyPath)
+	case reflect.Slice, reflect.Array:
+		switch rv.Type().Elem().Kind() {
+		case reflect.Map, reflect.Slice, reflect.Array, reflect.Interface, reflect.Pointer:
+			out := make([]any, rv.Len())
+			for i := range out {
+				out[i] = maskConfigValue(rv.Index(i).Interface(), keyPath)
+			}
+			return out
+		}
+	}
+	return v
 }
 
 // configInteger reads a whole number the way JSON (float64) or YAML (int,

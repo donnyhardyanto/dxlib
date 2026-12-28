@@ -74,6 +74,19 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-189: the start-up log shows a password that is in a typed map or under a number key
+
+- **Reported**: 2026-12-29, found by reading `configuration` line by line. `ShowToLog`, `AsNonSensitiveString` and the log of
+  `Manager.Load` show a password that is in a `map[string]string` or a `[]map[string]any` which code put in the data, and one
+  that is in a YAML map with a key that is not text (`ports: {1: {password: ...}}`).
+- **Cause**: `maskConfigValue` (`configuration/configuration.go`) looked into `map[string]any` and `[]any` only, and copied each
+  other type as it is. YAML decodes a map with a number key as `map[any]any`.
+- **Confirmed**: 2026-12-29, before the fix, with `TestFilterSensitiveDataWalksTypedContainers` and
+  `TestFilterSensitiveDataWalksAYAMLMapWithNumberKeys`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-189`. Maps and lists of every type are masked.
+  `TestFilterSensitiveDataKeepsPlainTypedValues` holds what stays the same. A struct, or a pointer to one, is still copied
+  as it is.
+
 ## BUG-188: a filter finds out the value of a column that the table does not name
 
 - **Reported**: 2026-12-29, found by reading `tables` line by line. On a table with no `FilterableFieldNames`, a filter with

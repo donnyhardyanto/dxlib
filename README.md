@@ -203,6 +203,9 @@ release.
   filter list, `gt`, `between`, `is_null` and seven more were accepted on every column, also a hidden one. Now: an error, as
   for `eq`. Affected: a table with no `FilterableFieldNames`. Do: name the columns that callers filter on. Details:
   MIGRATION.md, "Unreleased".
+- **BUG-189: the start-up log masks a password in every type of map and list. Breaking.** Before: a password in a
+  `map[string]string`, a `[]map[string]any` or a YAML map with number keys was readable. Now: it is masked. Affected: a service
+  with a secret in such a map. Do: change a secret that an old log holds. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

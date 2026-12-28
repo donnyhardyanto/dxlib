@@ -469,7 +469,7 @@ Loads JSON or YAML config files into `map[string]any` structures. Supports dot-p
 | `GetBool(dotPath string) (bool, error)` | Gets bool at dot-path. |
 | `GetFloat64(dotPath string) (float64, error)` | Gets float64 at dot-path. |
 | `GetStringFromSubMap(subMapKey, fieldKey string) (string, error)` | Shorthand for `GetString(subMapKey + "." + fieldKey)`. |
-| `FilterSensitiveData() utils.JSON` | Returns deep copy with sensitive fields masked as `"***REDACTED***"` (a `*SecureValue` as `"***REDACTED***[SECURE]"`). |
+| `FilterSensitiveData() utils.JSON` | Returns deep copy with sensitive fields masked as `"***REDACTED***"` (a `*SecureValue` as `"***REDACTED***[SECURE]"`), in maps and lists of every type. A struct is copied as it is. |
 | `ShowToLog()` | Logs the filtered (masked) config at Info level. |
 | `AsString() string` | Returns full config as indented JSON string. |
 | `AsNonSensitiveString() string` | Returns masked config as indented JSON string. |
