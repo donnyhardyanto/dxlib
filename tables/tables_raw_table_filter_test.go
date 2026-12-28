@@ -10,10 +10,10 @@ import (
 
 // BUG-034: a filter_key_values key was written raw into the statement as the
 // bind name of the gt, gte, lt, lte, between and like_any operators. With no
-// FilterableFieldNames the key is not checked against a list, so SQL in the
-// key reached the statement.
+// FilterableFieldNames the key was not checked against a list, so SQL in the
+// key reached the statement. The sort list names the column that must pass.
 func TestFilterKeyIsNotWrittenIntoTheStatement(t *testing.T) {
-	tbl := &DXRawTable{}
+	tbl := &DXRawTable{OrderByFieldNames: []string{"t.amount"}}
 	for _, op := range []string{"gt", "gte", "lt", "lte", "between", "like_any"} {
 		value := any(1)
 		switch op {
@@ -26,9 +26,9 @@ func TestFilterKeyIsNotWrittenIntoTheStatement(t *testing.T) {
 		err := tbl.ProcessFilterKeyValues(qb, map[string]any{
 			"x OR 1=1 -- ": map[string]any{"op": op, "value": value},
 		})
-		if err == nil {
+		if err == nil || !strings.Contains(err.Error(), "INVALID_FILTER_FIELD_NAME") {
 			sql, _, _ := qb.Build()
-			t.Errorf("%s: key with SQL accepted: %q", op, sql)
+			t.Errorf("%s: key with SQL not refused as a name: %v, %q", op, err, sql)
 		}
 
 		// A qualified column keeps a bind name the driver can read.
