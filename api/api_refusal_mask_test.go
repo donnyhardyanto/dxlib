@@ -119,6 +119,44 @@ func TestAnOutboundCallIsLoggedMasked(t *testing.T) {
 	}
 }
 
+// Go writes the URL quoted in the error of a call, so one with a quote mark or a
+// control character is not in the text as it was given.
+func TestAFailedOutboundCallNeverShowsASecretOfItsURL(t *testing.T) {
+	logged := captureLogAt(t, slog.LevelDebug)
+	for _, url := range []string{
+		"http://127.0.0.1:1/x?user=ana&password=hunter2",
+		"http://127.0.0.1:1/x?user=ana&password=hunter2\"q",
+		"http://127.0.0.1:1/x?user=ana&password=hunter2\x7f",
+		"http://ana:hunter2@127.0.0.1:1/x\x7f",
+	} {
+		for name, call := range map[string]func(aepr *DXAPIEndPointRequest) error{
+			"HTTPClientDo": func(aepr *DXAPIEndPointRequest) error {
+				_, err := aepr.HTTPClientDo(http.MethodPost, url, nil, nil)
+				return err
+			},
+			"HTTPClientDoBodyAsJSONString": func(aepr *DXAPIEndPointRequest) error {
+				_, err := aepr.HTTPClientDoBodyAsJSONString(http.MethodPost, url, "{}", nil)
+				return err
+			},
+		} {
+			aepr, recorder := proxyRequest(t)
+			err := call(aepr)
+			if err == nil {
+				t.Fatalf("%s %q succeeded", name, url)
+			}
+			if strings.Contains(err.Error(), "hunter2") || strings.Contains(recorder.Body.String(), "hunter2") {
+				t.Errorf("%s %q shows the password: error %v, answer %s", name, url, err, recorder.Body.String())
+			}
+			if !strings.Contains(err.Error(), "127.0.0.1:1/x") {
+				t.Errorf("%s %q: the error lost the address: %v", name, url, err)
+			}
+		}
+	}
+	if lines := logged.lines("hunter2"); len(lines) > 0 {
+		t.Errorf("%d log lines show the password, the first: %s", len(lines), lines[0])
+	}
+}
+
 // A JSON text outside an object has no field name to mask it by.
 func TestRequestDumpLeavesOutABareJSONValue(t *testing.T) {
 	for _, body := range []string{`"hunter2"`, `["hunter2"]`, `[["hunter2"],{"name":"ana"}]`} {
