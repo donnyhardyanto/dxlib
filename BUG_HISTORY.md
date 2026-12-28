@@ -74,6 +74,16 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-194: the filter `not_in` refuses every list of a request
+
+- **Reported**: 2026-12-28, found by reading `tables` line by line. `{"op": "not_in", "value": ["draft"]}` in `filter_key_values`
+  gives `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY`, so the operator never works for a request.
+- **Cause**: `SelectQueryBuilder.NotIn` accepted `[]int64` and `[]string` only, and a JSON list is a `[]any`.
+- **Confirmed**: 2026-12-29, before the fix, with `TestNotInTakesTheListOfARequest`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-194`. A `[]any` that holds only texts, or only whole numbers up to
+  2^53 - 1, is accepted. A mixed list, a null and a fraction give the error as before: a value that is left out would bring
+  back the rows that it excludes.
+
 ## BUG-193: an empty list of allowed values gives every row
 
 - **Reported**: 2026-12-28, found by reading `tables` line by line. `InInt64`, `InStrings` and `ArrayContainsAnyInt64` of the table

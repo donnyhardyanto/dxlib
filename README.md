@@ -219,6 +219,8 @@ release.
 - **BUG-193: an empty list of allowed values gives no rows. Breaking.** Before: `InInt64`, `InStrings`, `ArrayContainsAnyInt64`,
   the same of `ConditionGroup` and the filter operator `in` gave every row for an empty list. Now: none. Affected: a call with
   a list that can be empty. Do: to mean "all", leave the call out. Details: MIGRATION.md, "Unreleased".
+- **BUG-194: the filter `not_in` works for a request.** Before: every list of a request gave an error. Now: a list of texts or
+  of whole numbers works. Affected: callers that send `not_in`. Do: nothing. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

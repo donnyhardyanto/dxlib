@@ -2,6 +2,7 @@ package builder
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
@@ -703,7 +704,8 @@ func (qb *SelectQueryBuilder) GenerateParamName(fieldName string) string {
 	return fmt.Sprintf("%s_%d", fieldName, len(qb.Args))
 }
 
-// NotIn adds field NOT IN (values) condition
+// NotIn adds field NOT IN (values) condition. values is a []int64, a []string, or
+// the []any of a JSON list that holds only texts or only whole numbers.
 func (qb *SelectQueryBuilder) NotIn(fieldName string, values any) *SelectQueryBuilder {
 	if qb.Error != nil {
 		return qb
@@ -724,6 +726,29 @@ func (qb *SelectQueryBuilder) NotIn(fieldName string, values any) *SelectQueryBu
 			return qb
 		}
 		qb.Conditions = append(qb.Conditions, fmt.Sprintf("%s NOT IN (%s)", qb.QuoteIdentifier(fieldName), strings.Join(qb.bindInValues(v), ", ")))
+	case []any:
+		// A list from JSON. A value that does not fit is refused and not left
+		// out: the rows that it excludes would come back.
+		texts, numbers := []string{}, []int64{}
+		for _, item := range v {
+			switch i := item.(type) {
+			case string:
+				texts = append(texts, i)
+			case int64:
+				numbers = append(numbers, i)
+			case float64:
+				if i == math.Trunc(i) && math.Abs(i) <= 1<<53-1 {
+					numbers = append(numbers, int64(i))
+				}
+			}
+		}
+		switch len(v) {
+		case len(texts):
+			return qb.NotIn(fieldName, texts)
+		case len(numbers):
+			return qb.NotIn(fieldName, numbers)
+		}
+		qb.Error = errors.New("NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY")
 	default:
 		// Unknown type - return error to prevent SQL injection
 		qb.Error = errors.New("NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY")

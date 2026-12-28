@@ -200,6 +200,8 @@ that follows turns this heading into its own version heading.
   `TableSelectQueryBuilder`, in `InInt64`, `InStrings` and `OrInStrings` of `ConditionGroup`, and in the filter operator `in`.
   Before, they added no condition, so every row came back. A plain empty list in `filter_key_values` still means no
   filter (BUG-193).
+- Fixed: the filter operator `not_in`, and `NotIn` of the query builder, accept the list of a request (`[]any`) when it holds
+  only texts or only whole numbers. Before, every such list gave `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY` (BUG-194).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and
