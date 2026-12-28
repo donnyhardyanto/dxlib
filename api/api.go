@@ -728,6 +728,17 @@ func (a *DXAPI) routeHandler(w http.ResponseWriter, r *http.Request, p *DXAPIEnd
 		aepr.Log.Errorf(auditLogStartErr, "AUDIT_LOG_START_ERROR:%s %s:%v", r.Method, p.Uri, auditLogStartErr)
 	}
 
+	// net/http deletes the temporary files of an upload on the request it made.
+	// Tracing, New Relic and an OuterMiddleware can hand on a copy of it.
+	defer func() {
+		if aepr.Request == nil || aepr.Request.MultipartForm == nil {
+			return
+		}
+		if removeErr := aepr.Request.MultipartForm.RemoveAll(); removeErr != nil {
+			aepr.Log.Warnf("MULTIPART_TEMPORARY_FILES_NOT_DELETED:%s %s:%v", r.Method, p.Uri, removeErr)
+		}
+	}()
+
 	// Panic recovery - prevents HTTP connection reset on panic
 	recoverPanic := func() {
 		if rec := recover(); rec != nil {

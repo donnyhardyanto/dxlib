@@ -1946,6 +1946,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: one line for each error. The request goes on, and `StopAll` returns no error for a failed shutdown, as before.
 - **Data or deployment steps**: none. An alarm on error lines can find failures that were there before.
 
+### `api` deletes the temporary files of an upload (BUG-181, behaviour)
+
+- **What changed**: the temporary files of a multipart request are deleted when the request ends, also when the handler
+  got a copy of the request. A failed delete is logged as `MULTIPART_TEMPORARY_FILES_NOT_DELETED`.
+- **Who is affected**: a service that takes uploads of more than 10 MiB with OpenTelemetry or New Relic on, or with an
+  `OuterMiddleware` that hands on a copy of the request.
+- **How to detect it**: files with a name that starts with `multipart-` in the temp folder of the server.
+- **Before**: each such upload left its files on the disk.
+- **After**: the files are gone after the request. A goroutine that opens the file after the handler returned gets an
+  error; open the file before, or copy it.
+- **Data or deployment steps**: delete the old `multipart-*` files in the temp folder one time, while the service is
+  stopped. They can hold private data.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

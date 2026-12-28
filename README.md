@@ -142,6 +142,10 @@ release.
   Now: `AUDIT_LOG_START_ERROR`, `AUDIT_LOG_USER_IDENTIFIED_ERROR`, `AUDIT_LOG_END_ERROR` and
   `API_SHUTDOWN_NOT_COMPLETE` name the reason. Affected: a service with audit hooks. Do: search the log for these names
   after the upgrade. Details: MIGRATION.md, "Unreleased".
+- **BUG-181: `api` deletes the temporary files of an upload.** Before: with OpenTelemetry, New Relic or an
+  `OuterMiddleware` that copies the request, each upload of more than 10 MiB left its files on the disk. Now: they are
+  deleted when the request ends. Affected: a service that takes such uploads. Do: delete the old `multipart-*` files in
+  the temp folder one time. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

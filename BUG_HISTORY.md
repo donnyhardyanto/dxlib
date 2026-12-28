@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-181: the temporary file of a large upload stays on the disk
+
+- **Reported**: 2026-12-28, found by reading `api` line by line. A multipart request with more than 10 MiB of files is
+  written to temporary files. When OpenTelemetry or New Relic is on, or an `OuterMiddleware` hands on a copy of the
+  request, these files stay after the answer. The disk fills up, and the content of the uploads stays on it.
+- **Cause**: net/http deletes the files of the request that it made. Tracing and a middleware give the handler a copy of
+  the request (`WithContext`), and `ParseMultipartForm` sets the form on the copy only.
+- **Confirmed**: 2026-12-28, before the fix, with `TestMultipartFilesOfACopiedRequestAreDeleted`: one file was left 3
+  seconds after the answer.
+- **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-181`. `routeHandler` (`api/api.go`) deletes the files of the
+  request that it used, also after a panic. A failed delete is logged as a warning.
+
 ## BUG-180: an error of an audit hook or of a shutdown leaves no line in the log
 
 - **Reported**: 2026-12-28, found by reading `api` line by line. When `OnAuditLogStart`, `OnAuditLogUserIdentified` or
