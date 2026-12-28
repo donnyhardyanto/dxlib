@@ -167,6 +167,10 @@ that follows turns this heading into its own version heading.
 - Fixed (behaviour): the error of a failed `Select` or `BaseSelect` is a `DBOperationError` ("DB_SELECT_ERROR table=...
   data=where={...}"), which masks the values of sensitive names and which `api` keeps out of its answers. The error of a
   failed `RawCount` holds the names of the arguments. Before, both held every value as it is (BUG-185).
+- **BREAKING** (behaviour): a delete builder with no condition is refused with `DELETE without WHERE clause is not allowed`
+  and the name of the table: `DeleteWithDeleteQueryBuilder2`, `TxDeleteWithDeleteQueryBuilder2`, and `DeleteWithBuilder`,
+  `TxDeleteWithBuilder` and their `Auto` forms in `tables`. Before, it deleted every row. `ModelDBTable.Delete` refuses
+  an empty `where` in the same way (BUG-186).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

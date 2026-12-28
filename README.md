@@ -159,6 +159,9 @@ release.
   of the WHERE, for example a session token or an email. Now: the log masks the values of sensitive names, and the answer
   shows no value. Affected: a service that reads the text of this error. Do: search your log rules for `failed to execute
   SELECT`. Details: MIGRATION.md, "Unreleased".
+- **BUG-186: a delete builder with no condition is refused. Breaking.** Before: it deleted every row of the table. Now: an
+  error with the name of the table, and nothing is sent. Affected: a service that uses the delete builder and can leave
+  the condition out. Do: to empty a table on purpose, add `And("1=1")`. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

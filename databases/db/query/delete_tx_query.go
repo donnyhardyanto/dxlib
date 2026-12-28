@@ -14,10 +14,15 @@ import (
 
 // TxDeleteWithDeleteQueryBuilder2 executes a DELETE within a transaction using DeleteQueryBuilder.
 // If RETURNING fields are specified, returns the deleted rows.
-// Otherwise returns sql.Result info.
+// Otherwise returns sql.Result info. A builder with no WHERE condition is
+// refused before anything is sent.
 func TxDeleteWithDeleteQueryBuilder2(ctx context.Context, dtx *databases.DXDatabaseTx, qb *builder.DeleteQueryBuilder) (result sql.Result, returningRows []utils.JSON, err error) {
 	if qb.Error != nil {
 		return nil, nil, qb.Error
+	}
+
+	if err := requireDeleteWhere(qb); err != nil {
+		return nil, nil, err
 	}
 
 	driverName := base.NormalizeDriverName(dtx.Tx.DriverName())

@@ -69,12 +69,31 @@ func buildDeleteSQL(driverName string, qb *builder.DeleteQueryBuilder) (string, 
 	return query, args, nil
 }
 
+// requireDeleteWhere refuses a builder with no WHERE condition, which would
+// delete every row of the table, before any statement is sent, the Oracle
+// pre-delete SELECT included (BUG-186).
+func requireDeleteWhere(qb *builder.DeleteQueryBuilder) error {
+	whereClause, _, err := qb.BuildWhereClause()
+	if err != nil {
+		return err
+	}
+	if whereClause == "" {
+		return errors.Errorf("DELETE without WHERE clause is not allowed: table=%s", qb.SourceName)
+	}
+	return nil
+}
+
 // DeleteWithDeleteQueryBuilder2 executes a DELETE using DeleteQueryBuilder.
 // If RETURNING fields are specified, returns the deleted rows.
-// Otherwise, returns sql.Result info.
+// Otherwise, returns sql.Result info. A builder with no WHERE condition is
+// refused before anything is sent.
 func DeleteWithDeleteQueryBuilder2(ctx context.Context, db *sqlx.DB, qb *builder.DeleteQueryBuilder) (result sql.Result, returningRows []utils.JSON, err error) {
 	if qb.Error != nil {
 		return nil, nil, qb.Error
+	}
+
+	if err := requireDeleteWhere(qb); err != nil {
+		return nil, nil, err
 	}
 
 	driverName := base.NormalizeDriverName(db.DriverName())

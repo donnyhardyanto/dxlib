@@ -580,9 +580,13 @@ func (t *ModelDBTable) updateStatementBound(dbType base.DXDatabaseType, data uti
 
 // Delete deletes the rows matching where. dbType names the table as CREATE
 // TABLE made it: on MariaDB a schema table is the one identifier
-// `schema.table` (BUG-135).
+// `schema.table` (BUG-135). An empty where is refused before anything is sent,
+// as Update refuses it (BUG-186).
 func (t *ModelDBTable) Delete(db SQLExecutor, dbType base.DXDatabaseType, where string, args ...any) error {
 	tableName := t.referenceName(dbType)
+	if strings.TrimSpace(where) == "" {
+		return fmt.Errorf("DELETE without WHERE clause is not allowed: table=%s", tableName)
+	}
 	// language=text
 	query := fmt.Sprintf("DELETE FROM %s WHERE %s", tableName, where)
 	_, err := db.ExecContext(context.Background(), query, args...)

@@ -2,6 +2,20 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-186: a delete builder with no condition deletes every row of the table
+
+- **Reported**: 2026-12-29, found by reading `databases/db/query` line by line. `DeleteWithDeleteQueryBuilder2` and
+  `TxDeleteWithDeleteQueryBuilder2` send `DELETE FROM <table>` for a builder with no condition. Code that adds a
+  condition only when a value is there then deletes every row, with no error. `DeleteWithBuilder`,
+  `TxDeleteWithBuilder` and their `Auto` forms in `tables` do the same. `ModelDBTable.Delete` with an empty `where`
+  sends `DELETE FROM <table> WHERE `, which the database refuses.
+- **Cause**: `databases/db/query/delete_query.go`, `delete_tx_query.go` and `databases/models/database_model_table.go` had no
+  check of the condition. BUG-141 added one to every update, and `db.Delete` had one.
+- **Confirmed**: 2026-12-29, before the fix, with `TestBuilderDeleteRefusesAnEmptyWhere` and
+  `TestDeleteRefusesAnEmptyWhere` on the four database types.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-186`. Each of them refuses it before anything is sent, with
+  `DELETE without WHERE clause is not allowed` and the name of the table.
+
 ## BUG-185: the error of a failed SELECT holds the values that were searched for
 
 - **Reported**: 2026-12-29, found by reading `databases/db` line by line. When the database refuses a SELECT or the count of

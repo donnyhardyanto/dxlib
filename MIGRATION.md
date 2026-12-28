@@ -2011,6 +2011,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: an old log can hold session tokens and personal data from failed reads: keep it closed or
   delete it.
 
+### A delete with no condition is refused (BUG-186, behaviour)
+
+- **What changed**: a delete builder with no condition gives the error `DELETE without WHERE clause is not allowed:
+  table=...`, and nothing is sent. `ModelDBTable.Delete` with an empty `where` gives the same error.
+- **Who is affected**: a service that calls `DeleteWithBuilder`, `TxDeleteWithBuilder` or their `Auto` forms of a table, or
+  `DeleteWithDeleteQueryBuilder2` or `TxDeleteWithDeleteQueryBuilder2`, with a builder that can have no condition.
+- **How to detect it**: a search for `NewTableDeleteQueryBuilder` and `NewDeleteQueryBuilder`; look for a condition that is
+  added only in an `if`, and for a table that is emptied on purpose.
+- **Before**: `DELETE FROM orders`: every row was deleted, with no error.
+- **After**: the error. To empty a table on purpose, add a condition that is always true: `And("1=1")`.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
