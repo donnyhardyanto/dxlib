@@ -209,6 +209,10 @@ release.
 - **BUG-190: the sensitive names of each `NewIfNotExistConfiguration` caller count.** Before: those of a second caller had no
   effect, and the start-up log showed the values. Now: they are masked. Affected: two callers with one configuration. Do:
   change a secret that an old log holds. Details: MIGRATION.md, "Unreleased".
+- **BUG-191: a lost database connection leaves one pool, not many. Breaking.** Before: each caller that saw the lost connection
+  opened a pool, and the old ones stayed open. Now: one attempt at a time, and the replaced pool is closed. Affected: code
+  that keeps `Connection` or `PgxPool` in its own variable. Do: read the field at each use. Details: MIGRATION.md,
+  "Unreleased".
 
 ### Next release after v1.139.0
 

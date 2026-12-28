@@ -25,6 +25,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/microsoft/go-mssqldb"
 	_ "github.com/sijms/go-ora/v2"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/donnyhardyanto/dxlib/configuration"
 	"github.com/donnyhardyanto/dxlib/log"
@@ -114,6 +115,8 @@ type DXDatabase struct {
 	PoolMaxIdleConns           int // Maximum idle connections
 	PoolConnMaxLifetimeMinutes int // Maximum connection lifetime in minutes
 	PoolConnMaxIdleTimeMinutes int // Maximum idle time in minutes before close
+
+	connecting singleflight.Group // the attempt of Connect that runs now
 }
 
 func (d *DXDatabase) EnsureConnection() (err error) {
@@ -194,9 +197,17 @@ func (d *DXDatabase) CheckConnection() (err error) {
 		return err
 	}
 
-	dbConn, err := d.Connection.Conn(context.Background())
+	// Another caller can replace the pool while this one is pinged; the answer
+	// is then about a pool that is not used any more.
+	connection := d.Connection
+	setConnected := func(connected bool) {
+		if d.Connection == connection {
+			d.Connected = connected
+		}
+	}
+	dbConn, err := connection.Conn(context.Background())
 	if err != nil {
-		d.Connected = false
+		setConnected(false)
 		return errors.Wrapf(err, "databases %v CheckConnection() failed", d.NameId)
 	}
 	defer func() {
@@ -207,10 +218,10 @@ func (d *DXDatabase) CheckConnection() (err error) {
 	defer cancel()
 
 	if err := dbConn.PingContext(ctx); err != nil {
-		d.Connected = false
+		setConnected(false)
 		return errors.Wrapf(err, "Database %v ping failed", d.NameId)
 	}
-	d.Connected = true
+	setConnected(true)
 	return errors.Wrapf(err, "Dßatabase %s ping success", d.NameId)
 }
 
@@ -510,22 +521,31 @@ func (d *DXDatabase) CheckIsErrorBecauseDbNotExist(err error) bool {
 	}
 }
 
-// releaseConnection closes and forgets the pool a failed Connect opened, so a
-// retry starts from nothing instead of leaving the old pool running (BUG-121).
-func (d *DXDatabase) releaseConnection() {
-	if d.Connection != nil {
-		if err := d.Connection.Close(); err != nil {
-			log.Log.Warnf("Database %s/%s: closing the connection after a failed connect: %v", d.NameId, d.NonSensitiveConnectionString, err)
+// closePool closes a pool that no field refers to: the one of a failed attempt
+// (BUG-121), or the one that Connect replaced (BUG-191).
+func (d *DXDatabase) closePool(connection *sqlx.DB, pool *pgxpool.Pool) {
+	if connection != nil {
+		if err := connection.Close(); err != nil {
+			log.Log.Warnf("Database %s/%s: closing a pool that is not used any more: %v", d.NameId, d.NonSensitiveConnectionString, err)
 		}
-		d.Connection = nil
 	}
-	if d.PgxPool != nil {
-		d.PgxPool.Close()
-		d.PgxPool = nil
+	if pool != nil {
+		pool.Close()
 	}
 }
 
+// Connect opens a pool when Connected is false. When the new pool answers, it
+// takes the place of the one of before, which is closed; a failed attempt
+// leaves that one in place. Callers that arrive while an attempt runs wait for
+// it and get its result.
 func (d *DXDatabase) Connect() (err error) {
+	_, err, _ = d.connecting.Do("", func() (any, error) {
+		return nil, d.connect()
+	})
+	return err
+}
+
+func (d *DXDatabase) connect() (err error) {
 	if !d.Connected {
 		log.Log.Infof("Connecting to databases %s/%s... start", d.NameId, d.NonSensitiveConnectionString)
 
@@ -533,6 +553,7 @@ func (d *DXDatabase) Connect() (err error) {
 			d.DatabaseType == base.DXDatabaseTypePostgresSQLV2)
 
 		var connection *sqlx.DB
+		var connectionPool *pgxpool.Pool
 
 		if d.CredentialProvider != nil && !isPostgreSQL {
 			return errors.Errorf("database %s/%s: CredentialProvider is supported for PostgreSQL only, not %s", d.NameId, d.NonSensitiveConnectionString, d.DatabaseType.String())
@@ -589,7 +610,7 @@ func (d *DXDatabase) Connect() (err error) {
 					return errors.Wrapf(err, "Cannot create pgxpool for databases %s/%s", d.NameId, d.NonSensitiveConnectionString)
 				}
 			}
-			d.PgxPool = pool
+			connectionPool = pool
 
 			// Derive *sql.DB from pgxpool, then wrap with sqlx
 			sqlDB := stdlib.OpenDBFromPool(pool)
@@ -623,12 +644,11 @@ func (d *DXDatabase) Connect() (err error) {
 				d.NameId, d.PoolMaxOpenConns, d.PoolMaxIdleConns, d.PoolConnMaxLifetimeMinutes, d.PoolConnMaxIdleTimeMinutes)
 		}
 
-		d.Connection = connection
-
 		err = connection.Ping()
 		if err != nil {
-			d.releaseConnection()
+			d.closePool(connection, connectionPool)
 			if d.OnCannotConnect != nil {
+				d.connecting.Forget("") // it may call Connect again
 				d.OnCannotConnect(d, err)
 			}
 			if d.MustConnected {
@@ -638,7 +658,12 @@ func (d *DXDatabase) Connect() (err error) {
 				return errors.Wrapf(err, "Cannot connect and ping to databases %s/%s", d.NameId, d.NonSensitiveConnectionString)
 			}
 		}
+		replacedConnection, replacedPool := d.Connection, d.PgxPool
+		d.Connection, d.PgxPool = connection, connectionPool
 		d.Connected = true
+		// In the background: pgxpool closes only when its last connection is
+		// back, and the caller can hold one of them in a transaction.
+		go d.closePool(replacedConnection, replacedPool)
 		log.Log.Infof("Connecting to databases %s/%s... done CONNECTED", d.NameId, d.NonSensitiveConnectionString)
 	}
 	return nil
@@ -679,7 +704,7 @@ func (d *DXDatabase) RotateCredentials() error {
 }
 
 func (d *DXDatabase) Disconnect() (err error) {
-	if d.Connected {
+	if d.Connected || d.Connection != nil {
 		log.Log.Infof("Disconnecting to databases %s/%s... start", d.NameId, d.NonSensitiveConnectionString)
 		err := (*d.Connection).Close()
 		if err != nil {

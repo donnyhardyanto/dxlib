@@ -74,6 +74,23 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-191: a lost connection leaves pools open, and each caller opens its own
+
+- **Reported**: 2026-12-29, found by reading `databases` line by line. After a failed ping, the next use calls `Connect`, which
+  opens a new pool and leaves the one of before open, with its connections and goroutines. Callers that do this at the
+  same time open a pool each (20 callers, 20 pools), and one of them stays in use. The database can then refuse every
+  client with "too many connections". `Disconnect` after a failed ping does nothing.
+- **Cause**: `Connect` (`databases/database.go`) wrote the new pool over the fields of the old one and had no guard against
+  callers at the same time; `Disconnect` looked at `Connected` only.
+- **Confirmed**: 2026-12-29, before the fix, with `TestConnectClosesThePoolItReplaces`,
+  `TestCallersThatConnectAtTheSameTimeShareOneAttempt` and `TestDisconnectAfterALostConnectionClosesThePool`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-191`. One attempt runs at a time and its callers share the result.
+  The new pool replaces the old one only when it answers, and the old one is closed in the background. A late failed ping
+  of the old pool does not mark the new one as lost, and the errors of a closed pool count as a connection error, so
+  the statement is tried again. The tests run against a small PostgreSQL server of their own.
+- **Not covered**: `TransactionBegin` has no retry, so a transaction that starts at the moment of the change can get the error
+  of a closed pool. The fields of `DXDatabase` are read without a lock, as before.
+
 ## BUG-190: the start-up log shows a value that a second caller names as sensitive
 
 - **Reported**: 2026-12-29, found by reading `configuration` line by line. When a configuration exists already,

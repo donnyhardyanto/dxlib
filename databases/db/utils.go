@@ -602,6 +602,9 @@ var (
 		"net/http: request canceled",
 		"read: connection reset by peer",
 		"write: broken pipe",
+		// Connect replaced the pool after the caller took it; nothing was sent.
+		"sql: database is closed",
+		"closed pool",
 	}
 )
 

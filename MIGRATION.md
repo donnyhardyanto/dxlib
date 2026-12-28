@@ -2207,6 +2207,22 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: they are masked as `***REDACTED***`. No other output changes.
 - **Data or deployment steps**: when an old log holds such a value, change that secret and delete the log.
 
+### One pool after a lost connection (BUG-191, behaviour)
+
+- **What changed**: `DXDatabase.Connect` opens and pings the new pool first. When it answers, it replaces the old pool, which is
+  closed in the background when its last connection is back. When it does not, the old pool stays. Callers that arrive
+  while an attempt runs wait for it and get its result. `Disconnect` closes the pool also when `Connected` is false.
+  `db.IsConnectionError` is true for the errors of a closed pool.
+- **Who is affected**: every service that uses `databases`, when a connection check fails. Most of all code that keeps
+  `d.Connection` or `d.PgxPool` in a variable of its own, and code that reads `d.Connection == nil` after a failed `Connect`.
+- **How to detect it**: a search for `.Connection` and `.PgxPool` of a `DXDatabase`, and for `OnCannotConnect`.
+- **Before**: a pool in a variable worked after a reconnect, because nothing closed it. After a failed reconnect, `Connection`
+  and `PgxPool` were nil.
+- **After**: a pool in a variable gives `sql: database is closed` or `closed pool` after a reconnect: read the field at each
+  use. After a failed reconnect the fields hold the old pool; the first `Connect` that fails leaves them nil, as before.
+  `OnCannotConnect` can still call `Connect`.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

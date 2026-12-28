@@ -189,6 +189,10 @@ that follows turns this heading into its own version heading.
   Before, a password in them was in the start-up log (BUG-189).
 - Fixed (security): `NewIfNotExistConfiguration` adds the `sensitiveDataKey` of the caller to a configuration that exists
   already. Before, they had no effect, and the values were in the start-up log (BUG-190).
+- **BREAKING** (behaviour): after a lost connection, `DXDatabase.Connect` closes the pool that it replaces, and callers at the
+  same time share one attempt and its result. Before, each opened a pool and the others stayed open. A failed attempt
+  keeps the pool of before in `Connection` and `PgxPool`; before, both were nil. `Disconnect` closes the pool also after a
+  failed ping. `db.IsConnectionError` is true for `sql: database is closed` and `closed pool` (BUG-191).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and
