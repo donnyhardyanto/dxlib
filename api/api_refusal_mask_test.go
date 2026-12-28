@@ -197,6 +197,31 @@ func TestAGetterReturnsTheErrorOfAMissingMandatoryParameter(t *testing.T) {
 	}
 }
 
+// The message of a default of the wrong type showed the empty result of the
+// type check, so the developer did not see which default was wrong.
+func TestAGetterNamesTheDefaultOfTheWrongType(t *testing.T) {
+	for name, get := range map[string]func(aepr *DXAPIEndPointRequest) error{
+		"string": func(a *DXAPIEndPointRequest) error { _, _, err := a.GetParameterValueAsString("k", 4711); return err },
+		"nullable string": func(a *DXAPIEndPointRequest) error {
+			_, _, err := a.GetParameterValueAsNullableString("k", 4711)
+			return err
+		},
+		"nullable int64": func(a *DXAPIEndPointRequest) error {
+			_, _, err := a.GetParameterValueAsNullableInt64("k", 4711)
+			return err
+		},
+		"nullable int32": func(a *DXAPIEndPointRequest) error {
+			_, _, err := a.GetParameterValueAsNullableInt32("k", 4711)
+			return err
+		},
+	} {
+		aepr, _ := proxyRequest(t)
+		if err := get(aepr); err == nil || !strings.Contains(err.Error(), "k=4711") {
+			t.Errorf("%s: error %v, want one that shows k=4711", name, err)
+		}
+	}
+}
+
 // A whole number in a map of texts was written with an exponent from 1e+06 up.
 func TestMapStringStringKeepsTheDigitsOfANumber(t *testing.T) {
 	p := &DXAPIEndPointRequestParameterValue{Owner: &DXAPIEndPointRequest{}, Metadata: DXAPIEndPointParameter{NameId: "m", Type: dxlibTypes.APIParameterTypeMapStringString}}
