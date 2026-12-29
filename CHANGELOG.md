@@ -225,6 +225,9 @@ that follows turns this heading into its own version heading.
   statement of `databases` and `tables` with encrypted columns, refuse an empty key or salt with
   `TX_SET_SESSION_KEY_VALUE_IS_EMPTY`. Before, they wrote a warning and set the empty value. An empty value given with
   `ModelDBKeySourceRaw` is still set (BUG-200).
+- **BREAKING** (behaviour, security): `utils/crypto/datablock.UnpackLVPayload` refuses an envelope whose time is more than
+  `PayloadUnpackTTL` (5 minutes) ahead of the clock of the reader, with `TIME_IN_THE_FUTURE`. Before, any time in the future was
+  accepted (BUG-201).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

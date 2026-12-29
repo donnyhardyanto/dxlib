@@ -2338,6 +2338,17 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   old version, and encrypt them again with a real key, before the upgrade. A hash made with an empty salt must be made again
   with a real salt, or the salt must be taken out of the column definition.
 
+### An envelope with a time in the future is refused (BUG-201, behaviour, security)
+
+- **What changed**: `utils/crypto/datablock.UnpackLVPayload` returns the error `TIME_IN_THE_FUTURE` when the time of the envelope is more
+  than `PayloadUnpackTTL` ahead of the clock of the reader.
+- **Who is affected**: a service that opens envelopes from devices whose clock is more than five minutes ahead.
+- **How to detect it**: `TIME_IN_THE_FUTURE` in the log or in an answer. The error gives the time of the envelope.
+- **Before**: an envelope dated a year ahead was opened, and stayed valid until that date and five minutes after it.
+- **After**: the clock of the peer can be up to `PayloadUnpackTTL` behind, as before, or ahead.
+- **Data or deployment steps**: none for the service. A user with such a clock must correct it. A service that needs a wider
+  limit sets `PayloadUnpackTTL`, which then holds in both directions.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

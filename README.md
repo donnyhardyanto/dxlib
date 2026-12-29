@@ -241,6 +241,9 @@ release.
 - **BUG-200: an empty encryption key or hash salt is refused. Breaking.** Before: a warning in the log, and the statement ran with
   an empty key. Now: the error `TX_SET_SESSION_KEY_VALUE_IS_EMPTY`. Affected: services whose key or salt is empty. Do: look for
   the warning `resolved value is EMPTY` in the old logs, and encrypt such rows again. Details: MIGRATION.md, "Unreleased".
+- **BUG-201: an envelope with a time in the future is refused. Breaking.** Before: `UnpackLVPayload` accepted any time in the
+  future. Now: a time more than `PayloadUnpackTTL` (5 minutes) ahead is the error `TIME_IN_THE_FUTURE`. Affected: devices whose
+  clock is ahead. Do: tell such a user to correct the clock. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

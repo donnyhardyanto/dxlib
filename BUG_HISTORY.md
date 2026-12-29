@@ -74,6 +74,15 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-201: a signed envelope with a time in the future is accepted
+
+- **Reported**: 2026-12-28, found by reading `utils/crypto/datablock` line by line. `UnpackLVPayload` opened an envelope dated a year
+  ahead, so that envelope stayed valid until that date and `PayloadUnpackTTL` after it.
+- **Cause**: the check of the age refused an envelope that is too old only.
+- **Confirmed**: 2026-12-29, before the fix, with `TestUnpackRefusesATimeInTheFuture`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-201`. A time more than `PayloadUnpackTTL` ahead of the reader is the
+  error `TIME_IN_THE_FUTURE`.
+
 ## BUG-200: an empty encryption key or hash salt is given to the database
 
 - **Reported**: 2026-12-28, found by reading `databases` line by line. When the configuration or the secure memory held an empty key or

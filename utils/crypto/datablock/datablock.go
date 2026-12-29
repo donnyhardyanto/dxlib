@@ -15,6 +15,8 @@ import (
 	"github.com/donnyhardyanto/dxlib/utils/lv"
 )
 
+// PayloadUnpackTTL is how far the time of an envelope may be from the clock of
+// the reader when it is unpacked, before it or after it.
 var PayloadUnpackTTL = 5 * time.Minute
 
 // dataBlockElements is how many LVs AsLV writes and NewDataBlockFromLV
@@ -214,7 +216,7 @@ func packLVPayload(preKeyIndex string, edSelfPrivateKey []byte, encrypt func(dat
 
 // UnpackLVPayload opens an envelope from PackLVPayload or PackLVPayloadAESGCM:
 // it checks the Ed25519 signature with peerPublicKey, decrypts the data block
-// with decryptKey in whichever format it was written, and checks its age
+// with decryptKey in whichever format it was written, and checks its time
 // (PayloadUnpackTTL), pre-key index and hash before returning the payloads.
 func UnpackLVPayload(preKeyIndex string, peerPublicKey []byte, decryptKey []byte, dataAsHexString string) (r []*lv.LV, err error) {
 	dataAsBytes, err := hex.DecodeString(dataAsHexString)
@@ -273,8 +275,14 @@ func UnpackLVPayload(preKeyIndex string, peerPublicKey []byte, decryptKey []byte
 		return nil, err
 	}
 
-	if time.Now().Sub(parsedTimestamp) > PayloadUnpackTTL {
+	age := time.Since(parsedTimestamp)
+	if age > PayloadUnpackTTL {
 		return nil, errors.New("TIME_EXPIRED")
+	}
+	// The clock of the peer can be ahead, but not by more than it can be
+	// behind: a later time would keep the envelope valid until then.
+	if age < -PayloadUnpackTTL {
+		return nil, errors.Errorf("TIME_IN_THE_FUTURE: the envelope is dated %s, more than %s ahead of this host; check the clocks of both sides", parsedTimestamp.UTC().Format(time.RFC3339), PayloadUnpackTTL)
 	}
 
 	dataBlockPreKeyIndex := string(dataBlock.PreKey.Value)
