@@ -132,3 +132,175 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
     `sonar.issue.ignore.multicriteria` lines in `.sonarcloud.properties` can go.
   - The owner opens the warnings page and the analysis log on SonarCloud: which warning stays (encoding or
     architecture), and the error of "Architecture analysis executed with errors"; an item for its cause follows.
+
+## BUG-207: the upsert functions store a value of an encrypted column as plain text
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: `Upsert`, `TxUpsert` and their `WithAudit` forms of `tables` send a value of `EncryptionColumnDefs` as it is, to a
+  column with its data name.
+- **Where**: `tables/tables_raw_table.go`, `tables/tables_table.go`, `tables/tables_table_audit_only.go`: no upsert reads
+  `EncryptionColumnDefs`. The creates and edits do since BUG-198.
+- **Until it is fixed**: Use the `Auto` insert and update for such a table.
+
+## BUG-208: `EncryptAES` can write over data of the caller
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The padding goes into the bytes behind the slice that the caller gives, when that slice has spare capacity.
+  `RemovePad` also accepts a padding of 0.
+- **Where**: `utils/crypto/aes/aes.go`, `Pad`: `append` on the slice of the caller.
+- **Until it is fixed**: Use `EncryptAESGCM`, or give a slice with no spare capacity.
+
+## BUG-209: a lost connection is not seen, and a value can look like one
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: A wrapped PostgreSQL error of class 08 does not count as a lost connection. A refusal whose text holds a value
+  such as `no connection` does count as one, so the UPDATE or DELETE is sent up to four times.
+- **Where**: `databases/db/utils.go`, `IsConnectionError`: it tests the type of the outer error only, and searches its patterns
+  in a text that holds the data.
+- **Until it is fixed**: None.
+
+## BUG-210: a download with `DownloadableOrderByFieldNames` does not decrypt an encrypted column
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The statement selects the data name of the encrypted column, which is no column of the table, so the download
+  fails.
+- **Where**: `tables/tables_raw_table.go`, `DoRequestSearchPagingDownload` sets `OutFields` with no call of `listOutFields`.
+- **Until it is fixed**: Leave encrypted columns out of `DownloadableOrderByFieldNames`, or let the view decrypt them.
+
+## BUG-211: the `Auto` writes of `DXTableAuditOnly` record no audit fields
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: `InsertAuto`, `UpdateAuto`, `UpdateByIdAuto` and their `Tx` forms on a `DXTableAuditOnly` do not write who changed
+  the row, and when.
+- **Where**: `tables/tables_auto_insert.go`, `tables/tables_auto_updates.go`: the type has no methods of its own there, so those
+  of `DXRawTable` run.
+- **Until it is fixed**: Call `SetInsertAuditFields` or `SetUpdateAuditFields` first.
+
+## BUG-212: the database of a table is set without a lock
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The first calls on a table at the same time read and write its field `Database` together: a data race.
+- **Where**: `tables/tables_raw_table.go`, `EnsureDatabase` and `GetDbType`.
+- **Until it is fixed**: Call `EnsureDatabase` for each table at the start of the service.
+
+## BUG-213: a field with two masking rules of equal length is masked in a random way
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The log shows the value once under one rule and once under the other.
+- **Where**: `utils/utils.go`, `piiRuleFor` takes the longest keyword from a map, with no order for equal lengths.
+- **Until it is fixed**: Give a rule with the full field name.
+
+## BUG-214: a stored JSON null counts as found in Redis
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: `MustGet` returns a nil value and no error for it.
+- **Where**: `redis/redis.go`, `unmarshalValue`.
+- **Until it is fixed**: Check the value for nil.
+
+## BUG-215: `redis` `LoadFromConfiguration` ignores the name that it gets
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The list of connections comes from the named configuration, but the settings of each one come from the
+  configuration `redis`.
+- **Where**: `redis/redis.go`, `ApplyFromConfiguration`.
+- **Until it is fixed**: Name the configuration `redis`.
+
+## BUG-216: wrong Redis settings are left out with no message
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: `sentinel_master_name` with no addresses, and `sentinel_password`, `is_connect_at_start` or `must_connected` of a
+  wrong type, are ignored.
+- **Where**: `redis/redis.go`, `LoadFromConfiguration` and `ApplyFromConfiguration`.
+- **Until it is fixed**: None.
+
+## BUG-217: a download of `DXTable` applies the search, the filters and the sort twice
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: Each condition is in the statement two times. The rows are correct.
+- **Where**: `tables/tables_table.go`, `RequestSearchPagingDownload` applies them, and then `DoRequestSearchPagingDownload` does
+  it again.
+- **Until it is fixed**: None needed.
+
+## BUG-218: a list of a `DXTable` fails when no list names `is_deleted`
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The comment says that the filter on `is_deleted` works also then, but the request ends with an error.
+- **Where**: `tables/tables_table.go`, `RequestSearchPagingList`: `Eq` checks the name against the lists.
+- **Until it is fixed**: Name `is_deleted` in `FilterableFieldNames`.
+
+## BUG-219: `DXDatabase.Insert` is not sent again after a lost connection
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The loop with four tries always ends after the first one.
+- **Where**: `databases/database_insert.go` compares the error with `ERROR_DB_NOT_CONNECTED`, but the text always has the detail
+  of the driver behind it.
+- **Until it is fixed**: None. A retry of an insert can write two rows, so the correction can also be to remove the loop.
+
+## BUG-220: a deadline of the caller counts as a lost connection
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: A statement that ends at its deadline is reported as `ERROR_DB_NOT_CONNECTED`, and dxlib checks the connection.
+- **Where**: `databases/database_error_checker.go`, `IsConnectionError`: `context.DeadlineExceeded` is a `net.Error`.
+- **Until it is fixed**: Test the error with `errors.Is(err, context.DeadlineExceeded)`.
+
+## BUG-221: the error of `ExecuteFile` does not name the file
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: A failed SQL file gives the error of the statement only.
+- **Where**: `databases/database.go`, `ExecuteFile` and `ExecuteSQLContent` wrap the error and drop the result.
+- **Until it is fixed**: Add the file name in the caller.
+
+## BUG-222: a select of `DXTable` changes the condition map of the caller
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The map gets the key `is_deleted`.
+- **Where**: `tables`, `addNotDeletedFilter`.
+- **Until it is fixed**: Give a new map to each call.
+
+## BUG-223: an upsert binds a `SQLExpression` as a value
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The driver refuses the statement. An insert and an update write the expression as SQL.
+- **Where**: `databases/db/upsert.go`, `prepareUpsert`.
+- **Until it is fixed**: Give a value, not an expression.
+
+## BUG-224: the encrypted insert and update write `RETURNING` for every database type
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The encrypted UPDATE with returned columns does not fit MariaDB, and neither statement fits SQL Server.
+- **Where**: `tables/tables_encrypted_insert.go` and `tables/tables_encrypted_updates.go`.
+- **Until it is fixed**: Ask for no returned columns there.
+
+## BUG-225: a switch in the environment with an unknown value takes its default
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: `yes` or `on` gives the default with no message. `LoadEnvFile` also skips a wrong line with no message.
+- **Where**: `utils/os/os.go`, `GetEnvDefaultValueAsBool`.
+- **Until it is fixed**: Write `true`, `false`, `1` or `0`.
+
+## BUG-226: `SnakeCaseToTitleCase` breaks a first letter that is not ASCII
+
+- **Reported**: 2026-12-28, found by reading the package line by line; confirmed 2026-12-29 with a trial test that is not in the
+  repository.
+- **Effect**: The function changes the first byte of a word, not its first letter.
+- **Where**: `utils/string_template`, `SnakeCaseToTitleCase`.
+- **Until it is fixed**: None.
