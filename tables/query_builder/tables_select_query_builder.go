@@ -176,6 +176,8 @@ func (tqb *TableSelectQueryBuilder) inFromAnySlice(fieldName string, values []an
 		switch v := value.(type) {
 		case string:
 			kind, texts = "text", append(texts, v)
+		case int:
+			kind, numbers = "number", append(numbers, int64(v))
 		case int64:
 			kind, numbers = "number", append(numbers, v)
 		case float64:

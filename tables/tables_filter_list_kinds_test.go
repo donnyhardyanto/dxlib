@@ -48,6 +48,7 @@ func TestAFilterListOfOneKindIsAccepted(t *testing.T) {
 	}{
 		"texts":    {[]any{"a", "b"}, `"f" IN (:in__0, :in__1)`},
 		"numbers":  {[]any{float64(1), int64(2), float64(-3)}, `"f" IN (1, 2, -3)`},
+		"Go ints":  {[]any{1, int64(2), float64(3)}, `"f" IN (1, 2, 3)`},
 		"booleans": {[]any{true, false}, `"f" IN (:in__0, :in__1)`},
 		"[]float":  {[]float64{1, 2}, `"f" IN (1, 2)`},
 		"a value":  {2.5, `"f" = :f`},
