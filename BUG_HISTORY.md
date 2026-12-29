@@ -74,6 +74,15 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-206: a list request with a wrong filter or sort order answers 500
+
+- **Reported**: 2026-12-28, found by reading `tables` line by line. An unknown field in `filter_key_values`, `search_columns` or
+  `order_by`, an unknown operator, a list of mixed values and a wrong sort direction were refused with status 500.
+- **Cause**: the list and download handlers returned the refusal as a plain error.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAWrongListRequestHasTheStatusOfTheClient`: 8 wrong requests, 5 handlers.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-206`. The refusal is an `api.DXAPIError` with status 422 and the code
+  `LIST_REQUEST_NOT_ACCEPTED`. It names the parameter and the cause, not the table. A wrong table definition stays 500.
+
 ## BUG-205: an edit or a delete of a row that is not there answers 500
 
 - **Reported**: 2026-12-28, found by reading `tables` line by line. An edit or a hard delete through `DXRawTable` or

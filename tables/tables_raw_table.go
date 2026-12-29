@@ -416,17 +416,24 @@ func (t *DXRawTable) DoApplyRequestSearchFilter(aepr *api.DXAPIEndPointRequest, 
 	}
 
 	if searchText != "" {
-		searchFields := t.SearchTextFieldNames
-
 		// If search_columns provided, use those instead of defaults
 		if isSearchColumnsExist && len(searchColumns) > 0 {
-			searchFields = searchColumns
+			err = applyListParameter(qb, "search_columns", func() error {
+				qb.SearchLike(searchText, searchColumns...)
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+		} else {
+			qb.SearchLike(searchText, t.SearchTextFieldNames...)
 		}
-
-		qb.SearchLike(searchText, searchFields...)
 	}
 	if isFilterKeyValuesExist && filterKeyValues != nil {
-		if err := t.processFilterKeyValues(qb, filterKeyValues); err != nil {
+		err = applyListParameter(qb, "filter_key_values", func() error {
+			return t.processFilterKeyValues(qb, filterKeyValues)
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -466,7 +473,13 @@ func (t *DXRawTable) DoRequestSearchPagingList(aepr *api.DXAPIEndPointRequest, q
 	}
 
 	// Parse order_by into OrderBy calls with validation
-	qb.ParseOrderByFromArray(orderByArray)
+	err = applyListParameter(qb, "order_by", func() error {
+		qb.ParseOrderByFromArray(orderByArray)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 
 	qb.Limit(rowPerPage)
 	if pageIndex > 0 {
@@ -574,7 +587,9 @@ func (t *DXRawTable) DoRequestSearchPagingDownload(aepr *api.DXAPIEndPointReques
 
 	// Apply filter_key_values
 	if isFilterKeyValuesExist && filterKeyValues != nil {
-		err := t.processFilterKeyValues(qb, filterKeyValues)
+		err = applyListParameter(qb, "filter_key_values", func() error {
+			return t.processFilterKeyValues(qb, filterKeyValues)
+		})
 		if err != nil {
 			return err
 		}
@@ -588,7 +603,13 @@ func (t *DXRawTable) DoRequestSearchPagingDownload(aepr *api.DXAPIEndPointReques
 	}
 
 	// Parse order_by into OrderBy calls with validation
-	qb.ParseOrderByFromArray(orderByArray)
+	err = applyListParameter(qb, "order_by", func() error {
+		qb.ParseOrderByFromArray(orderByArray)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 
 	qb.Limit(rowPerPage)
 	if pageIndex > 0 {

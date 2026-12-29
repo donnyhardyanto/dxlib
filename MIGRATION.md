@@ -2387,6 +2387,20 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: status 404, as a read of the same row answers. `ShouldGetById` and the like still return their error.
 - **Data or deployment steps**: none.
 
+### A list request with a wrong filter or sort order answers 422, not 500 (BUG-206, behaviour)
+
+- **What changed**: `RequestSearchPagingList` and `RequestSearchPagingDownload` of `DXRawTable`, `DXTable` and `DXTableAuditOnly`,
+  `DoRequestSearchPagingList`, `DoRequestSearchPagingDownload` and `DoApplyRequestSearchFilter` return an `*api.DXAPIError` when the
+  table refuses `filter_key_values`, `search_columns` or `order_by`.
+- **Who is affected**: a client that reads status 500 in this case, an alarm that counts it as a server fault, and code that
+  compares the text of the error.
+- **How to detect it**: `LIST_REQUEST_NOT_ACCEPTED` in an answer or in the log.
+- **Before**: status 500 with an `error_log_ref`, and a log line at Error.
+- **After**: status 422 with the reason `LIST_REQUEST_NOT_ACCEPTED`, the parameter and the cause, and a log line at Warn. The answer has
+  the cause also in an API with `OmitServerErrorCause`, which covers 5xx only; it names the field or value of the request, never the
+  table. `ProcessFilterKeyValues` returns the same error as before, and a wrong table definition stays 500.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

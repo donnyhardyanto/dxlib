@@ -256,6 +256,9 @@ release.
 - **BUG-205: an edit or a hard delete of a missing row answers 404. Breaking.** Before: `DXRawTable` and `DXTableAuditOnly` answered
   500. Now: 404 with `RECORD_NOT_FOUND`, as a read and `DXTable` do. Affected: clients that expect 500 there. Do: read 404.
   Details: MIGRATION.md, "Unreleased".
+- **BUG-206: a list request with a wrong filter, search column or sort order answers 422. Breaking.** Before: 500. Now: 422 with
+  `LIST_REQUEST_NOT_ACCEPTED`, the parameter and the cause. Affected: clients that expect 500 there. Do: read 422. Details:
+  MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

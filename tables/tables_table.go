@@ -245,7 +245,9 @@ func (t *DXTable) RequestSearchPagingDownload(aepr *api.DXAPIEndPointRequest) er
 		qb.SearchLike(searchText, t.SearchTextFieldNames...)
 	}
 	if isFilterKeyValuesExist && filterKeyValues != nil {
-		err := t.processFilterKeyValues(qb, filterKeyValues)
+		err = applyListParameter(qb, "filter_key_values", func() error {
+			return t.processFilterKeyValues(qb, filterKeyValues)
+		})
 		if err != nil {
 			return err
 		}
@@ -261,7 +263,13 @@ func (t *DXTable) RequestSearchPagingDownload(aepr *api.DXAPIEndPointRequest) er
 	}
 
 	// Parse order_by into OrderBy calls with validation
-	qb.ParseOrderByFromArray(orderByArray)
+	err = applyListParameter(qb, "order_by", func() error {
+		qb.ParseOrderByFromArray(orderByArray)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 
 	return t.DoRequestSearchPagingDownload(aepr, qb)
 }
