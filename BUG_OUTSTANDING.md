@@ -310,6 +310,6 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **Reported**: 2026-12-29. `TestOpenEndpointCannotSetBuiltInSecurityFields` failed in one full run. Repeated 300 times, it fails 16
   times at `c0fd5e1` and 7 times with the changes after it.
 - **Effect**: a red test run with no fault in the library. The text of the failure is `the warning carries the value "666"` or `"667"`.
-- **Where**: `tables/tables_builtin_security_fields_test.go`: the test looks for the digits in the whole log line, and the nanoseconds
-  of the time in that line can hold them.
+- **Where**: `tables/tables_builtin_security_fields_test.go`: the test looks for the digits in the whole log line, and the time in
+  that line can hold them, for example `13:35:06.666`.
 - **Until it is fixed**: Run the test again. The correction is to search the message only, not the time.
