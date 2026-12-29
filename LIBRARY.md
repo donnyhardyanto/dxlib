@@ -771,6 +771,16 @@ and the upsert functions do not. The other encrypted, auto and
 upsert helpers take no request: they are internal code's, and a handler that passes request data to one
 must drop the built-in security fields itself or use a request variant.
 
+What the request functions of the three table types answer when the fault is the client's:
+
+| Status | Reason | When |
+|---|---|---|
+| 404 | `NOT FOUND`, with `RECORD_NOT_FOUND:<id or uid>` in `cause` | A read, an edit or a delete of a row that is not there |
+| 409 | `UNIQUE_FIELD_VIOLATION`, with `fields` | A `WithValidation` function finds the value of a unique group in another row |
+| 409 | `ERROR_DB_DUPLICATE_KEY` | The database refuses a duplicate key (`ErrInsertRefused`) |
+| 422 | `ERROR_DB_CONSTRAINT_VIOLATION` | The database refuses a foreign-key, check or not-null violation (`ErrInsertRefused`) |
+| 422 | `LIST_REQUEST_NOT_ACCEPTED`, with the parameter and the cause | A list or download refuses `filter_key_values`, `search_columns` or `order_by` (`api.DXAPIError`) |
+
 ### Constants
 
 | Constant | Description |
@@ -778,6 +788,7 @@ must drop the built-in security fields itself or use a request variant.
 | `DXTableExportFormatXLS` | Export format: Excel; writes the same OOXML workbook as XLSX (through `databases/export` and `utils/xlsx`) |
 | `DXTableExportFormatXLSX` | Export format: Excel (OOXML), written by `utils/xlsx` |
 | `DXTableExportFormatCSV` | Export format: CSV |
+| `ListRequestRefusedCode` | `LIST_REQUEST_NOT_ACCEPTED`, the reason of a refused filter, search column or sort order |
 
 ### Standard API response variables
 
