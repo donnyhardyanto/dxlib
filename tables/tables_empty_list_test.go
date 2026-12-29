@@ -15,16 +15,24 @@ import (
 // condition every row came back, as if the caller had asked for no filter.
 func TestAnEmptyListOfInGivesNoRows(t *testing.T) {
 	tbl := &DXRawTable{OrderByFieldNames: []string{"owner_id", "name", "tag_ids"}}
-	for name, add := range map[string]func(qb *tableQueryBuilder.TableSelectQueryBuilder){
-		"In":                    func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.In("owner_id", []int64{}) },
-		"InInt64":               func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.InInt64("owner_id", nil) },
-		"InStrings":             func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.InStrings("name", []string{}) },
-		"ArrayContainsAnyInt64": func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.ArrayContainsAnyInt64("tag_ids", nil) },
-		"filter with op in": func(qb *tableQueryBuilder.TableSelectQueryBuilder) {
-			if err := tbl.ProcessFilterKeyValues(qb, map[string]any{"owner_id": map[string]any{"op": "in", "value": []any{}}}); err != nil {
+	// A request gives a []any; the code of a service can give a typed list.
+	opIn := func(list any) func(qb *tableQueryBuilder.TableSelectQueryBuilder) {
+		return func(qb *tableQueryBuilder.TableSelectQueryBuilder) {
+			if err := tbl.ProcessFilterKeyValues(qb, map[string]any{"owner_id": map[string]any{"op": "in", "value": list}}); err != nil {
 				t.Fatal(err)
 			}
-		},
+		}
+	}
+	for name, add := range map[string]func(qb *tableQueryBuilder.TableSelectQueryBuilder){
+		"In":                           func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.In("owner_id", []int64{}) },
+		"InInt64":                      func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.InInt64("owner_id", nil) },
+		"InStrings":                    func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.InStrings("name", []string{}) },
+		"ArrayContainsAnyInt64":        func(qb *tableQueryBuilder.TableSelectQueryBuilder) { qb.ArrayContainsAnyInt64("tag_ids", nil) },
+		"filter with op in, []any":     opIn([]any{}),
+		"filter with op in, []string":  opIn([]string{}),
+		"filter with op in, []int64":   opIn([]int64{}),
+		"filter with op in, []float64": opIn([]float64{}),
+		"filter with op in, nil list":  opIn([]string(nil)),
 	} {
 		qb := tableQueryBuilder.NewTableSelectQueryBuilderWithSource(base.DXDatabaseTypePostgreSQL, "t", tbl)
 		add(qb)
@@ -53,6 +61,7 @@ func TestAnEmptyListThatExcludesNothing(t *testing.T) {
 		FieldTypeMapping: db.DXDatabaseTableFieldTypeMapping{"tag_ids": types.APIParameterTypeArrayInt64}}
 	for name, filter := range map[string]map[string]any{
 		"plain list":  {"owner_id": []any{}},
+		"plain texts": {"owner_id": []string{}},
 		"array field": {"tag_ids": []any{}},
 		"op not_in":   {"owner_id": map[string]any{"op": "not_in", "value": []int64{}}},
 	} {
