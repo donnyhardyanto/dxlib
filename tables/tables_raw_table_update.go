@@ -54,7 +54,7 @@ func (t *DXRawTable) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, data uti
 	// A value for a built-in security field is dropped, as on every table
 	// write with a request; a raw table writes no audit fields of its own.
 	t.dropRequestBuiltInSecurityFields(aepr, data)
-	_, row, err := t.ShouldGetById(aepr.Context, &aepr.Log, id)
+	_, row, err := t.GetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func (t *DXRawTable) doUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id i
 	if data == nil {
 		data = utils.JSON{}
 	}
-	_, row, err := t.ShouldGetById(aepr.Context, &aepr.Log, id)
+	_, row, err := t.GetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
 	}

@@ -159,7 +159,7 @@ func (t *DXRawTable) TxDeleteById(dtx *databases.DXDatabaseTx, id int64) (sql.Re
 
 // DoDelete is an API helper that deletes and writes response
 func (t *DXRawTable) DoDelete(aepr *api.DXAPIEndPointRequest, id int64) error {
-	_, row, err := t.ShouldGetById(aepr.Context, &aepr.Log, id)
+	_, row, err := t.GetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
 	}
@@ -198,9 +198,12 @@ func (t *DXRawTable) RequestHardDeleteByUid(aepr *api.DXAPIEndPointRequest) erro
 		return err
 	}
 
-	_, row, err := t.ShouldGetByUidAuto(aepr.Context, &aepr.Log, uid)
+	_, row, err := t.GetByUidAuto(aepr.Context, &aepr.Log, uid)
 	if err != nil {
 		return err
+	}
+	if row == nil {
+		return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "RECORD_NOT_FOUND:%s", uid)
 	}
 
 	id, ok := row[t.FieldNameForRowId].(int64)

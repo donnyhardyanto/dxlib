@@ -237,6 +237,9 @@ that follows turns this heading into its own version heading.
   `DoUpdateWithValidation` and the hard deletes of `tables` return `ErrInsertRefused` when the database refuses the write for a value
   of the client: 409 `ERROR_DB_DUPLICATE_KEY` for a duplicate key, 422 `ERROR_DB_CONSTRAINT_VIOLATION` for another constraint, as
   `DoCreate` does. Before, the route handler answered 500 (BUG-204).
+- **BREAKING** (behaviour): `DoUpdate`, `DoUpdateWithValidation`, `RequestHardDelete` and `RequestHardDeleteByUid` of
+  `tables.DXRawTable` and `DXTableAuditOnly`, `DXRawTable.DoDelete` and `DXTableAuditOnly.RequestEditByUid` answer 404
+  `RECORD_NOT_FOUND` for a row that is not there. Before, the route handler answered 500 (BUG-205).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

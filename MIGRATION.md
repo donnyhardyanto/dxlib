@@ -2375,6 +2375,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   functions still finds the error of the database with `errors.As`.
 - **Data or deployment steps**: none.
 
+### An edit or a delete of a missing row answers 404, not 500 (BUG-205, behaviour)
+
+- **What changed**: `DoUpdate`, `DoUpdateWithValidation`, `RequestHardDelete` and `RequestHardDeleteByUid` of `DXRawTable` and
+  `DXTableAuditOnly`, `DXRawTable.DoDelete` and `DXTableAuditOnly.RequestEditByUid` write the answer 404 for a row that is not there,
+  and return the error `RECORD_NOT_FOUND:<id or uid>`. The request handlers that call them do the same.
+- **Who is affected**: a client that reads status 500 in this case, and code that looks for the text
+  `ROW_SHOULD_EXIST_BUT_NOT_FOUND` in the error of these functions. `DXTable` does not change.
+- **How to detect it**: `grep -rn 'ROW_SHOULD_EXIST_BUT_NOT_FOUND' --include='*.go'`.
+- **Before**: the error `ROW_SHOULD_EXIST_BUT_NOT_FOUND:<table>`, and status 500 with an `error_log_ref`.
+- **After**: status 404, as a read of the same row answers. `ShouldGetById` and the like still return their error.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

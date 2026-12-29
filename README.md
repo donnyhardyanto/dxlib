@@ -253,6 +253,9 @@ release.
 - **BUG-204: a write that the database refuses for a value of the client answers 409 or 422. Breaking.** Before: an insert, a create
   with validation, an edit and a hard delete answered 500 for a duplicate key or a broken constraint. Now: the same answers as
   `DoCreate`. Affected: clients that expect 500 there. Do: read 409 and 422. Details: MIGRATION.md, "Unreleased".
+- **BUG-205: an edit or a hard delete of a missing row answers 404. Breaking.** Before: `DXRawTable` and `DXTableAuditOnly` answered
+  500. Now: 404 with `RECORD_NOT_FOUND`, as a read and `DXTable` do. Affected: clients that expect 500 there. Do: read 404.
+  Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

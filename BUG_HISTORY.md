@@ -74,6 +74,16 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-205: an edit or a delete of a row that is not there answers 500
+
+- **Reported**: 2026-12-28, found by reading `tables` line by line. An edit or a hard delete through `DXRawTable` or
+  `DXTableAuditOnly` answered 500 for a missing row. A read, and an edit through `DXTable`, answered 404.
+- **Cause**: the row was looked up with `ShouldGetById` or `ShouldGetByUid`, which return an error for a missing row, so the check
+  that answers 404 was never reached. Three functions had no such check.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAWriteToAMissingRowAnswers404`: 10 of 17 functions.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-205`. The lookup is `GetById` or `GetByUid`, and each function answers 404
+  `RECORD_NOT_FOUND`.
+
 ## BUG-204: a write that the database refuses for a value of the client answers 500
 
 - **Reported**: 2026-12-28, found by reading `tables` line by line. A duplicate key in an edit, or a hard delete of a row that another

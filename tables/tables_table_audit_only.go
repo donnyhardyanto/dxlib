@@ -191,7 +191,7 @@ func (t *DXTableAuditOnly) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, da
 	if data == nil {
 		data = utils.JSON{}
 	}
-	_, row, err := t.DXRawTable.ShouldGetById(aepr.Context, &aepr.Log, id)
+	_, row, err := t.DXRawTable.GetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
 	}
@@ -259,9 +259,12 @@ func (t *DXTableAuditOnly) RequestEditByUid(aepr *api.DXAPIEndPointRequest) erro
 		return err
 	}
 
-	_, row, err := t.DXRawTable.ShouldGetByUid(aepr.Context, &aepr.Log, uid)
+	_, row, err := t.DXRawTable.GetByUid(aepr.Context, &aepr.Log, uid)
 	if err != nil {
 		return err
+	}
+	if row == nil {
+		return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "RECORD_NOT_FOUND:%s", uid)
 	}
 
 	id, ok := row[t.FieldNameForRowId].(int64)
@@ -431,7 +434,7 @@ func (t *DXTableAuditOnly) RequestHardDelete(aepr *api.DXAPIEndPointRequest) err
 		return err
 	}
 
-	_, row, err := t.DXRawTable.ShouldGetById(aepr.Context, &aepr.Log, id)
+	_, row, err := t.DXRawTable.GetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
 	}
@@ -455,9 +458,12 @@ func (t *DXTableAuditOnly) RequestHardDeleteByUid(aepr *api.DXAPIEndPointRequest
 		return err
 	}
 
-	_, row, err := t.DXRawTable.ShouldGetByUid(aepr.Context, &aepr.Log, uid)
+	_, row, err := t.DXRawTable.GetByUid(aepr.Context, &aepr.Log, uid)
 	if err != nil {
 		return err
+	}
+	if row == nil {
+		return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "RECORD_NOT_FOUND:%s", uid)
 	}
 
 	id, ok := row[t.FieldNameForRowId].(int64)
