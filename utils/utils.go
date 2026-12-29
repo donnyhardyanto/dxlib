@@ -1685,7 +1685,8 @@ func MaskSensitiveDataInJSON(data JSON) JSON {
 // exception is MaskKindLocation, which walks the object and rounds its numeric leaves. An
 // array's elements take the array's key, so {"phone_numbers": ["0812...", "0813..."]} masks each
 // number under the rule that matches phone_numbers, and an object inside that array is masked
-// whole.
+// whole. A struct, a pointer and a json.RawMessage are walked as the JSON they are written as;
+// one that cannot be written as JSON is masked whole as "********".
 //
 // Use it for anything written to a log; it never changes the data it is given. The debug
 // override (dxlib.IsDebug with OverrideShowPasswordOnLog) returns every value raw, as it does
@@ -1745,15 +1746,70 @@ func maskForLogValue(key string, v any, inherited *MaskRule, showRaw bool) any {
 		if walked, ok := asWalkableContainer(v); ok {
 			return maskForLogValue(key, walked, inherited, showRaw)
 		}
-		return maskLeaf(key, v, inherited, showRaw)
+		if showRaw {
+			return v
+		}
+		plain, ok := asPlainJSON(v)
+		if !ok {
+			return maskFull
+		}
+		switch plain.(type) {
+		case map[string]any, []any:
+			return maskForLogValue(key, plain, inherited, showRaw)
+		}
+		return maskLeaf(key, plain, inherited, showRaw)
 	}
+}
+
+// asPlainJSON turns a value that can hold fields but is no map or slice of the
+// walk (a struct, a pointer, a map with keys that are not strings, a
+// json.RawMessage or another type with its own MarshalJSON) into what
+// encoding/json writes for it, so its fields are masked by the names that the
+// log shows. A value that is written as one text or number stays as it is; a
+// pointer to one, and a json.RawMessage, give the value itself. ok is false
+// when the value cannot be written as JSON: its content is then not known to be
+// safe.
+func asPlainJSON(v any) (plain any, ok bool) {
+	rv := reflect.ValueOf(v)
+	_, marshals := v.(json.Marshaler)
+	switch rv.Kind() {
+	case reflect.Struct, reflect.Pointer:
+	case reflect.Map:
+		if rv.IsNil() {
+			return v, true
+		}
+	default:
+		if !marshals {
+			return v, true
+		}
+	}
+	if rv.Kind() == reflect.Pointer && rv.IsNil() {
+		return v, true
+	}
+	text, err := json.Marshal(v)
+	if err != nil {
+		return nil, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	decoder.UseNumber()
+	if err := decoder.Decode(&plain); err != nil {
+		return nil, false
+	}
+	switch plain.(type) {
+	case map[string]any, []any:
+		return plain, true
+	}
+	if _, raw := v.(json.RawMessage); raw || rv.Kind() == reflect.Pointer {
+		return plain, true
+	}
+	return v, true
 }
 
 // asWalkableContainer copies a typed container the walk would otherwise pass to
 // maskLeaf whole (map[string]string, map[string][]string, []string, []int...)
 // into a map[string]any or []any, so its contents are masked field by field.
-// A map with keys that are not strings, a nil map or slice, and []byte stay
-// leaves.
+// A nil map or slice and []byte stay leaves; asPlainJSON takes a map with keys
+// that are not strings.
 func asWalkableContainer(v any) (any, bool) {
 	rv := reflect.ValueOf(v)
 	switch rv.Kind() {

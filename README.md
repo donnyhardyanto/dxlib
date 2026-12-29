@@ -234,6 +234,10 @@ release.
   functions and `DoUpdateWithValidation` sent a value of `EncryptionColumnDefs` as plain text. Now: they encrypt it, as `DoUpdate`
   does. Affected: tables with `EncryptionColumnDefs`. Do: look for stored plain values and encrypt them. Details: MIGRATION.md,
   "Unreleased".
+- **BUG-199: the masking walks structs, pointers and raw JSON. Breaking.** Before: `MaskForLog` and `MaskForAnswer` left a
+  password in such a value as it was. Now: it is masked, and the value comes back as a map. `PrettyPrint` prints no data, and
+  the error of `GetBool` holds no value. Affected: services that give such values to them. Do: read the result as a map.
+  Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

@@ -216,6 +216,11 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour, security, stored data): `DoInsert`, the `DoCreate` functions and `DoUpdateWithValidation` of `DXRawTable`,
   `DXTable` and `DXTableAuditOnly`, and the request handlers over them, encrypt the columns of `EncryptionColumnDefs`, as
   `DoUpdate` does. Before, they sent the value as plain text under its data name (BUG-198).
+- **BREAKING** (behaviour, security): `utils.MaskForLog` and `utils.MaskForAnswer` mask the fields in a struct, a pointer, a
+  `json.RawMessage`, a map with keys that are not strings and a type with its own `MarshalJSON`. Such a value comes back as a
+  map or a slice, and as `********` when it cannot be written as JSON. Before, it was left as it was (BUG-199).
+- `utils/json` `PrettyPrint` no longer writes the data to the standard output when it cannot be marshalled, and the error of
+  `GetBool` names the key and the type in place of the value (BUG-199).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

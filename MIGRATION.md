@@ -2312,6 +2312,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   same, in the encrypted column. The library does not change stored rows: encrypt them in the service. A plain column that is
   `NOT NULL` with no default must accept a null, or be dropped, before the upgrade.
 
+### The masking walks structs, pointers and raw JSON (BUG-199, behaviour)
+
+- **What changed**: `utils.MaskForLog` and `utils.MaskForAnswer` read a struct, a pointer, a `json.RawMessage`, a map with keys that
+  are not strings and a type with its own `MarshalJSON` as the JSON it is written as, and mask each field by its name there.
+  `utils/json` `PrettyPrint` prints nothing on an error, and the error of `GetBool` holds no value.
+- **Who is affected**: a service that gives such values to the two functions, and code that reads the text of these errors.
+- **How to detect it**: `grep -rn 'MaskForLog(\|MaskForAnswer('`; look for a type assertion to a struct or a pointer on the result.
+- **Before**: `MaskForLog(utils.JSON{"account": Account{Password: "x"}})` gave the struct back with the password in it.
+- **After**: `account` is a map with `password` as `***REDACTED***`. A value that cannot be written as JSON is `********`. A time, a
+  number and a text keep their type. The debug override still gives the value as it is.
+- **Data or deployment steps**: such a service may have secrets in its old logs: check them.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

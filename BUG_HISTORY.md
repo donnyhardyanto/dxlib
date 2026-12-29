@@ -74,6 +74,18 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-199: values in a struct, a pointer or raw JSON are not masked, and two helpers show values
+
+- **Reported**: 2026-12-28, found by reading `utils` line by line. `MaskForLog` and `MaskForAnswer` left a password in a struct, a
+  pointer, a `json.RawMessage` or a map with keys that are not strings as it was. `json.PrettyPrint` wrote the data to the
+  standard output when it could not be marshalled. The error of `json.GetBool` held the value.
+- **Cause**: the walk gave such a value to the leaf masker as one value, under the name of the field that holds it. The two
+  helpers put their input in a message.
+- **Confirmed**: 2026-12-29, before the fix, with `TestMaskForLogWalksStructsPointersAndRawJSON`,
+  `TestPrettyPrintWritesNoDataToTheStandardOutput` and `TestGetBoolErrorHoldsNoValue`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-199`. Such a value is walked as the JSON it is written as, and masked
+  whole when it cannot be written as JSON. `PrettyPrint` prints nothing. The error of `GetBool` names the key and the type.
+
 ## BUG-198: a create, and an edit with validation, write a declared encrypted column as plain text
 
 - **Reported**: 2026-12-28, found by reading `tables` line by line. On a table with `EncryptionColumnDefs`, 17 functions sent the

@@ -2,7 +2,6 @@ package json
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -29,8 +28,9 @@ func Encapsulate(envelopeName string, data utils.JSON) utils.JSON {
 func PrettyPrint(v utils.JSON) (string, error) {
 	vAsString, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		fmt.Printf("Error in marshall the data %v", v)
-		return "", err
+		// The data can hold a secret: it goes neither to the standard output
+		// nor into the error.
+		return "", errors.Wrap(err, "cannot write the data as JSON")
 	}
 	return string(vAsString), nil
 }
@@ -175,7 +175,7 @@ func GetBool(kv utils.JSON, k string) (bool, error) {
 	default:
 	}
 
-	return false, errors.Errorf("cannot convert %T value %v to bool", val, val)
+	return false, errors.Errorf("cannot convert the %T value of key %q to bool", val, k)
 }
 
 func GetBoolWithDefault(kv utils.JSON, k string, defaultValue bool) bool {
