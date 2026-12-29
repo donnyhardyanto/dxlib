@@ -761,6 +761,9 @@ func hashExpr(dbType base.DXDatabaseType, argIndex int, saltSessionKey string) s
 		switch dbType {
 		case base.DXDatabaseTypeOracle:
 			valueExpr = fmt.Sprintf("(%s || %s)", saltExpr, ph)
+		case base.DXDatabaseTypePostgreSQL:
+			// CONCAT takes any type, so the server cannot type a bound value in it.
+			valueExpr = fmt.Sprintf("CONCAT(%s, CAST(%s AS text))", saltExpr, ph)
 		default:
 			valueExpr = fmt.Sprintf("CONCAT(%s, %s)", saltExpr, ph)
 		}

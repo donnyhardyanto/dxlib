@@ -199,16 +199,7 @@ func (t *DXTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int6
 	}
 
 	txErr := t.Database.Tx(aepr.Context, &aepr.Log, sql.LevelReadCommitted, func(dtx *databases.DXDatabaseTx) error {
-		// Merge the current row with new data for validation
-		mergedData := utils.JSON{}
-		for k, v := range row {
-			mergedData[k] = v
-		}
-		for k, v := range data {
-			mergedData[k] = v
-		}
-
-		err := t.TxCheckValidationUniqueFieldNameGroupsForUpdate(dtx, id, mergedData)
+		err := t.TxCheckValidationUniqueFieldNameGroupsForUpdate(dtx, id, t.mergedForUniqueCheck(row, data))
 		if err != nil {
 			return err
 		}

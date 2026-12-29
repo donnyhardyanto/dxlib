@@ -259,6 +259,12 @@ release.
 - **BUG-206: a list request with a wrong filter, search column or sort order answers 422. Breaking.** Before: 500. Now: 422 with
   `LIST_REQUEST_NOT_ACCEPTED`, the parameter and the cause. Affected: clients that expect 500 there. Do: read 422. Details:
   MIGRATION.md, "Unreleased".
+- **BUG-228: the unique check finds the value of an encrypted column by its hash. Breaking.** Before: it accepted a duplicate, or
+  failed when the plain column was not there. Now: 409 for a duplicate, and an error for a column with no `HashFieldName`.
+  Affected: tables with an encrypted column in `ValidationUniqueFieldNameGroups`. Do: declare the hash column, and fill it for old
+  rows. Details: MIGRATION.md, "Unreleased".
+- **BUG-229: a salted hash works on PostgreSQL in `tables` and `databases`.** Before: each such write failed. Affected: columns with
+  `HashFieldName` and a hash salt. Do: nothing.
 
 ### Next release after v1.139.0
 

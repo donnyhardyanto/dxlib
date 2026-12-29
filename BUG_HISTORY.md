@@ -74,6 +74,29 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-229: PostgreSQL refuses each write of `tables` and `databases` with a salted hash
+
+- **Reported**: 2026-12-29, found while BUG-228 was fixed, on PostgreSQL 17. An insert or update of a column with `HashFieldName` and
+  a hash salt failed with `could not determine data type of parameter $3 (SQLSTATE 42P18)`.
+- **Cause**: `digest(CONCAT(<salt>, $n), 'sha256')`: `CONCAT` takes any type, so the server cannot type `$n`. BUG-143 corrected the
+  same text in `databases/models` only.
+- **Confirmed**: 2026-12-29, before the fix, with `TestTablesPostgresWritesASaltedHash` (integration) and
+  `TestASaltedHashTypesItsValueOnPostgreSQL`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-229`. On PostgreSQL the value is `CAST($n AS text)`. The other engines and a
+  hash with no salt are written as before. No stored data changes, since no such row could be written.
+
+## BUG-228: the unique check does not find the value of an encrypted column
+
+- **Reported**: 2026-12-29, in the review of BUG-198. With an encrypted column in `ValidationUniqueFieldNameGroups`, a second row
+  with the same value was accepted by the creates and edits with validation, and by `InsertAuto`, which had the fault before
+  BUG-198 too. When the table had no column with the name `DataFieldName`, the check failed and the answer was 500.
+- **Cause**: the check searched the plain value in the column `DataFieldName`, which an encrypted write does not fill.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAUniqueGroupFindsTheValueOfAnEncryptedColumn` and, on PostgreSQL,
+  `TestTablesPostgresUniqueGroupOnAnEncryptedColumn` (integration).
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-228`. The check compares the column `HashFieldName` with the hash that the
+  write stores. An edit that does not send the value compares the stored hash of its row. With no `HashFieldName` the write is
+  refused with `UNIQUE_GROUP_NEEDS_HASH_FIELD_NAME`. The error text holds the mask, not the value.
+
 ## BUG-206: a list request with a wrong filter or sort order answers 500
 
 - **Reported**: 2026-12-28, found by reading `tables` line by line. An unknown field in `filter_key_values`, `search_columns` or

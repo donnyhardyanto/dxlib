@@ -243,6 +243,12 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour): the list and download handlers of `tables` answer 422 `LIST_REQUEST_NOT_ACCEPTED` (the new constant
   `tables.ListRequestRefusedCode`) for a `filter_key_values`, `search_columns` or `order_by` that the table refuses, and
   `DXRawTable.DoApplyRequestSearchFilter` returns that `api.DXAPIError`. Before, the route handler answered 500 (BUG-206).
+- **BREAKING** (behaviour, security): the check of `ValidationUniqueFieldNameGroups` in `tables` finds the value of an encrypted column
+  by its `HashFieldName`. A group with an encrypted column that has no `HashFieldName` is refused with
+  `UNIQUE_GROUP_NEEDS_HASH_FIELD_NAME`. Before, the check searched a column that the encrypted write does not fill, so it
+  accepted a duplicate, or failed when that column was not there (BUG-228).
+- Fixed: the encrypted inserts and updates of `tables` and `databases` with a hash salt work on PostgreSQL. Before, each one failed
+  with `could not determine data type of parameter` (BUG-229).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

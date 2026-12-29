@@ -89,8 +89,12 @@ func encryptExpression(dbType base.DXDatabaseType, argIndex int, sessionKey stri
 
 // hashExpression returns databases-specific hash SQL expression with optional salt
 func hashExpression(dbType base.DXDatabaseType, argIndex int, saltSessionKey string) string {
-	ph := placeholder(dbType, argIndex)
+	return hashExpressionOf(dbType, placeholder(dbType, argIndex), saltSessionKey)
+}
 
+// hashExpressionOf is hashExpression for the placeholder ph, so a search that
+// binds a name compares with the same hash that the write stores.
+func hashExpressionOf(dbType base.DXDatabaseType, ph string, saltSessionKey string) string {
 	valueExpr := ph
 	if saltSessionKey != "" {
 		saltExpr := db.SessionKeyExpression(dbType, saltSessionKey)
@@ -111,9 +115,12 @@ func hashExpression(dbType base.DXDatabaseType, argIndex int, saltSessionKey str
 	}
 }
 
-// concatExpression returns databases-specific string concatenation
+// concatExpression returns databases-specific string concatenation. CONCAT of
+// PostgreSQL takes any type, so the server cannot type a bound value in it.
 func concatExpression(dbType base.DXDatabaseType, expr1, expr2 string) string {
 	switch dbType {
+	case base.DXDatabaseTypePostgreSQL:
+		return fmt.Sprintf("CONCAT(%s, CAST(%s AS text))", expr1, expr2)
 	case base.DXDatabaseTypeOracle:
 		return fmt.Sprintf("(%s || %s)", expr1, expr2)
 	default:

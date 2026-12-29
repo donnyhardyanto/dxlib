@@ -2310,7 +2310,8 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   The value is removed from the `data` map of the caller, as in `DoUpdate`.
 - **Data or deployment steps**: look for rows with a plain value, in the column `DataFieldName` or, when both names are the
   same, in the encrypted column. The library does not change stored rows: encrypt them in the service. A plain column that is
-  `NOT NULL` with no default must accept a null, or be dropped, before the upgrade.
+  `NOT NULL` with no default must accept a null, or be dropped, before the upgrade. When the column is in
+  `ValidationUniqueFieldNameGroups`, do the steps of BUG-228 below too.
 
 ### The masking walks structs, pointers and raw JSON (BUG-199, behaviour)
 
@@ -2400,6 +2401,23 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   the cause also in an API with `OmitServerErrorCause`, which covers 5xx only; it names the field or value of the request, never the
   table. `ProcessFilterKeyValues` returns the same error as before, and a wrong table definition stays 500.
 - **Data or deployment steps**: none.
+
+### The unique check finds an encrypted value by its hash (BUG-228, behaviour, security)
+
+- **What changed**: `TxCheckValidationUniqueFieldNameGroupsForInsert` and `TxCheckValidationUniqueFieldNameGroupsForUpdate`, and with
+  them `InsertAuto`, `DoCreateWithValidation`, `DoCreateReturnUidWithValidation` and `DoUpdateWithValidation`, compare a field of
+  `EncryptionColumnDefs` by its `HashFieldName`.
+- **Who is affected**: a service with the `DataFieldName` of an encrypted column in `ValidationUniqueFieldNameGroups`.
+- **How to detect it**: compare the groups of each table that has `EncryptionColumnDefs` with its `DataFieldName` values. After the
+  upgrade, `UNIQUE_GROUP_NEEDS_HASH_FIELD_NAME` in the log names the table, the group and the field.
+- **Before**: the check searched the plain value in the column `DataFieldName`. `InsertAuto` accepted a duplicate, or failed when the
+  table had no such column.
+- **After**: a duplicate is `UNIQUE_FIELD_VIOLATION`, status 409. Its text for the log has `***REDACTED***` for the encrypted value. A
+  column with no `HashFieldName` is an error, and nothing is written. An edit that does not send the value compares the stored
+  hash of its row.
+- **Data or deployment steps**: before the upgrade, add the hash column and set `HashFieldName`, with a salt when the service uses
+  one. Then encrypt the old rows and store their hashes: a row with no hash is not found as a duplicate. Look for duplicates that
+  were accepted before. A unique index on the hash column also refuses two equal values that are written at the same time.
 
 ## Upgrade checklist
 

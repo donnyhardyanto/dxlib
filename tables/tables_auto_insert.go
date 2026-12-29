@@ -49,60 +49,64 @@ func (t *DXRawTable) TxInsertAuto(
 	return dtx.Insert(dtx.Ctx, t.GetFullTableName(), data, returningFieldNames)
 }
 
+// TxCheckValidationUniqueFieldNameGroupsForInsert refuses data when a row of the
+// table has the same values in the fields of a ValidationUniqueFieldNameGroups
+// group. A field of EncryptionColumnDefs is compared by its hash column.
 func (t *DXRawTable) TxCheckValidationUniqueFieldNameGroupsForInsert(dtx *databases.DXDatabaseTx, data utils.JSON) (err error) {
 	for _, v := range t.ValidationUniqueFieldNameGroups {
-		k := utils.JSON{}
-		for _, f := range v {
-			val, ok := data[f] // Use local variables for the 'comma-ok' check
-			if !ok {
-				return errors.Errorf("CHECK_VALIDATION_UNIQUE_FIELD_NAME_GROUPS_FOR_INSERT:MISSING_REQUIRED_FIELD_IN:TABLE=%s,FIELD=%s", t.GetFullTableName(), f)
-			}
-			k[f] = val
+		where, shown, missing, err := t.uniqueGroupWhere(dtx, v, data, nil)
+		if err != nil {
+			return err
+		}
+		if missing != "" {
+			return errors.Errorf("CHECK_VALIDATION_UNIQUE_FIELD_NAME_GROUPS_FOR_INSERT:MISSING_REQUIRED_FIELD_IN:TABLE=%s,FIELD=%s", t.GetFullTableName(), missing)
 		}
 
 		// Ensure c and err are properly captured
-		c, err := db.TxCount(dtx.Ctx, dtx.Tx, t.GetFullTableName(), "", k, nil, nil, nil, "")
+		c, err := db.TxCount(dtx.Ctx, dtx.Tx, t.GetFullTableName(), "", where, nil, nil, nil, "")
 		if err != nil {
 			return err
 		}
 
 		if c > 0 {
-			return newUniqueFieldViolationError(t.GetFullTableName(), k)
+			return newUniqueFieldViolationError(t.GetFullTableName(), shown)
 		}
 	}
 	return nil
 }
 
+// TxCheckValidationUniqueFieldNameGroupsForUpdate is the check for a change of
+// the row id: data is the row with its new values. A field of
+// EncryptionColumnDefs that data does not hold keeps its stored value.
 func (t *DXRawTable) TxCheckValidationUniqueFieldNameGroupsForUpdate(dtx *databases.DXDatabaseTx, id any, data utils.JSON) (err error) {
 	for _, v := range t.ValidationUniqueFieldNameGroups {
-		k := utils.JSON{}
-		for _, f := range v {
-			val, ok := data[f]
-			if !ok {
-				return errors.Errorf("CHECK_VALIDATION_UNIQUE_FIELD_NAME_GROUPS_FOR_UPDATE:MISSING_REQUIRED_FIELD_IN:TABLE=%s,FIELDNAME=%s", t.GetFullTableName(), f)
-			}
-			k[f] = val
+		where, shown, missing, err := t.uniqueGroupWhere(dtx, v, data, id)
+		if err != nil {
+			return err
+		}
+		if missing != "" {
+			return errors.Errorf("CHECK_VALIDATION_UNIQUE_FIELD_NAME_GROUPS_FOR_UPDATE:MISSING_REQUIRED_FIELD_IN:TABLE=%s,FIELDNAME=%s", t.GetFullTableName(), missing)
 		}
 
-		_, d, err := db.TxSelect(dtx.Ctx, dtx.Tx, t.GetFullTableName(), nil, []string{t.FieldNameForRowId}, k, nil, nil, nil, nil, nil, nil, nil)
+		_, d, err := db.TxSelect(dtx.Ctx, dtx.Tx, t.GetFullTableName(), nil, []string{t.FieldNameForRowId}, where, nil, nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			return err
 		}
 
 		if len(d) > 1 {
-			return newUniqueFieldViolationError(t.GetFullTableName(), k)
+			return newUniqueFieldViolationError(t.GetFullTableName(), shown)
 		}
 
 		if len(d) == 1 {
 			row := d[0]
 			dbId, ok := row[t.FieldNameForRowId]
 			if !ok {
-				return errors.Errorf("SHOULD_NOT_HAPPEN:FIELDNAMEFORROWID_NOT_FOUND:TABLE=%s,FIELDNAMEGROUP=%v", t.GetFullTableName(), k)
+				return errors.Errorf("SHOULD_NOT_HAPPEN:FIELDNAMEFORROWID_NOT_FOUND:TABLE=%s,FIELDNAMEGROUP=%v", t.GetFullTableName(), shown)
 			}
 
 			// Use the smart ValueMatch helper
 			if !utils.IsValuesMatch(dbId, id) {
-				return newUniqueFieldViolationError(t.GetFullTableName(), k)
+				return newUniqueFieldViolationError(t.GetFullTableName(), shown)
 			}
 		}
 	}

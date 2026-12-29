@@ -766,7 +766,8 @@ Request variants of the internal writes, so a handler's write records the reques
 
 `InsertAutoWithAudit` and `TxInsertAutoWithAudit` take the request for the encrypted insert, and
 `DXTable.DoUpdate` (through `UpdateByIdAuto`) for the encrypted update. `DoInsert`, the `DoCreate` functions
-and `DoUpdateWithValidation` encrypt a value of `EncryptionColumnDefs` too; the plain `Insert` and `Update`
+and `DoUpdateWithValidation` encrypt a value of `EncryptionColumnDefs` too, and the check of
+`ValidationUniqueFieldNameGroups` finds such a value by its `HashFieldName`, which it needs; the plain `Insert` and `Update`
 and the upsert functions do not. The other encrypted, auto and
 upsert helpers take no request: they are internal code's, and a handler that passes request data to one
 must drop the built-in security fields itself or use a request variant.
