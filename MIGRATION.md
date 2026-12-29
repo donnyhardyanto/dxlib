@@ -2272,6 +2272,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   position counts from 0.
 - **Data or deployment steps**: none.
 
+### An edit with validation answers the row of the view (BUG-196, behaviour)
+
+- **What changed**: `DXTable.DoUpdateWithValidation`, `RequestEditWithValidation` and `RequestEditByUidWithValidation` read the row of
+  the answer from the view of the table, not from the table.
+- **Who is affected**: a service that uses one of them on a `DXTable` whose `ListViewNameId` is a view.
+- **How to detect it**: a page that reads a column of this answer that the view does not have.
+- **Before**: every column of the table was in the answer, also one that the view leaves out.
+- **After**: the columns of the view, as for `RequestRead` and `DoUpdate`. The view must hold the edited row: without it, the
+  edit is saved and the answer is an error, as for `DoUpdate`.
+- **Data or deployment steps**: a page that needs such a column: add it to the view. When a table holds a secret column,
+  callers of these endpoints may have seen it.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

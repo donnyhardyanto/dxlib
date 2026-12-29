@@ -74,6 +74,16 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-196: an edit with validation answers the columns that the view hides
+
+- **Reported**: 2026-12-29, found by reading `tables` line by line. `DXTable.DoUpdateWithValidation` answered the whole row of the
+  table, so a caller got the columns that the view of the table leaves out, for example a password hash.
+- **Cause**: after the update it read the row with `DirectShouldGetById`, which selects from the table. The other update
+  functions read it from the view.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAnUpdateAnswersTheRowOfTheView`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-196`. The row of the answer comes from the view. The check for a
+  duplicate value still reads the table.
+
 ## BUG-195: a filter list asks for other values than the caller sent
 
 - **Reported**: 2026-12-29, found by reading `tables` line by line. A list in `filter_key_values`, plain or with the operator

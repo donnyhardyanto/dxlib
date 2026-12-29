@@ -220,8 +220,9 @@ func (t *DXTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int6
 		return txErr
 	}
 
-	// Re-fetch and return the updated row
-	_, updatedRow, err := t.DirectShouldGetById(aepr.Context, &aepr.Log, id)
+	// Re-fetch and return the updated row, from the view: the table can hold
+	// columns that a caller must not see.
+	_, updatedRow, err := t.DXRawTable.ShouldGetById(aepr.Context, &aepr.Log, id)
 	if err != nil {
 		return err
 	}

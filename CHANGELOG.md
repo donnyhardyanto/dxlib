@@ -206,6 +206,9 @@ that follows turns this heading into its own version heading.
   2^53 - 1, a null, an object, a list, or values of different kinds is refused with `FILTER_VALUE_NOT_SUPPORTED`. The filter of an
   array column refuses a fraction and a number past 2^53 - 1 with `ARRAY_FILTER_VALUE_NOT_WHOLE`. Before, a fraction was cut, a
   value of another kind was left out, and a null became the text `<nil>` (BUG-195).
+- **BREAKING** (behaviour, security): `DXTable.DoUpdateWithValidation`, and `RequestEditWithValidation` and
+  `RequestEditByUidWithValidation` of `DXTable`, answer the row of the view (`ListViewNameId`), as a read does. Before, they
+  answered every column of the table (BUG-196).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

@@ -224,6 +224,9 @@ release.
 - **BUG-195: a filter list with a value that cannot be asked for is refused. Breaking.** Before: a fraction was cut, a value of
   another kind was left out, and a null became text. Now: an error that names the column and the position. Affected: callers
   that send such a list. Do: send only texts, or only whole numbers. Details: MIGRATION.md, "Unreleased".
+- **BUG-196: an edit with validation answers the row of the view. Breaking.** Before: every column of the table, also one that
+  the view hides. Now: the columns that a read answers. Affected: `DoUpdateWithValidation` and its request handlers of `DXTable`
+  on a table with a view. Do: add a column that a page needs to the view. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 
