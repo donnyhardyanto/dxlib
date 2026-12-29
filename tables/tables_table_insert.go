@@ -170,7 +170,7 @@ func (t *DXTable) DoCreateReturnUidWithValidation(aepr *api.DXAPIEndPointRequest
 		return nil
 	})
 	if txErr != nil {
-		return "", txErr
+		return "", insertError(t.GetFullTableName(), txErr)
 	}
 
 	aepr.WriteResponseAsJSON(http.StatusOK, nil, utilsJson.Encapsulate(t.ResponseEnvelopeObjectName, utils.JSON{
@@ -219,7 +219,7 @@ func (t *DXTable) DoCreateWithValidation(aepr *api.DXAPIEndPointRequest, data ut
 		return nil
 	})
 	if txErr != nil {
-		return 0, txErr
+		return 0, insertError(t.GetFullTableName(), txErr)
 	}
 
 	aepr.WriteResponseAsJSON(http.StatusOK, nil, utilsJson.Encapsulate(t.ResponseEnvelopeObjectName, utils.JSON{

@@ -74,6 +74,16 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-204: a write that the database refuses for a value of the client answers 500
+
+- **Reported**: 2026-12-28, found by reading `tables` line by line. A duplicate key in an edit, or a hard delete of a row that another
+  row uses, answered 500. `DoCreate` and its forms answered 409 or 422 already.
+- **Cause**: `DoInsert`, `DoCreateWithValidation`, `DoCreateReturnUidWithValidation`, `DoUpdate`, `DoUpdateWithValidation`,
+  `DXRawTable.DoDelete`, `RequestHardDelete` and `RequestHardDeleteByUid` returned the error of the database as it was.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAWriteRefusedByTheDatabaseHasTheStatusOfTheClient`: 19 functions of
+  `DXRawTable`, `DXTable` and `DXTableAuditOnly`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-204`. They return the same `ErrInsertRefused` as `DoCreate`.
+
 ## BUG-203: two selects end in a panic
 
 - **Reported**: 2026-12-28, found by reading `tables` and `databases/db` line by line. `TxSelectWithBuilderAuto` panicked with a nil

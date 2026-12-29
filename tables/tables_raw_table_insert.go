@@ -84,7 +84,7 @@ func (t *DXRawTable) doInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (
 
 	_, returningValues, err := t.insertOfRequest(aepr.Context, &aepr.Log, data, returningFields)
 	if err != nil {
-		return 0, err
+		return 0, insertError(t.GetFullTableName(), err)
 	}
 
 	newId, err := utilsJson.GetInt64(returningValues, t.FieldNameForRowId)
@@ -209,7 +209,7 @@ func (t *DXRawTable) doCreateWithValidation(aepr *api.DXAPIEndPointRequest, data
 		return nil
 	})
 	if txErr != nil {
-		return 0, txErr
+		return 0, insertError(t.GetFullTableName(), txErr)
 	}
 
 	aepr.WriteResponseAsJSON(http.StatusOK, nil, utilsJson.Encapsulate(t.ResponseEnvelopeObjectName, response))

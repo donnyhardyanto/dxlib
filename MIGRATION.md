@@ -2362,6 +2362,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: a call of `TxSelect` with a lock on such a view: lock the rows of the table first, one by one or
   with a statement of its own. `FOR SHARE`, `SKIP LOCKED` and `NOWAIT`: write the statement in the service.
 
+### A write that the database refuses answers 409 or 422, not 500 (BUG-204, behaviour)
+
+- **What changed**: `DoInsert`, `DoCreateWithValidation`, `DoUpdate` and `DoUpdateWithValidation` of `DXRawTable`, `DXTable` and
+  `DXTableAuditOnly`, `DXTable.DoCreateReturnUidWithValidation`, `DXRawTable.DoDelete`, `RequestHardDelete` and
+  `RequestHardDeleteByUid` return `*tables.ErrInsertRefused` for a duplicate key and for a foreign-key, check or not-null violation.
+- **Who is affected**: a client that reads status 500 in these cases, and an alarm that counts them as server faults.
+- **How to detect it**: `ERROR_DB_DUPLICATE_KEY` or `ERROR_DB_CONSTRAINT_VIOLATION` in the answers of an edit or a hard delete.
+- **Before**: status 500 with an `error_log_ref`.
+- **After**: status 409 with the reason `ERROR_DB_DUPLICATE_KEY`, or 422 with `ERROR_DB_CONSTRAINT_VIOLATION`. The table and the
+  message of the database go to the log at level Warn. `UNIQUE_FIELD_VIOLATION` and its fields do not change. Code that calls these
+  functions still finds the error of the database with `errors.As`.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

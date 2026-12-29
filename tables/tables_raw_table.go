@@ -169,7 +169,7 @@ func (t *DXRawTable) DoDelete(aepr *api.DXAPIEndPointRequest, id int64) error {
 
 	_, err = t.DeleteById(aepr.Context, &aepr.Log, id)
 	if err != nil {
-		return err
+		return insertError(t.GetFullTableName(), err)
 	}
 
 	aepr.WriteResponseAsJSON(http.StatusOK, nil, nil)
@@ -210,7 +210,7 @@ func (t *DXRawTable) RequestHardDeleteByUid(aepr *api.DXAPIEndPointRequest) erro
 
 	_, err = t.DeleteById(aepr.Context, &aepr.Log, id)
 	if err != nil {
-		return err
+		return insertError(t.GetFullTableName(), err)
 	}
 
 	aepr.WriteResponseAsJSON(http.StatusOK, nil, nil)

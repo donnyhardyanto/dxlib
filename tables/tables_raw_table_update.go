@@ -70,7 +70,7 @@ func (t *DXRawTable) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, data uti
 
 	_, err = t.UpdateByIdAuto(aepr.Context, &aepr.Log, id, data)
 	if err != nil {
-		return err
+		return insertError(t.GetFullTableName(), err)
 	}
 
 	// Re-fetch and return updated row
@@ -168,7 +168,7 @@ func (t *DXRawTable) doUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id i
 		return t.txUpdateOfRequest(dtx, id, data)
 	})
 	if txErr != nil {
-		return txErr
+		return insertError(t.GetFullTableName(), txErr)
 	}
 
 	// Re-fetch and return updated row

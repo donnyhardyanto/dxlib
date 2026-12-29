@@ -66,7 +66,7 @@ func (t *DXTable) DoUpdate(aepr *api.DXAPIEndPointRequest, id int64, data utils.
 
 	_, err = t.DXRawTable.UpdateByIdAuto(aepr.Context, &aepr.Log, id, data)
 	if err != nil {
-		return err
+		return insertError(t.GetFullTableName(), err)
 	}
 
 	// Re-fetch and return the updated row
@@ -216,7 +216,7 @@ func (t *DXTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int6
 		return t.DXRawTable.txUpdateOfRequest(dtx, id, data)
 	})
 	if txErr != nil {
-		return txErr
+		return insertError(t.GetFullTableName(), txErr)
 	}
 
 	// Re-fetch and return the updated row, from the view: the table can hold

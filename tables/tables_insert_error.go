@@ -6,6 +6,7 @@ import (
 
 	"github.com/donnyhardyanto/dxlib/api"
 	"github.com/donnyhardyanto/dxlib/databases"
+	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/utils"
 )
 
@@ -17,11 +18,12 @@ const (
 	InsertRefusedReasonConstraintViolation = "ERROR_DB_CONSTRAINT_VIOLATION"
 )
 
-// ErrInsertRefused is what the DoCreate family on DXTable and
-// DXTableAuditOnly returns when the database refused the row for a reason
-// that is the client's: a duplicate key (409 Conflict) or a foreign-key, check
-// or not-null violation (422 Unprocessable Entity); DXRawTable.DoCreate, which
-// writes its own response, answers the same through writeInsertError. It is an
+// ErrInsertRefused is what a create, an edit or a hard delete with a request
+// returns when the database refused the write for a reason that is the
+// client's (the name is from the time when only a create returned it): a
+// duplicate key (409 Conflict) or a foreign-key, check or not-null violation
+// (422 Unprocessable Entity); DXRawTable.DoCreate, which writes its own
+// response, answers the same through writeInsertError. It is an
 // api.DXAPIDomainError, so the route handler answers that status with a body
 // holding only the reason code, and logs the details at Warn with the request
 // dump, as it does for ErrUniqueFieldViolation. The details name the table and
@@ -77,14 +79,21 @@ func (e *ErrInsertRefused) DomainErrorLogDetails() string {
 
 var _ api.DXAPIDomainError = (*ErrInsertRefused)(nil)
 
-// insertError is the error a DoCreate that writes no error response of its
-// own hands back to the route handler. A duplicate key becomes a 409
-// ErrInsertRefused, a constraint violation a 422 one; everything else is
+// insertError is the error a create, an edit or a hard delete that writes no
+// error response of its own hands back to the route handler. A duplicate key
+// becomes a 409 ErrInsertRefused, a constraint violation a 422 one; an error
+// that already has a client answer keeps it, and everything else is
 // returned unchanged, so the route handler treats it as the server error it
 // is. tableName is the table the row was for, kept for the log.
 func insertError(tableName string, err error) error {
 	if err == nil {
 		return nil
+	}
+	// The check of the unique fields has an answer of its own, and its text
+	// holds values, which can look like a driver message.
+	var domainErr api.DXAPIDomainError
+	if errors.As(err, &domainErr) {
+		return err
 	}
 	switch {
 	case databases.IsDuplicateKeyError(err):
