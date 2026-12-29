@@ -5,6 +5,7 @@ package tables
 import (
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"net/http/httptest"
 	"os"
 	"testing"
@@ -15,47 +16,66 @@ import (
 	"github.com/donnyhardyanto/dxlib/databases"
 	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/utils"
+	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
 )
 
-// The tests of an encrypted column on a live PostgreSQL, in the container of
-// databases/models/testdata/integration/run.sh.
-func widgetPostgres(t *testing.T) (*databases.DXDatabase, func()) {
-	t.Helper()
-	dsn := os.Getenv("DXLIB_MODELS_IT_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("DXLIB_MODELS_IT_POSTGRES_DSN not set")
-	}
+// The tests of an encrypted column on a live PostgreSQL and MariaDB, in the
+// containers of databases/models/testdata/integration/run.sh. An engine whose
+// DSN is not set is skipped.
+var widgetEngines = []struct {
+	name, envDSN, driver, options string
+	dbType                        base.DXDatabaseType
+	setup                         []string
+}{
 	// The execution mode of a DXDatabase, in which the server types each value.
-	conn, err := sql.Open("pgx", dsn+"&default_query_exec_mode=describe_exec")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
-	for deadline := time.Now().Add(5 * time.Minute); conn.Ping() != nil; time.Sleep(time.Second) {
-		if time.Now().After(deadline) {
-			t.Fatal("no answer within 5 minutes")
-		}
-	}
-	newTable := func() {
-		for _, q := range []string{
-			"CREATE EXTENSION IF NOT EXISTS pgcrypto",
-			"DROP TABLE IF EXISTS widget",
-			"CREATE TABLE widget (id BIGSERIAL PRIMARY KEY, uid TEXT DEFAULT gen_random_uuid()::text, org_id BIGINT, secret_encrypted BYTEA, secret_hash BYTEA)",
-		} {
-			if _, err := conn.Exec(q); err != nil {
-				t.Fatalf("%s: %v", q, err)
-			}
-		}
-	}
-	return &databases.DXDatabase{NameId: "it", Connected: true, Connection: sqlx.NewDb(conn, "postgres"), DatabaseType: base.DXDatabaseTypePostgreSQL}, newTable
+	{"postgres", "DXLIB_MODELS_IT_POSTGRES_DSN", "pgx", "&default_query_exec_mode=describe_exec", base.DXDatabaseTypePostgreSQL, []string{
+		"CREATE EXTENSION IF NOT EXISTS pgcrypto",
+		"DROP TABLE IF EXISTS widget",
+		"CREATE TABLE widget (id BIGSERIAL PRIMARY KEY, uid TEXT DEFAULT gen_random_uuid()::text, org_id BIGINT, secret_encrypted BYTEA, secret_hash BYTEA)",
+	}},
+	{"mariadb", "DXLIB_MODELS_IT_MARIADB_DSN", "mysql", "", base.DXDatabaseTypeMariaDB, []string{
+		"DROP TABLE IF EXISTS widget",
+		"CREATE TABLE widget (id BIGINT AUTO_INCREMENT PRIMARY KEY, uid VARCHAR(36) DEFAULT UUID(), org_id BIGINT, secret_encrypted LONGBLOB, secret_hash LONGBLOB)",
+	}},
 }
 
-// BUG-229: every write with a salted hash failed: could not determine data type of
+func onWidgetEngines(t *testing.T, run func(t *testing.T, d *databases.DXDatabase, newTable func())) {
+	for _, e := range widgetEngines {
+		t.Run(e.name, func(t *testing.T) {
+			dsn := os.Getenv(e.envDSN)
+			if dsn == "" {
+				t.Skipf("%s not set", e.envDSN)
+			}
+			conn, err := sql.Open(e.driver, dsn+e.options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+			for deadline := time.Now().Add(5 * time.Minute); conn.Ping() != nil; time.Sleep(time.Second) {
+				if time.Now().After(deadline) {
+					t.Fatal("no answer within 5 minutes")
+				}
+			}
+			run(t, &databases.DXDatabase{NameId: "it", Connected: true, Connection: sqlx.NewDb(conn, e.dbType.Driver()), DatabaseType: e.dbType}, func() {
+				for _, q := range e.setup {
+					if _, err := conn.Exec(q); err != nil {
+						t.Fatalf("%s: %v", q, err)
+					}
+				}
+			})
+		})
+	}
+}
+
+// BUG-229: on PostgreSQL every write with a salted hash failed: could not determine data type of
 // parameter (SQLSTATE 42P18).
-func TestTablesPostgresWritesASaltedHash(t *testing.T) {
-	d, newTable := widgetPostgres(t)
+func TestTablesLiveWritesASaltedHash(t *testing.T) {
+	onWidgetEngines(t, writesASaltedHash)
+}
+
+func writesASaltedHash(t *testing.T, d *databases.DXDatabase, newTable func()) {
 	newTable()
 	r := uniqueHashRaw(t, d, "secret")
 	defs := r.EncryptionColumnDefs
@@ -99,8 +119,12 @@ func TestTablesPostgresWritesASaltedHash(t *testing.T) {
 			t.Errorf("%s: %v", step.name, err)
 			continue
 		}
-		want, n := sha256.Sum256([]byte("salt-value"+step.value)), 0
-		if err := d.Connection.Get(&n, "SELECT count(*) FROM widget WHERE secret_hash = $1", want[:]); err != nil || n != 1 {
+		sum, n := sha256.Sum256([]byte("salt-value"+step.value)), 0
+		query, want := "SELECT count(*) FROM widget WHERE secret_hash = $1", any(sum[:])
+		if d.DatabaseType == base.DXDatabaseTypeMariaDB { // SHA2 gives the digits
+			query, want = "SELECT count(*) FROM widget WHERE secret_hash = ?", any(hex.EncodeToString(sum[:]))
+		}
+		if err := d.Connection.Get(&n, query, want); err != nil || n != 1 {
 			t.Errorf("%s: %d rows have the salted hash of the value, %v", step.name, n, err)
 		}
 	}
@@ -108,8 +132,11 @@ func TestTablesPostgresWritesASaltedHash(t *testing.T) {
 
 // BUG-228: with and without a salt, a duplicate is refused, and a row is no duplicate of
 // itself.
-func TestTablesPostgresUniqueGroupOnAnEncryptedColumn(t *testing.T) {
-	d, newTable := widgetPostgres(t)
+func TestTablesLiveUniqueGroupOnAnEncryptedColumn(t *testing.T) {
+	onWidgetEngines(t, uniqueGroupOnAnEncryptedColumn)
+}
+
+func uniqueGroupOnAnEncryptedColumn(t *testing.T, d *databases.DXDatabase, newTable func()) {
 	for _, salted := range []bool{false, true} {
 		newTable()
 		r := uniqueHashRaw(t, d, "org_id", "secret")

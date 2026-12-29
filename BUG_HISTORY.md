@@ -89,7 +89,7 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   a hash salt failed with `could not determine data type of parameter $3 (SQLSTATE 42P18)`.
 - **Cause**: `digest(CONCAT(<salt>, $n), 'sha256')`: `CONCAT` takes any type, so the server cannot type `$n`. BUG-143 corrected the
   same text in `databases/models` only.
-- **Confirmed**: 2026-12-29, before the fix, with `TestTablesPostgresWritesASaltedHash` (integration) and
+- **Confirmed**: 2026-12-29, before the fix, with `TestTablesLiveWritesASaltedHash` (integration) and
   `TestASaltedHashTypesItsValueOnPostgreSQL`.
 - **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-229`. On PostgreSQL the value is `CAST($n AS text)`. The other engines and a
   hash with no salt are written as before. No stored data changes, since no such row could be written.
@@ -101,7 +101,7 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   BUG-198 too. When the table had no column with the name `DataFieldName`, the check failed and the answer was 500.
 - **Cause**: the check searched the plain value in the column `DataFieldName`, which an encrypted write does not fill.
 - **Confirmed**: 2026-12-29, before the fix, with `TestAUniqueGroupFindsTheValueOfAnEncryptedColumn` and, on PostgreSQL,
-  `TestTablesPostgresUniqueGroupOnAnEncryptedColumn` (integration).
+  `TestTablesLiveUniqueGroupOnAnEncryptedColumn` (integration).
 - **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-228`. The check compares the column `HashFieldName` with the hash that the
   write stores. An edit that does not send the value compares the stored hash of its row. With no `HashFieldName` the write is
   refused with `UNIQUE_GROUP_NEEDS_HASH_FIELD_NAME`. The error text holds the mask, not the value.

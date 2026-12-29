@@ -2,8 +2,8 @@
 # Runs the models integration tests (go test -tags integration: encryption,
 # re-encryption and views), the SQL Server decrypt expressions of
 # databases and databases/db and the limit of the encrypted select of
-# databases, the Oracle tests of databases and tables, and the PostgreSQL
-# test of tables
+# databases, the Oracle tests of databases and tables, and the PostgreSQL and
+# MariaDB tests of tables
 # against PostgreSQL, MariaDB, SQL Server and Oracle, each in a container
 # pinned by digest. Containers run through `agentq podman` on macOS and the
 # host's own podman on Linux, where podman needs no VM (set PODMAN_CMD to
@@ -127,7 +127,7 @@ fi
 status=0
 (cd "$root" &&
   env "${dsn_env[@]}" \
-    go test -tags integration -race -count=1 -p 1 -v -run 'TestModelEncryption|TestModelReencrypt|TestModelViews|TestSQLServerDecryptExpressions|TestSQLServerEncryptedSelect|TestDatabasesOracle|TestTablesOracle|TestTablesPostgres' ./databases/models ./databases ./tables) || status=$?
+    go test -tags integration -race -count=1 -p 1 -v -run 'TestModelEncryption|TestModelReencrypt|TestModelViews|TestSQLServerDecryptExpressions|TestSQLServerEncryptedSelect|TestDatabasesOracle|TestTablesOracle|TestTablesLive' ./databases/models ./databases ./tables) || status=$?
 
 if [[ $status -ne 0 ]]; then
   for e in "${engines[@]}"; do

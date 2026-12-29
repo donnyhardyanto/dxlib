@@ -2418,7 +2418,9 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   hash of its row.
 - **Data or deployment steps**: before the upgrade, add the hash column and set `HashFieldName`, with a salt when the service uses
   one. Then encrypt the old rows and store their hashes: a row with no hash is not found as a duplicate. Look for duplicates that
-  were accepted before. A unique index on the hash column also refuses two equal values that are written at the same time.
+  were accepted before. A unique index on the hash column also refuses two equal values that are written at the same time. Code
+  that calls `TxCheckValidationUniqueFieldNameGroupsForUpdate` itself with the stored row in `data`: take the encrypted
+  `DataFieldName` out of it unless the edit has a new value, since a masked or encrypted value there is hashed as it is.
 
 ## Upgrade checklist
 
