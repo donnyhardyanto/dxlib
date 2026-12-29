@@ -213,8 +213,7 @@ func (t *DXTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int6
 			return err
 		}
 
-		_, err = t.DXRawTable.TxUpdateById(dtx, id, data)
-		return err
+		return t.DXRawTable.txUpdateOfRequest(dtx, id, data)
 	})
 	if txErr != nil {
 		return txErr

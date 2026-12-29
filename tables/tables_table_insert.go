@@ -53,7 +53,7 @@ func (t *DXTable) DoInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int
 // and answers a sanitized 500.
 func (t *DXTable) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	t.SetInsertAuditFields(aepr, data)
-	_, returningValues, err := t.DXRawTable.Insert(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
+	_, returningValues, err := t.DXRawTable.insertOfRequest(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
@@ -79,7 +79,7 @@ func (t *DXTable) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int
 // and answers a sanitized 500.
 func (t *DXTable) DoCreateReturnId(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	t.SetInsertAuditFields(aepr, data)
-	_, returningValues, err := t.DXRawTable.Insert(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
+	_, returningValues, err := t.DXRawTable.insertOfRequest(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
@@ -121,7 +121,7 @@ func (t *DXTable) RequestCreateReturnId(aepr *api.DXAPIEndPointRequest) error {
 // and answers a sanitized 500.
 func (t *DXTable) DoCreateReturnUid(aepr *api.DXAPIEndPointRequest, data utils.JSON) (string, error) {
 	t.SetInsertAuditFields(aepr, data)
-	_, returningValues, err := t.DXRawTable.Insert(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowUid})
+	_, returningValues, err := t.DXRawTable.insertOfRequest(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowUid})
 	if err != nil {
 		return "", insertError(t.GetFullTableName(), err)
 	}
@@ -160,7 +160,7 @@ func (t *DXTable) DoCreateReturnUidWithValidation(aepr *api.DXAPIEndPointRequest
 		if err != nil {
 			return err
 		}
-		_, returningValues, err := t.DXRawTable.TxInsert(dtx, data, []string{t.FieldNameForRowUid})
+		_, returningValues, err := t.DXRawTable.txInsertOfRequest(dtx, data, []string{t.FieldNameForRowUid})
 		if err != nil {
 			return err
 		}
@@ -205,7 +205,7 @@ func (t *DXTable) DoCreateWithValidation(aepr *api.DXAPIEndPointRequest, data ut
 		if err != nil {
 			return err
 		}
-		_, returningValues, err := t.DXRawTable.TxInsert(dtx, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
+		_, returningValues, err := t.DXRawTable.txInsertOfRequest(dtx, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
 		if err != nil {
 			return err
 		}

@@ -82,7 +82,7 @@ func (t *DXRawTable) doInsert(aepr *api.DXAPIEndPointRequest, data utils.JSON) (
 		returningFields = append(returningFields, t.FieldNameForRowUid)
 	}
 
-	_, returningValues, err := t.Database.Insert(aepr.Context, t.GetFullTableName(), data, returningFields)
+	_, returningValues, err := t.insertOfRequest(aepr.Context, &aepr.Log, data, returningFields)
 	if err != nil {
 		return 0, err
 	}
@@ -133,7 +133,7 @@ func (t *DXRawTable) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.JSON) (
 		returningFields = append(returningFields, t.FieldNameForRowUid)
 	}
 
-	_, returningValues, err := t.Insert(aepr.Context, &aepr.Log, data, returningFields)
+	_, returningValues, err := t.insertOfRequest(aepr.Context, &aepr.Log, data, returningFields)
 	if err != nil {
 		writeInsertError(aepr, t.GetFullTableName(), err)
 		return 0, nil
@@ -192,7 +192,7 @@ func (t *DXRawTable) doCreateWithValidation(aepr *api.DXAPIEndPointRequest, data
 		if err != nil {
 			return err
 		}
-		_, returningValues, err := t.TxInsert(dtx, data, returningFields)
+		_, returningValues, err := t.txInsertOfRequest(dtx, data, returningFields)
 		if err != nil {
 			return err
 		}

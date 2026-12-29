@@ -213,6 +213,9 @@ that follows turns this heading into its own version heading.
   for example one with `AND`, `WHERE` or `LEFT OUTER JOIN`, with `INVALID_JOIN_SYNTAX`, and a join that is not nil, a string or
   `[]builder.JoinDef` with `JOIN_TYPE_NOT_SUPPORTED`. Before, the unread part was left out with no error, so the result could
   hold more rows (BUG-197).
+- **BREAKING** (behaviour, security, stored data): `DoInsert`, the `DoCreate` functions and `DoUpdateWithValidation` of `DXRawTable`,
+  `DXTable` and `DXTableAuditOnly`, and the request handlers over them, encrypt the columns of `EncryptionColumnDefs`, as
+  `DoUpdate` does. Before, they sent the value as plain text under its data name (BUG-198).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

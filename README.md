@@ -230,6 +230,10 @@ release.
 - **BUG-197: a select with encrypted columns refuses a join text that it cannot read in full. Breaking.** Before: a part such
   as `AND b.owner_id = 5` was left out with no error, so more rows came back. Now: an error. Affected: selects on a table with
   encrypted columns with such a join text. Do: move the condition to a view. Details: MIGRATION.md, "Unreleased".
+- **BUG-198: a create, and an edit with validation, encrypt the declared columns. Breaking.** Before: `DoInsert`, the `DoCreate`
+  functions and `DoUpdateWithValidation` sent a value of `EncryptionColumnDefs` as plain text. Now: they encrypt it, as `DoUpdate`
+  does. Affected: tables with `EncryptionColumnDefs`. Do: look for stored plain values and encrypt them. Details: MIGRATION.md,
+  "Unreleased".
 
 ### Next release after v1.139.0
 

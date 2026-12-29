@@ -74,6 +74,16 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-198: a create, and an edit with validation, write a declared encrypted column as plain text
+
+- **Reported**: 2026-12-28, found by reading `tables` line by line. On a table with `EncryptionColumnDefs`, 17 functions sent the
+  value as plain text under its data name: `DoInsert`, the `DoCreate` functions and `DoUpdateWithValidation` of `DXRawTable`,
+  `DXTable` and `DXTableAuditOnly`. `DoUpdate` encrypted it.
+- **Cause**: they used the plain insert and update, which do not read `EncryptionColumnDefs`.
+- **Confirmed**: 2026-12-29, before the fix, with `TestARequestWriteEncryptsTheDeclaredColumns`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-198`. Data with a value for an encrypted column goes to the encrypted
+  statement. Other data is written by the plain statement, as before. The upsert functions do not encrypt.
+
 ## BUG-197: a select with encrypted columns leaves out a part of the join text
 
 - **Reported**: 2026-12-28, found by reading `tables` line by line. With `INNER JOIN branch ON w.branch_id = branch.id AND

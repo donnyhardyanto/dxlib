@@ -66,7 +66,7 @@ func (t *DXTableAuditOnly) DoInsert(aepr *api.DXAPIEndPointRequest, data utils.J
 // and answers a sanitized 500.
 func (t *DXTableAuditOnly) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	t.SetInsertAuditFields(aepr, data)
-	_, returningValues, err := t.DXRawTable.Insert(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
+	_, returningValues, err := t.DXRawTable.insertOfRequest(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
@@ -92,7 +92,7 @@ func (t *DXTableAuditOnly) DoCreate(aepr *api.DXAPIEndPointRequest, data utils.J
 // and answers a sanitized 500.
 func (t *DXTableAuditOnly) DoCreateReturnId(aepr *api.DXAPIEndPointRequest, data utils.JSON) (int64, error) {
 	t.SetInsertAuditFields(aepr, data)
-	_, returningValues, err := t.DXRawTable.Insert(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
+	_, returningValues, err := t.DXRawTable.insertOfRequest(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowId, t.FieldNameForRowUid})
 	if err != nil {
 		return 0, insertError(t.GetFullTableName(), err)
 	}
@@ -134,7 +134,7 @@ func (t *DXTableAuditOnly) RequestCreateReturnId(aepr *api.DXAPIEndPointRequest)
 // and answers a sanitized 500.
 func (t *DXTableAuditOnly) DoCreateReturnUid(aepr *api.DXAPIEndPointRequest, data utils.JSON) (string, error) {
 	t.SetInsertAuditFields(aepr, data)
-	_, returningValues, err := t.DXRawTable.Insert(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowUid})
+	_, returningValues, err := t.DXRawTable.insertOfRequest(aepr.Context, &aepr.Log, data, []string{t.FieldNameForRowUid})
 	if err != nil {
 		return "", insertError(t.GetFullTableName(), err)
 	}

@@ -765,7 +765,9 @@ Request variants of the internal writes, so a handler's write records the reques
 | `DXTableAuditOnly.DoUpdateWithValidation(aepr, id, data) error`, `RequestEditWithValidation(aepr) error`, `RequestEditByUidWithValidation(aepr) error` | Update with the unique-field check and the audit fields. |
 
 `InsertAutoWithAudit` and `TxInsertAutoWithAudit` take the request for the encrypted insert, and
-`DXTable.DoUpdate` (through `UpdateByIdAuto`) for the encrypted update. The other encrypted, auto and
+`DXTable.DoUpdate` (through `UpdateByIdAuto`) for the encrypted update. `DoInsert`, the `DoCreate` functions
+and `DoUpdateWithValidation` encrypt a value of `EncryptionColumnDefs` too; the plain `Insert` and `Update`
+and the upsert functions do not. The other encrypted, auto and
 upsert helpers take no request: they are internal code's, and a handler that passes request data to one
 must drop the built-in security fields itself or use a request variant.
 

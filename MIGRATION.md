@@ -2297,6 +2297,21 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: move the condition to a view, or to the where of the select. Such a select may have shown too
   many rows: check it.
 
+### A create, and an edit with validation, encrypt the declared columns (BUG-198, behaviour, stored data)
+
+- **What changed**: `DoInsert`, `DoCreate`, `DoCreateReturnId`, `DoCreateReturnUid`, `DoCreateWithValidation`,
+  `DoCreateReturnUidWithValidation` and `DoUpdateWithValidation`, and the request handlers over them, write a value of
+  `EncryptionColumnDefs` encrypted to its `FieldName`, with its hash when one is declared.
+- **Who is affected**: a service with a table that has `EncryptionColumnDefs` and uses one of them. A table with only
+  `EncryptionKeyDefs`, and data with no value for an encrypted column, are written as before.
+- **How to detect it**: `grep -rn 'EncryptionColumnDefs'` in the service, then look for these functions on those tables.
+- **Before**: the value went as plain text to a column with the name `DataFieldName`.
+- **After**: the value is encrypted, in a transaction, and `DataFieldName` is not written. The key must be in secure memory.
+  The value is removed from the `data` map of the caller, as in `DoUpdate`.
+- **Data or deployment steps**: look for rows with a plain value, in the column `DataFieldName` or, when both names are the
+  same, in the encrypted column. The library does not change stored rows: encrypt them in the service. A plain column that is
+  `NOT NULL` with no default must accept a null, or be dropped, before the upgrade.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
