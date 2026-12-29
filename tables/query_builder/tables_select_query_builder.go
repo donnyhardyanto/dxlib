@@ -10,6 +10,7 @@ import (
 	"github.com/donnyhardyanto/dxlib/databases/db/query/builder"
 	utils2 "github.com/donnyhardyanto/dxlib/databases/db/query/utils"
 	"github.com/donnyhardyanto/dxlib/errors"
+	"github.com/donnyhardyanto/dxlib/internal/jsonnumber"
 	"github.com/donnyhardyanto/dxlib/utils"
 )
 
@@ -145,8 +146,12 @@ func (tqb *TableSelectQueryBuilder) EqOrIn(fieldName string, value any) *TableSe
 			return tqb
 		}
 		var int64Vals []int64
-		for _, f := range v {
-			int64Vals = append(int64Vals, int64(f))
+		for i, f := range v {
+			n, ok := jsonnumber.Whole(f)
+			if !ok {
+				return tqb.refuseListItem(fieldName, i, "a number that is not whole, or is past 2^53-1")
+			}
+			int64Vals = append(int64Vals, n)
 		}
 		return tqb.InInt64(fieldName, int64Vals)
 	default:
@@ -156,45 +161,52 @@ func (tqb *TableSelectQueryBuilder) EqOrIn(fieldName string, value any) *TableSe
 	}
 }
 
-// inFromAnySlice handles []any from JSON parsing
+// inFromAnySlice handles []any from JSON parsing. All values must be of one
+// kind; a value that cannot be asked for is refused, not cut or left out.
 func (tqb *TableSelectQueryBuilder) inFromAnySlice(fieldName string, values []any) *TableSelectQueryBuilder {
 	if len(values) == 0 {
 		return tqb
 	}
 
-	first := values[0]
-	switch first.(type) {
-	case string:
-		var strVals []string
-		for _, v := range values {
-			if s, ok := v.(string); ok {
-				strVals = append(strVals, s)
+	firstKind := ""
+	var texts []string
+	var numbers []int64
+	for i, value := range values {
+		kind := ""
+		switch v := value.(type) {
+		case string:
+			kind, texts = "text", append(texts, v)
+		case int64:
+			kind, numbers = "number", append(numbers, v)
+		case float64:
+			n, ok := jsonnumber.Whole(v)
+			if !ok {
+				return tqb.refuseListItem(fieldName, i, "a number that is not whole, or is past 2^53-1")
 			}
+			kind, numbers = "number", append(numbers, n)
+		case nil:
+			return tqb.refuseListItem(fieldName, i, "a null")
+		case map[string]any, []any:
+			return tqb.refuseListItem(fieldName, i, fmt.Sprintf("a value of type %T", value))
+		default:
+			kind, texts = fmt.Sprintf("%T", value), append(texts, fmt.Sprintf("%v", value))
 		}
-		return tqb.InStrings(fieldName, strVals)
-	case float64:
-		var int64Vals []int64
-		for _, v := range values {
-			if f, ok := v.(float64); ok {
-				int64Vals = append(int64Vals, int64(f))
-			}
+		if i == 0 {
+			firstKind = kind
 		}
-		return tqb.InInt64(fieldName, int64Vals)
-	case int64:
-		var int64Vals []int64
-		for _, v := range values {
-			if i, ok := v.(int64); ok {
-				int64Vals = append(int64Vals, i)
-			}
+		if kind != firstKind {
+			return tqb.refuseListItem(fieldName, i, "a "+kind+" in a list that starts with a "+firstKind)
 		}
-		return tqb.InInt64(fieldName, int64Vals)
-	default:
-		var strVals []string
-		for _, v := range values {
-			strVals = append(strVals, fmt.Sprintf("%v", v))
-		}
-		return tqb.InStrings(fieldName, strVals)
 	}
+	if len(numbers) > 0 {
+		return tqb.InInt64(fieldName, numbers)
+	}
+	return tqb.InStrings(fieldName, texts)
+}
+
+func (tqb *TableSelectQueryBuilder) refuseListItem(fieldName string, index int, what string) *TableSelectQueryBuilder {
+	tqb.Error = errors.Errorf("FILTER_VALUE_NOT_SUPPORTED:field %s: list item %d is %s; allowed: only texts, or only whole numbers", fieldName, index, what)
+	return tqb
 }
 
 // Ne adds field != value condition with field validation

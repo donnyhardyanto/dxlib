@@ -221,6 +221,9 @@ release.
   a list that can be empty. Do: to mean "all", leave the call out. Details: MIGRATION.md, "Unreleased".
 - **BUG-194: the filter `not_in` works for a request.** Before: every list of a request gave an error. Now: a list of texts or
   of whole numbers works. Affected: callers that send `not_in`. Do: nothing. Details: MIGRATION.md, "Unreleased".
+- **BUG-195: a filter list with a value that cannot be asked for is refused. Breaking.** Before: a fraction was cut, a value of
+  another kind was left out, and a null became text. Now: an error that names the column and the position. Affected: callers
+  that send such a list. Do: send only texts, or only whole numbers. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

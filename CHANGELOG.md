@@ -202,6 +202,10 @@ that follows turns this heading into its own version heading.
   filter (BUG-193).
 - Fixed: the filter operator `not_in`, and `NotIn` of the query builder, accept the list of a request (`[]any`) when it holds
   only texts or only whole numbers. Before, every such list gave `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY` (BUG-194).
+- **BREAKING** (behaviour): a list in `filter_key_values`, plain or with the operator `in`, that holds a fraction, a number past
+  2^53 - 1, a null, an object, a list, or values of different kinds is refused with `FILTER_VALUE_NOT_SUPPORTED`. The filter of an
+  array column refuses a fraction and a number past 2^53 - 1 with `ARRAY_FILTER_VALUE_NOT_WHOLE`. Before, a fraction was cut, a
+  value of another kind was left out, and a null became the text `<nil>` (BUG-195).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

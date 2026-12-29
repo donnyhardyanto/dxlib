@@ -2258,6 +2258,20 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   column is null does not come back.
 - **Data or deployment steps**: none.
 
+### A filter list with a value that cannot be asked for is refused (BUG-195, behaviour)
+
+- **What changed**: a list in `filter_key_values`, plain or with the operator `in`, must hold only texts, or only whole numbers from
+  -(2^53 - 1) to 2^53 - 1. A list of booleans works as before. The filter of an array column refuses a fraction and a number
+  outside that range, in a list and as a single value.
+- **Who is affected**: a caller that sends a list with a fraction, a larger number, a null, an object, a list, or values of
+  different kinds. A list of prices, for example `[1.5, 2.5]`, is refused. A single value on a column that is not an array works
+  as before, also a fraction.
+- **How to detect it**: `FILTER_VALUE_NOT_SUPPORTED` or `ARRAY_FILTER_VALUE_NOT_WHOLE` in the log.
+- **Before**: `{"size": [1, 2.5]}` gave the rows with size 1 and 2; `{"code": ["a", 5]}` gave the rows with code `a`.
+- **After**: `FILTER_VALUE_NOT_SUPPORTED:field size: list item 1 is a number that is not whole, or is past 2^53-1; allowed: ...`. The
+  position counts from 0.
+- **Data or deployment steps**: none.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

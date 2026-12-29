@@ -74,6 +74,19 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-195: a filter list asks for other values than the caller sent
+
+- **Reported**: 2026-12-29, found by reading `tables` line by line. A list in `filter_key_values`, plain or with the operator
+  `in`: `[1, 2.5]` asked for 1 and 2, `["a", 5]` for `a` only, `[5, "a"]` for 5 only, and a null became the text `<nil>`. The
+  filter of an array column cut a fraction too. No case gave an error.
+- **Cause**: the code took the kind of the first value, left the values of another kind out, and converted each number with
+  `int64()`.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAFilterListThatCannotBeAskedForIsRefused`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-195`. A list must hold only texts, or only whole numbers up to
+  2^53 - 1 (JSON decoding can have rounded a larger one); a list of booleans works as before. Another list is refused with
+  `FILTER_VALUE_NOT_SUPPORTED`, or `ARRAY_FILTER_VALUE_NOT_WHOLE` for an array column. The error names the column, the position
+  and the kind of the value, not the value.
+
 ## BUG-194: the filter `not_in` refuses every list of a request
 
 - **Reported**: 2026-12-28, found by reading `tables` line by line. `{"op": "not_in", "value": ["draft"]}` in `filter_key_values`

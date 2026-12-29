@@ -17,6 +17,7 @@ import (
 	"github.com/donnyhardyanto/dxlib/databases/export"
 	"github.com/donnyhardyanto/dxlib/databases/models"
 	"github.com/donnyhardyanto/dxlib/errors"
+	"github.com/donnyhardyanto/dxlib/internal/jsonnumber"
 	"github.com/donnyhardyanto/dxlib/language"
 	"github.com/donnyhardyanto/dxlib/log"
 	tableQueryBuilder "github.com/donnyhardyanto/dxlib/tables/query_builder"
@@ -718,12 +719,22 @@ func (t *DXRawTable) isArrayInt64Field(fieldName string) bool {
 func (t *DXRawTable) applyArrayContainsFilter(qb *tableQueryBuilder.TableSelectQueryBuilder, fieldName string, filterValue any) error {
 	const allowed = "allowed: a number or a list of numbers (float64, int64 or int)"
 	var int64Vals []int64
+	addNumber := func(f float64) error {
+		n, ok := jsonnumber.Whole(f)
+		if !ok {
+			return errors.Errorf("ARRAY_FILTER_VALUE_NOT_WHOLE:applyArrayContainsFilter: field %s, value %d is not whole, or is past 2^53-1", fieldName, len(int64Vals))
+		}
+		int64Vals = append(int64Vals, n)
+		return nil
+	}
 	switch v := filterValue.(type) {
 	case []any:
 		for i, item := range v {
 			switch iv := item.(type) {
 			case float64:
-				int64Vals = append(int64Vals, int64(iv))
+				if err := addNumber(iv); err != nil {
+					return err
+				}
 			case int64:
 				int64Vals = append(int64Vals, iv)
 			case int:
@@ -736,10 +747,14 @@ func (t *DXRawTable) applyArrayContainsFilter(qb *tableQueryBuilder.TableSelectQ
 		int64Vals = v
 	case []float64:
 		for _, f := range v {
-			int64Vals = append(int64Vals, int64(f))
+			if err := addNumber(f); err != nil {
+				return err
+			}
 		}
 	case float64:
-		int64Vals = []int64{int64(v)}
+		if err := addNumber(v); err != nil {
+			return err
+		}
 	case int64:
 		int64Vals = []int64{v}
 	case int:
