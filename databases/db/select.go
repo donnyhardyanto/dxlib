@@ -190,10 +190,11 @@ func SQLPartConstructSelect(driverName string, tableName string, fieldNames []st
 	//     name (it locks that table's rows for the transaction, same intent).
 	u := ""             // trailing clause (PG/MariaDB/Oracle)
 	forUpdateHint := "" // table hint after the table name (SQL Server)
-	if forUpdatePart == nil {
-		forUpdatePart = false
+	lockRows, err := locksRows(forUpdatePart)
+	if err != nil {
+		return "", err
 	}
-	if forUpdatePart == true {
+	if lockRows {
 		if driverName == "sqlserver" {
 			forUpdateHint = " WITH (UPDLOCK, ROWLOCK)"
 		} else {
@@ -209,7 +210,7 @@ func SQLPartConstructSelect(driverName string, tableName string, fieldNames []st
 	// loudly (a "claim oldest N" query needs a hand-written nested claim like the
 	// relay's outboxClaimSQL). Un-ordered LIMIT under lock (e.g. a unique-key
 	// SelectOne with limit 1) is safe.
-	if driverName == "oracle" && forUpdatePart == true {
+	if driverName == "oracle" && lockRows {
 		if offsetAsInt64 > 0 {
 			return "", errors.New("oracle: OFFSET with FOR UPDATE is not supported")
 		}
@@ -246,6 +247,26 @@ func SQLPartConstructSelect(driverName string, tableName string, fieldNames []st
 	return s, nil
 }
 
+// locksRows reads a forUpdatePart: nil, false and "" take no lock, true and the
+// text "FOR UPDATE" lock the rows. Any other value is refused, since a caller
+// that asks for a lock must not go on without one.
+func locksRows(forUpdatePart any) (bool, error) {
+	switch v := forUpdatePart.(type) {
+	case nil:
+		return false, nil
+	case bool:
+		return v, nil
+	case string:
+		if v == "" {
+			return false, nil
+		}
+		if strings.EqualFold(strings.Join(strings.Fields(v), " "), "for update") {
+			return true, nil
+		}
+	}
+	return false, errors.Errorf("FOR_UPDATE_NOT_SUPPORTED:%#v; allowed: nil, false, true or the text \"FOR UPDATE\"", forUpdatePart)
+}
+
 // BaseSelect is the foundational function for executing SQL SELECT queries.
 // It supports all major SQL features including GROUP BY, HAVING, and Common Table Expressions (CTE).
 //
@@ -259,7 +280,7 @@ func SQLPartConstructSelect(driverName string, tableName string, fieldNames []st
 //   - orderByFieldNameDirections: Optional ORDER BY specifications (nil for no ordering)
 //   - limit: Maximum number of rows to return (nil for no limit)
 //   - offset: Number of rows to skip before returning results (nil for no offset)
-//   - forUpdatePart: Whether to lock rows with FOR UPDATE (nil or false for no locking)
+//   - forUpdatePart: Whether to lock rows with FOR UPDATE: true or the text "FOR UPDATE" (nil, false or "" for no locking)
 //   - groupByFields: OutFields to group by (nil for no grouping)
 //   - havingClause: Optional HAVING clause for filtering grouped results (empty string for none)
 //   - withCTE: Optional Common Table Expression (WITH clause) (empty string for none)
@@ -424,7 +445,7 @@ func baseSelect(ctx context.Context, db *sqlx.DB, tableName string, fieldTypeMap
 //   - orderByFieldNameDirections: Optional ORDER BY specifications (nil for no ordering)
 //   - limit: Maximum number of rows to return (nil for no limit)
 //   - offset: Number of rows to skip before returning results (nil for no offset)
-//   - forUpdatePart: Whether to lock rows with FOR UPDATE (nil or false for no locking)
+//   - forUpdatePart: Whether to lock rows with FOR UPDATE: true or the text "FOR UPDATE" (nil, false or "" for no locking)
 //   - groupByFields: OutFields to group by (nil for no grouping)
 //   - havingClause: Optional HAVING clause for filtering grouped results (empty string for none)
 //   - withCTE: Optional Common Table Expression (WITH clause) (empty string for none)

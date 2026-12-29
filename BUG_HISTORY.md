@@ -74,6 +74,15 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-202: a select with the text FOR UPDATE does not lock the rows
+
+- **Reported**: 2026-12-28, found by reading `databases/db` line by line. `TxShouldSelectOne(tx, nil, where, nil, nil, "FOR UPDATE")`
+  read the row with no lock and no error. The select of a table with encrypted columns locked it.
+- **Cause**: `SQLPartConstructSelect` compared `forUpdatePart` with `true` only.
+- **Confirmed**: 2026-12-29, before the fix, with `TestSelectLocksTheRowsForATextToo`, and on PostgreSQL 18.7 with two connections.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-202`. `true` and the text `FOR UPDATE` lock the rows. `nil`, `false` and an
+  empty text do not. Any other value is the error `FOR_UPDATE_NOT_SUPPORTED`.
+
 ## BUG-201: a signed envelope with a time in the future is accepted
 
 - **Reported**: 2026-12-28, found by reading `utils/crypto/datablock` line by line. `UnpackLVPayload` opened an envelope dated a year

@@ -244,6 +244,9 @@ release.
 - **BUG-201: an envelope with a time in the future is refused. Breaking.** Before: `UnpackLVPayload` accepted any time in the
   future. Now: a time more than `PayloadUnpackTTL` (5 minutes) ahead is the error `TIME_IN_THE_FUTURE`. Affected: devices whose
   clock is ahead. Do: tell such a user to correct the clock. Details: MIGRATION.md, "Unreleased".
+- **BUG-202: a select with the text `FOR UPDATE` locks the rows. Breaking.** Before: only `true` locked; the text was left out with
+  no error. Now: the text locks too, and another text is the error `FOR_UPDATE_NOT_SUPPORTED`. Affected: services that give a
+  text as `forUpdatePart`. Do: check `TxSelect` calls with a lock on a view. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

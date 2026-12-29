@@ -2349,6 +2349,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: none for the service. A user with such a clock must correct it. A service that needs a wider
   limit sets `PayloadUnpackTTL`, which then holds in both directions.
 
+### A select with the text FOR UPDATE locks the rows (BUG-202, behaviour)
+
+- **What changed**: a `forUpdatePart` with the text `FOR UPDATE` (any case and spaces) locks the rows, as `true` does. A value that is
+  not `nil`, a bool, `""` or that text is the error `FOR_UPDATE_NOT_SUPPORTED`, and nothing is read.
+- **Who is affected**: a service that gives a text to `Select`, `SelectOne`, `ShouldSelectOne` or their `Tx` forms on a table with no
+  encrypted columns.
+- **How to detect it**: `grep -rni '"for update\|"for share' --include='*.go'`.
+- **Before**: the statement had no `for update`, so two transactions could work on the same row at the same time.
+- **After**: the second transaction waits for the first one. `TxSelectOne` and `TxShouldSelectOne` read the table, not the view, when
+  a lock is asked for, as before. `TxSelect` reads the view: PostgreSQL refuses a lock on a view with an outer join.
+- **Data or deployment steps**: a call of `TxSelect` with a lock on such a view: lock the rows of the table first, one by one or
+  with a statement of its own. `FOR SHARE`, `SKIP LOCKED` and `NOWAIT`: write the statement in the service.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

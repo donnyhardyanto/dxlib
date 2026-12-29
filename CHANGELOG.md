@@ -228,6 +228,9 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour, security): `utils/crypto/datablock.UnpackLVPayload` refuses an envelope whose time is more than
   `PayloadUnpackTTL` (5 minutes) ahead of the clock of the reader, with `TIME_IN_THE_FUTURE`. Before, any time in the future was
   accepted (BUG-201).
+- **BREAKING** (behaviour): the selects of `databases/db`, `databases` and `tables` lock the rows for a `forUpdatePart` with the text
+  `FOR UPDATE`, as they do for `true`, and refuse any other value but `nil`, `false` and `""` with `FOR_UPDATE_NOT_SUPPORTED`.
+  Before, a text was left out with no error. The select of a table with encrypted columns does not change (BUG-202).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and
