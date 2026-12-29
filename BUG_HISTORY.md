@@ -74,6 +74,18 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-203: two selects end in a panic
+
+- **Reported**: 2026-12-28, found by reading `tables` and `databases/db` line by line. `TxSelectWithBuilderAuto` panicked with a nil
+  pointer when it was the first call on a table with encrypted columns. A select with a join that is not a string, for example
+  `[]builder.JoinDef`, panicked on a table with none.
+- **Cause**: the first one read the connection of the table before `EnsureDatabase`. The second one took the join as a string with no
+  check of its type.
+- **Confirmed**: 2026-12-29, before the fix, with `TestTxSelectWithBuilderAutoAsTheFirstCall` and
+  `TestSelectRefusesAJoinOfAnotherType`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-203`. The first one looks up the connection first. The second one is the
+  error `JOIN_TYPE_NOT_SUPPORTED`.
+
 ## BUG-202: a select with the text FOR UPDATE does not lock the rows
 
 - **Reported**: 2026-12-28, found by reading `databases/db` line by line. `TxShouldSelectOne(tx, nil, where, nil, nil, "FOR UPDATE")`

@@ -16,6 +16,13 @@ func (t *DXRawTable) TxSelectWithBuilderAuto(dtx *databases.DXDatabaseTx, tqb *t
 		return nil, nil, tqb.Error
 	}
 
+	// The decrypt expressions are written for the engine of the table, which
+	// is not known before the first use of its connection.
+	if len(t.EncryptionColumnDefs) > 0 {
+		if err := t.EnsureDatabase(); err != nil {
+			return nil, nil, err
+		}
+	}
 	t.prepareBuilderForSelect(tqb)
 
 	if t.HasEncryptionConfig() {

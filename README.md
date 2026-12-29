@@ -247,6 +247,9 @@ release.
 - **BUG-202: a select with the text `FOR UPDATE` locks the rows. Breaking.** Before: only `true` locked; the text was left out with
   no error. Now: the text locks too, and another text is the error `FOR_UPDATE_NOT_SUPPORTED`. Affected: services that give a
   text as `forUpdatePart`. Do: check `TxSelect` calls with a lock on a view. Details: MIGRATION.md, "Unreleased".
+- **BUG-203: two selects no longer panic.** Before: `TxSelectWithBuilderAuto` as the first call on a table with encrypted columns,
+  and a select with a join that is not a string, ended in a panic. Now: the first one works, and the second one is the error
+  `JOIN_TYPE_NOT_SUPPORTED`. Affected: services that use them. Do: nothing.
 
 ### Next release after v1.139.0
 

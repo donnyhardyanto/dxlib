@@ -110,7 +110,11 @@ func SQLPartConstructSelect(driverName string, tableName string, fieldNames []st
 
 	j := ""
 	if joinSQLPart != nil {
-		j = " " + joinSQLPart.(string)
+		joinText, ok := joinSQLPart.(string)
+		if !ok {
+			return "", errors.Errorf("JOIN_TYPE_NOT_SUPPORTED:%T; allowed: nil or a string", joinSQLPart)
+		}
+		j = " " + joinText
 	}
 
 	o, err := SQLPartOrderByFieldNameDirections(orderByFieldNameDirections, driverName)
