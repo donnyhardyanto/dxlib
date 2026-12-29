@@ -2247,15 +2247,16 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   and `not_in` with an empty list excludes nothing.
 - **Data or deployment steps**: none. A service that limited rows by such a list may have shown too many: check it.
 
-### `not_in` accepts the list of a request (BUG-194, behaviour)
+### `not_in` accepts the list of a request (BUG-194, BUG-230, behaviour)
 
-- **What changed**: `NotIn` and the operator `not_in` of `filter_key_values` accept a `[]any` that holds only texts or only whole
-  numbers.
+- **What changed**: `NotIn` and the operator `not_in` of `filter_key_values` accept the lists that `in` accepts: a `[]any`
+  with only texts, only whole numbers or only booleans, and a `[]float64` with whole numbers.
 - **Who is affected**: a caller that sends `not_in`: it got an error for every list.
 - **How to detect it**: `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY` in the log.
 - **Before**: `{"status": {"op": "not_in", "value": ["draft"]}}` gave that error.
-- **After**: the rows with another status. A mixed list, a null and a fraction still give the error. As in SQL, a row whose
-  column is null does not come back.
+- **After**: the rows with another status. A mixed list, a null and a fraction still give the error, now with the reason:
+  `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY:field status: list item 1 is a null; allowed: ...`. The position counts from 0. As in SQL,
+  a row whose column is null does not come back.
 - **Data or deployment steps**: none.
 
 ### A filter list with a value that cannot be asked for is refused (BUG-195, behaviour)

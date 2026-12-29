@@ -74,6 +74,15 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-230: `not_in` refuses lists that `in` accepts
+
+- **Reported**: 2026-12-29, in the review of BUG-194. `{"op": "in", "value": [true]}` worked and `{"op": "not_in", "value": [true]}` was
+  refused. `NotIn` also refused a `[]float64` and a `[]any` with Go `int` values, and its error did not say which value was wrong.
+- **Cause**: each filter had its own reading of the list.
+- **Confirmed**: 2026-12-29, before the fix, with `TestInAndNotInAcceptTheSameLists`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-230`. Both use `internal/jsonlist`. The error keeps its code
+  `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY` and names the column, the position and the kind of the value.
+
 ## BUG-229: PostgreSQL refuses each write of `tables` and `databases` with a salted hash
 
 - **Reported**: 2026-12-29, found while BUG-228 was fixed, on PostgreSQL 17. An insert or update of a column with `HashFieldName` and

@@ -200,8 +200,10 @@ that follows turns this heading into its own version heading.
   `TableSelectQueryBuilder`, in `InInt64`, `InStrings` and `OrInStrings` of `ConditionGroup`, and in the filter operator `in`.
   Before, they added no condition, so every row came back. A plain empty list in `filter_key_values` still means no
   filter (BUG-193).
-- Fixed: the filter operator `not_in`, and `NotIn` of the query builder, accept the list of a request (`[]any`) when it holds
-  only texts or only whole numbers. Before, every such list gave `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY` (BUG-194).
+- Fixed: the filter operator `not_in`, and `NotIn` of the query builder, accept the list of a request (`[]any`, `[]float64`)
+  that `in` accepts: only texts, only whole numbers or only booleans. Before, every such list gave
+  `NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY`. For a list that is refused, this error now names the column, the position and the kind
+  of the value (BUG-194, BUG-230).
 - **BREAKING** (behaviour): a list in `filter_key_values`, plain or with the operator `in`, that holds a fraction, a number past
   2^53 - 1, a null, an object, a list, or values of different kinds is refused with `FILTER_VALUE_NOT_SUPPORTED`. The filter of an
   array column refuses a fraction and a number past 2^53 - 1 with `ARRAY_FILTER_VALUE_NOT_WHOLE`. Before, a fraction was cut, a

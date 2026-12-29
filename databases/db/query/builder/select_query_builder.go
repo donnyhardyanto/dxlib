@@ -2,12 +2,12 @@ package builder
 
 import (
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
 	utils2 "github.com/donnyhardyanto/dxlib/databases/db/query/utils"
 	"github.com/donnyhardyanto/dxlib/errors"
+	"github.com/donnyhardyanto/dxlib/internal/jsonlist"
 	"github.com/donnyhardyanto/dxlib/utils"
 )
 
@@ -705,7 +705,8 @@ func (qb *SelectQueryBuilder) GenerateParamName(fieldName string) string {
 }
 
 // NotIn adds field NOT IN (values) condition. values is a []int64, a []string, or
-// the []any of a JSON list that holds only texts or only whole numbers.
+// the []any or []float64 of a JSON list, with the values that a filter with in
+// accepts: all of one kind, and only whole numbers.
 func (qb *SelectQueryBuilder) NotIn(fieldName string, values any) *SelectQueryBuilder {
 	if qb.Error != nil {
 		return qb
@@ -727,31 +728,26 @@ func (qb *SelectQueryBuilder) NotIn(fieldName string, values any) *SelectQueryBu
 		}
 		qb.Conditions = append(qb.Conditions, fmt.Sprintf("%s NOT IN (%s)", qb.QuoteIdentifier(fieldName), strings.Join(qb.bindInValues(v), ", ")))
 	case []any:
-		// A list from JSON. A value that does not fit is refused and not left
-		// out: the rows that it excludes would come back.
-		texts, numbers := []string{}, []int64{}
-		for _, item := range v {
-			switch i := item.(type) {
-			case string:
-				texts = append(texts, i)
-			case int64:
-				numbers = append(numbers, i)
-			case float64:
-				if i == math.Trunc(i) && math.Abs(i) <= 1<<53-1 {
-					numbers = append(numbers, int64(i))
-				}
-			}
-		}
-		switch len(v) {
-		case len(texts):
-			return qb.NotIn(fieldName, texts)
-		case len(numbers):
-			return qb.NotIn(fieldName, numbers)
-		}
-		qb.Error = errors.New("NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY")
+		return notInList(qb, fieldName, v)
+	case []float64:
+		return notInList(qb, fieldName, v)
 	default:
 		// Unknown type - return error to prevent SQL injection
 		qb.Error = errors.New("NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY")
 	}
 	return qb
+}
+
+// notInList is NotIn for the list of a request. A value that does not fit is
+// refused and not left out: the rows that it excludes would come back.
+func notInList[T any](qb *SelectQueryBuilder, fieldName string, values []T) *SelectQueryBuilder {
+	texts, numbers, refused := jsonlist.Read(values)
+	switch {
+	case refused != "":
+		qb.Error = errors.Errorf("NOT_IN_REQUIRES_INT64_OR_STRING_ARRAY:field %s: %s; allowed: only texts, or only whole numbers", fieldName, refused)
+		return qb
+	case len(numbers) > 0:
+		return qb.NotIn(fieldName, numbers)
+	}
+	return qb.NotIn(fieldName, texts)
 }
