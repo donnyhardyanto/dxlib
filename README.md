@@ -227,6 +227,9 @@ release.
 - **BUG-196: an edit with validation answers the row of the view. Breaking.** Before: every column of the table, also one that
   the view hides. Now: the columns that a read answers. Affected: `DoUpdateWithValidation` and its request handlers of `DXTable`
   on a table with a view. Do: add a column that a page needs to the view. Details: MIGRATION.md, "Unreleased".
+- **BUG-197: a select with encrypted columns refuses a join text that it cannot read in full. Breaking.** Before: a part such
+  as `AND b.owner_id = 5` was left out with no error, so more rows came back. Now: an error. Affected: selects on a table with
+  encrypted columns with such a join text. Do: move the condition to a view. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

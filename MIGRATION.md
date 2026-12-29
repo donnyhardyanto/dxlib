@@ -2284,6 +2284,19 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: a page that needs such a column: add it to the view. When a table holds a secret column,
   callers of these endpoints may have seen it.
 
+### A select with encrypted columns refuses a join text that it cannot read in full (BUG-197, behaviour)
+
+- **What changed**: on a table with encrypted columns, a join text must consist of parts of the form `<INNER|LEFT|RIGHT|FULL> JOIN
+  <table> [AS] [<alias>] ON <field> = <field>`. Any other text in it is refused. So is a join that is not nil, a string or
+  `[]builder.JoinDef`.
+- **Who is affected**: a service that gives a `joinSQLPart` with more than that to a select with encryption: `AND`, `OR`, `WHERE`,
+  `LEFT OUTER JOIN`, or a `JOIN` with no type behind a known join. A table with no encrypted column is not affected.
+- **How to detect it**: `INVALID_JOIN_SYNTAX` or `JOIN_TYPE_NOT_SUPPORTED` in the log.
+- **Before**: `INNER JOIN b ON w.b_id = b.id AND b.owner_id = 5` ran with no `b.owner_id = 5`, and gave the rows of every owner.
+- **After**: the error `INVALID_JOIN_SYNTAX`; nothing is read.
+- **Data or deployment steps**: move the condition to a view, or to the where of the select. Such a select may have shown too
+  many rows: check it.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

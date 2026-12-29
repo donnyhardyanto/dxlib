@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/donnyhardyanto/dxlib/base"
@@ -330,15 +331,17 @@ func convertJoinToQueryBuilder(qb *builder.SelectQueryBuilder, joinSQLPart any) 
 	}
 
 	// Support string (parse and validate)
-	if joinStr, ok := joinSQLPart.(string); ok && joinStr != "" {
+	if joinStr, ok := joinSQLPart.(string); ok {
 		// Parse JOIN string: "INNER JOIN table ON t1.id = t2.id"
 		return parseAndValidateJoinString(qb, joinStr)
 	}
 
-	return nil
+	return errors.Errorf("JOIN_TYPE_NOT_SUPPORTED:%T; allowed: nil, a string or []builder.JoinDef", joinSQLPart)
 }
 
-// parseAndValidateJoinString parses JOIN string and validates all components
+// parseAndValidateJoinString parses JOIN string and validates all components.
+// A text that it cannot read in full is refused: a part that is left out can
+// hold a condition, and the result would then have more rows.
 func parseAndValidateJoinString(qb *builder.SelectQueryBuilder, joinStr string) error {
 	// Normalize whitespace
 	joinStr = strings.TrimSpace(joinStr)
@@ -350,12 +353,14 @@ func parseAndValidateJoinString(qb *builder.SelectQueryBuilder, joinStr string) 
 	joinPattern := regexp.MustCompile(`(?i)(INNER|LEFT|RIGHT|FULL)\s+JOIN\s+([^\s]+)(?:\s+(?:AS\s+)?([^\s]+))?\s+ON\s+([^\s=]+)\s*=\s*([^\s]+)`)
 	matches := joinPattern.FindAllStringSubmatch(joinStr, -1)
 
-	if len(matches) == 0 {
-		// No valid JOIN found - check if there's partial JOIN syntax
-		if strings.Contains(strings.ToUpper(joinStr), "JOIN") {
-			return errors.New("INVALID_JOIN_SYNTAX:Could not parse JOIN clause")
+	// The error quotes the first word of the unread part, and only when it is a
+	// name: the rest can hold a value.
+	if unread := strings.Fields(joinPattern.ReplaceAllString(joinStr, " ")); len(unread) > 0 {
+		first := "a text that is not a name"
+		if utils2.IsValidIdentifier(unread[0]) {
+			first = strconv.Quote(unread[0])
 		}
-		return nil
+		return errors.Errorf("INVALID_JOIN_SYNTAX:Could not parse JOIN clause: %d words are not understood, from %s on; allowed: one or more <INNER|LEFT|RIGHT|FULL> JOIN <table> [AS] [<alias>] ON <field> = <field>; for more conditions, use a view", len(unread), first)
 	}
 
 	for _, match := range matches {

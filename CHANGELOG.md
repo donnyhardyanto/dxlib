@@ -209,6 +209,10 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour, security): `DXTable.DoUpdateWithValidation`, and `RequestEditWithValidation` and
   `RequestEditByUidWithValidation` of `DXTable`, answer the row of the view (`ListViewNameId`), as a read does. Before, they
   answered every column of the table (BUG-196).
+- **BREAKING** (behaviour, security): a select on a table with encrypted columns refuses a join text that it cannot read in full,
+  for example one with `AND`, `WHERE` or `LEFT OUTER JOIN`, with `INVALID_JOIN_SYNTAX`, and a join that is not nil, a string or
+  `[]builder.JoinDef` with `JOIN_TYPE_NOT_SUPPORTED`. Before, the unread part was left out with no error, so the result could
+  hold more rows (BUG-197).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

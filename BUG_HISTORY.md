@@ -74,6 +74,17 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-197: a select with encrypted columns leaves out a part of the join text
+
+- **Reported**: 2026-12-28, found by reading `tables` line by line. With `INNER JOIN branch ON w.branch_id = branch.id AND
+  branch.owner_id = 5` on a table with encrypted columns, the statement had the first condition only, so the result held more
+  rows, and there was no error.
+- **Cause**: `parseAndValidateJoinString` took the parts that its pattern matched and did not look at the rest.
+  `convertJoinToQueryBuilder` ignored a join of a type that it does not know.
+- **Confirmed**: 2026-12-29, before the fix, with `TestAJoinTextThatIsNotReadInFullIsRefused`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-197`. A text with an unread part is refused with
+  `INVALID_JOIN_SYNTAX`, and a join of another type with `JOIN_TYPE_NOT_SUPPORTED`. The error quotes no value.
+
 ## BUG-196: an edit with validation answers the columns that the view hides
 
 - **Reported**: 2026-12-29, found by reading `tables` line by line. `DXTable.DoUpdateWithValidation` answered the whole row of the
