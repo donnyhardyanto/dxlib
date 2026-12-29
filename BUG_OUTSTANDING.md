@@ -304,3 +304,12 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **Effect**: The function changes the first byte of a word, not its first letter.
 - **Where**: `utils/string_template`, `SnakeCaseToTitleCase`.
 - **Until it is fixed**: None.
+
+## BUG-227: a test of the built-in security fields fails now and then
+
+- **Reported**: 2026-12-29. `TestOpenEndpointCannotSetBuiltInSecurityFields` failed in one full run. Repeated 300 times, it fails 16
+  times at `c0fd5e1` and 7 times with the changes after it.
+- **Effect**: a red test run with no fault in the library. The text of the failure is `the warning carries the value "666"` or `"667"`.
+- **Where**: `tables/tables_builtin_security_fields_test.go`: the test looks for the digits in the whole log line, and the nanoseconds
+  of the time in that line can hold them.
+- **Until it is fixed**: Run the test again. The correction is to search the message only, not the time.
