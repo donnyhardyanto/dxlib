@@ -2239,7 +2239,8 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **What changed**: `TableSelectQueryBuilder.InInt64`, `InStrings`, `ArrayContainsAnyInt64`, `ConditionGroup.InInt64`, `InStrings`,
   `OrInStrings` and the operator `in` of `filter_key_values` add `1=0` for an empty list. The methods of the table builder also
   check the column name then.
-- **Who is affected**: a service that calls one of these with a list that can be empty, and a page that sends
+- **Who is affected**: a service that calls one of these with a list that can be empty, or that gives such a list to
+  `ProcessFilterKeyValues` with the operator `in` (`[]any`, `[]string`, `[]int64` or `[]float64`), and a page that sends
   `{"op": "in", "value": []}` to mean "all".
 - **How to detect it**: a search for these names; for each call, whether the list can be empty and what must happen then.
 - **Before**: `InInt64("branch_id", nil)` gave the rows of every branch.

@@ -251,7 +251,9 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Confirmed**: 2026-12-29, before the fix, with `TestAnEmptyListOfInGivesNoRows`.
 - **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-193`. All of them give `1=0`. A plain empty list in
   `filter_key_values` still means that nothing was selected, and `not_in` with an empty list excludes nothing:
-  `TestAnEmptyListThatExcludesNothing`.
+  `TestAnEmptyListThatExcludesNothing`. That commit corrected the operator `in` only for the list of a request (`[]any`). An
+  empty `[]string`, `[]int64` or `[]float64`, which Go code can give to `ProcessFilterKeyValues`, gives `1=0` since the second
+  commit that says `Fixes BUG-193`, of the same day.
 
 ## BUG-192: with OpenTelemetry on and its setup not called, each database, Redis or HTTP call panics
 
