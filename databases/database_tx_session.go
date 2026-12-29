@@ -21,6 +21,9 @@ import (
 //   - ModelDBKeySourceConfig: config key name (format: "configName.keyPath")
 //   - ModelDBKeySourceSecureMemory: secure memory key
 //   - sessionKey: the databases session config key name (e.g., "app.encryption_key")
+//
+// An empty value of any source but ModelDBKeySourceRaw is an error, and nothing
+// is set.
 func (dtx *DXDatabaseTx) TxSetSessionKey(dbType base.DXDatabaseType, sourceType models.ModelDBKeySource, sourceValue string, sessionKey string) error {
 	// For key source Raw, sourceValue is the key itself: the log lines name
 	// the source without it.
@@ -31,6 +34,14 @@ func (dtx *DXDatabaseTx) TxSetSessionKey(dbType base.DXDatabaseType, sourceType 
 	if err != nil {
 		log.Log.Errorf(err, "TxSetSessionKey: failed to resolve value for session key %s from source %s (type=%d)", sessionKey, source, sourceType)
 		return errors.Wrapf(err, "TX_SET_SESSION_KEY_RESOLVE_VALUE_ERROR:%s", sessionKey)
+	}
+
+	// An empty key or salt encrypts and hashes without a secret. Only a caller
+	// that gives the value itself can ask for it, to clear the setting.
+	if value == "" && sourceType != models.ModelDBKeySourceRaw {
+		err := errors.Errorf("TX_SET_SESSION_KEY_VALUE_IS_EMPTY:%s: the value of %s is empty; store the key or salt there before the first statement that needs it", sessionKey, source)
+		log.Log.Errorf(err, "TxSetSessionKey: refused an empty value for session key %s from source %s (type=%d)", sessionKey, source, sourceType)
+		return err
 	}
 
 	// Log value status (not the actual value for security)

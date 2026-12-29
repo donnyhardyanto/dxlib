@@ -74,6 +74,16 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
   when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
 
+## BUG-200: an empty encryption key or hash salt is given to the database
+
+- **Reported**: 2026-12-28, found by reading `databases` line by line. When the configuration or the secure memory held an empty key or
+  salt, `TxSetSessionKey` set it in the database session, so the statements of the transaction ran with an empty key.
+- **Cause**: `TxSetSessionKey` wrote the warning `resolved value is EMPTY for session key` and went on. An empty environment variable
+  was an error already, and so was an empty value in the encrypted `Insert` and `Update` of `databases/models`.
+- **Confirmed**: 2026-12-29, before the fix, with `TestTxSetSessionKeyRefusesAnEmptyKey`.
+- **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-200`. An empty value of any source but `ModelDBKeySourceRaw` is the error
+  `TX_SET_SESSION_KEY_VALUE_IS_EMPTY`, and nothing is set.
+
 ## BUG-199: values in a struct, a pointer or raw JSON are not masked, and two helpers show values
 
 - **Reported**: 2026-12-28, found by reading `utils` line by line. `MaskForLog` and `MaskForAnswer` left a password in a struct, a

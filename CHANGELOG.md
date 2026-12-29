@@ -221,6 +221,10 @@ that follows turns this heading into its own version heading.
   map or a slice, and as `********` when it cannot be written as JSON. Before, it was left as it was (BUG-199).
 - `utils/json` `PrettyPrint` no longer writes the data to the standard output when it cannot be marshalled, and the error of
   `GetBool` names the key and the type in place of the value (BUG-199).
+- **BREAKING** (behaviour, security): `databases.DXDatabaseTx.TxSetSessionKey` and `TxSetSessionKeyFromSecureMemory`, and so every
+  statement of `databases` and `tables` with encrypted columns, refuse an empty key or salt with
+  `TX_SET_SESSION_KEY_VALUE_IS_EMPTY`. Before, they wrote a warning and set the empty value. An empty value given with
+  `ModelDBKeySourceRaw` is still set (BUG-200).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

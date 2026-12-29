@@ -238,6 +238,9 @@ release.
   password in such a value as it was. Now: it is masked, and the value comes back as a map. `PrettyPrint` prints no data, and
   the error of `GetBool` holds no value. Affected: services that give such values to them. Do: read the result as a map.
   Details: MIGRATION.md, "Unreleased".
+- **BUG-200: an empty encryption key or hash salt is refused. Breaking.** Before: a warning in the log, and the statement ran with
+  an empty key. Now: the error `TX_SET_SESSION_KEY_VALUE_IS_EMPTY`. Affected: services whose key or salt is empty. Do: look for
+  the warning `resolved value is EMPTY` in the old logs, and encrypt such rows again. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

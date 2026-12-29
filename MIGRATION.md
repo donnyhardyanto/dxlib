@@ -2324,6 +2324,20 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   number and a text keep their type. The debug override still gives the value as it is.
 - **Data or deployment steps**: such a service may have secrets in its old logs: check them.
 
+### An empty encryption key or hash salt is refused (BUG-200, behaviour, security)
+
+- **What changed**: `databases.DXDatabaseTx.TxSetSessionKey` and `TxSetSessionKeyFromSecureMemory` return the error
+  `TX_SET_SESSION_KEY_VALUE_IS_EMPTY:<session key>` when the configuration or the secure memory holds an empty value.
+- **Who is affected**: a service with encrypted columns, or with `EncryptionKeyDefs`, whose key or salt is empty. Each read and
+  write of such a table that sets the key gives the error.
+- **How to detect it**: the warning `TxSetSessionKey: resolved value is EMPTY for session key` in the logs of the old version.
+- **Before**: the warning, then the statement ran with an empty key.
+- **After**: the error, and the statement does not run. An empty value given with `ModelDBKeySourceRaw` is still set, so a
+  caller can clear a setting.
+- **Data or deployment steps**: when the old logs have the warning, decrypt the rows that were written with the empty key with the
+  old version, and encrypt them again with a real key, before the upgrade. A hash made with an empty salt must be made again
+  with a real salt, or the salt must be taken out of the column definition.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.
