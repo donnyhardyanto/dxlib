@@ -2126,24 +2126,28 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 
 - **What changed**: in a URL, the text from the `:` after the user to the last `@` before a white space is
   `***REDACTED***`. Before, the mask ended at the first `@`, and there was none for a password with a `/`, for an empty user
-  name or for a user name with an `@`. A URL in double quotes is masked up to the last `@` before its closing quote. In the
-  error of Go for a URL that does not parse, all the text after the first `:` is masked, with or without an `@`, and the
-  reason has no part of the URL.
-- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; a part that the
-  network code took for a port or a host and names without the URL (`dial tcp 10.0.0.5:12`); and, in the error of an
-  outbound call (`HTTPClientDo` and the functions on it), the part before a `#` or a `?` in a password such as `1/34#er`,
-  when the URL still has a host.
+  name or for a user name with an `@`. A URL with a double quote right before it, as in JSON, is masked up to the last
+  `@` before its closing quote, and the text after that quote stays. In the error of Go for a URL that does not parse,
+  all the text after the first `:` is masked, with or without an `@`, and the reason has no part of the URL.
+- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; the rest after a
+  double quote that nobody escaped, when the URL is in double quotes too and a white space or one of `, ; : . ) ] } " \`
+  follows that quote; a password after a user name with a `/` that is not escaped (`http://an/a:hunter2@host`), or, with
+  no double quotes around the URL, after a user name with a white space; a part that the network code took for a port or
+  a host and names without the URL (`dial tcp 10.0.0.5:12`); and, in the error of an outbound call (`HTTPClientDo` and
+  the functions on it), the part before a `#` or a `?` in a password such as `1/34#er`, when the URL still has a host.
 - **Who is affected**: a client, a test or an alert that reads the `cause`, `error` or `reason_message` of an error answer
-  of `api` with a URL in it, and code that calls `api.RedactErrorText`. Not affected: a URL with no `@`, outside the
-  error of a URL that does not parse, and the log lines that `api` writes.
+  of `api` with a URL in it, and code that calls `api.RedactErrorText`. Not affected: the log lines that `api` writes,
+  and, outside the error of a URL that does not parse, a URL with no `@` before the next white space, or before its
+  closing quote when a double quote is right before the URL.
 - **How to detect it**: `grep -rn 'RedactErrorText' --include='*.go' .` in the consumer, and a search in its tests and
   alerts for `invalid port`, `invalid URL escape` and `***REDACTED***@`.
 - **Before**: `http://ana:***REDACTED***@ter2@host` for the password `hun@ter2`, and
   `parse "http://ana:hun/ter2@host": invalid port ":hun" after host` for the password `hun/ter2`.
 - **After**: `http://ana:***REDACTED***@host`, and `parse "http://ana:***REDACTED***": invalid port after host`. A URL with a
-  port and an `@` later in it is masked too: `http://host:8080/users/bob@example.com` is
-  `http://host:***REDACTED***@example.com`. The error for `http://host:8080/%zz` is
-  `parse "http://host:***REDACTED***": invalid URL escape`; the log line of the error keeps the whole text.
+  port and an `@` before the next white space is masked too: `http://host:8080/users/bob@example.com` and
+  `http://host:8080/x,mail=bob@example.com` are `http://host:***REDACTED***@example.com`. The error for
+  `http://host:8080/%zz` is `parse "http://host:***REDACTED***": invalid URL escape`; the log line of the error keeps
+  the whole text.
 - **Data or deployment steps**: change a password of this form when an error answer with it left the service, or was
   stored. Write a special character in a URL as its percent code, for example `/` as `%2F`.
 

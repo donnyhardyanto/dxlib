@@ -125,6 +125,8 @@ var passwordKey = regexp.MustCompile(`(?i)(password|passwd|pwd)`)
 // userInfoInURL finds the password of a URL's user info (scheme://user:pass@host)
 // up to the last '@' before the next white space, since a password that nobody
 // escaped can have a '/' or an '@' in it. The user can be empty or have an '@'.
+// It reads over a double quote, so maskURLPasswords gives it the text in pieces
+// that end where a quoted URL ends.
 var userInfoInURL = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/]*):\S+@`)
 
 // quotedURL finds the start of a URL right after a double quote, with the
@@ -185,28 +187,56 @@ func afterQuoted(s string, backslashes int) (after string, ok bool) {
 	return s[end+backslashes+1:], true
 }
 
-// maskQuotedURLs masks the password of each URL in double quotes. Such a URL ends
-// at its closing quote, so its password can have a white space, and an '@' after
-// the quote is not taken for its end.
-func maskQuotedURLs(s string) string {
-	var b strings.Builder
+// maskURLPasswords masks the password of each URL. A URL with a double quote right
+// before it ends at its closing quote (closingQuoteOfURL), so its password can have
+// a white space, and an '@' after that quote does not make the mask longer. Each
+// other URL, also one with no closing quote, is masked by userInfoInURL.
+func maskURLPasswords(s string) string {
+	var masked, piece strings.Builder
+	cut := false // a URL before this one has no closing quote, so this one is a part of it
 	for {
 		m := quotedURL.FindStringSubmatchIndex(s)
 		if m == nil {
-			b.WriteString(s)
-			return b.String()
+			piece.WriteString(s)
+			masked.WriteString(userInfoInURL.ReplaceAllString(piece.String(), "$1:***REDACTED***@"))
+			return masked.String()
 		}
-		b.WriteString(s[:m[1]])
+		piece.WriteString(s[:m[1]])
 		backslashes := m[5] - m[4]
 		s = s[m[1]:]
-		end := closingQuote(s, backslashes)
+		end := closingQuoteOfURL(s, backslashes)
 		if end < 0 {
+			cut = true
 			continue
 		}
 		unparsed := m[2] >= 0 && strings.HasPrefix(s[end+backslashes+1:], ": ")
-		if from, to := passwordInURL(s[:end], unparsed); to > from {
-			b.WriteString(s[:from] + "***REDACTED***")
-			s = s[to:]
+		url := s[:end]
+		if from, to := passwordInURL(url, unparsed); to > from {
+			url = url[:from] + "***REDACTED***" + url[to:]
+		}
+		piece.WriteString(url)
+		s = s[end:]
+		if !cut {
+			masked.WriteString(userInfoInURL.ReplaceAllString(piece.String(), "$1:***REDACTED***@"))
+			piece.Reset()
+		}
+	}
+}
+
+// closingQuoteOfURL is closingQuote for a URL. A text that was put in quotes with
+// nothing escaped ("%s" and not %q) can have a quote of the password in it, so a
+// quote ends the URL only at the end of the text or before a white space or one of
+// , ; : . ) ] } " and \, which is what follows a quoted string in JSON and in prose.
+func closingQuoteOfURL(s string, backslashes int) int {
+	for from := 0; ; {
+		end := closingQuote(s[from:], backslashes)
+		if end < 0 {
+			return -1
+		}
+		end += from
+		from = end + backslashes + 1
+		if from == len(s) || strings.IndexByte(" \t\r\n,;:.)]}\"\\", s[from]) >= 0 {
+			return end
 		}
 	}
 }
@@ -310,16 +340,29 @@ func maskAuthorization(match string) string {
 // In a URL, the text from the ':' after the user to the last '@' before a white
 // space is the password, also with a '/', '?', '#' or '@' in it. Nothing tells
 // http://ana:12/34@host from a host with a port and a path, so
-// http://host:8080/users/bob@example.com loses its port and path too. In the
-// error of net/url for a URL that does not parse, all the text after that ':' is
+// http://host:8080/users/bob@example.com loses its port and path too, and
+// http://host:8080/x,mail=bob@example.com all up to the '@'. A URL with a double
+// quote right before it ends at its closing quote, so in JSON
+// ("url":"http://host:8080/x","mail":"bob@example.com") the text after it stays.
+// In the error of net/url for a URL that does not parse, all the text after that ':' is
 // masked, also with no '@' in it: http://host:8080/%zz loses its port and path.
 // The part of the URL that Go quotes in the reason goes too.
 //
-// Not masked: the rest of a password after a white space, when no double quotes
-// are around the URL; and a part of a password that the network code took for a
-// port or a host and names without the URL ("dial tcp 10.0.0.5:12"). A caller that
-// changes a URL before it writes it, so that the '@' after the password is gone,
-// must mask it itself.
+// Not masked:
+//   - the rest of a password after a white space, when no double quotes are around
+//     the URL;
+//   - the rest of a password after a double quote that nobody escaped, when the URL
+//     is in double quotes too and a white space or one of , ; : . ) ] } " \ follows
+//     that quote ("http://ana:h",un@host"), since the URL seems to end there. %q and
+//     JSON escape the quote, and then the password is masked;
+//   - a password after a user name with a '/' that is not escaped
+//     (http://an/a:hunter2@host), which reads as a host with a path, or, with no
+//     double quotes around the URL, after a user name with a white space;
+//   - a part of a password that the network code took for a port or a host and names
+//     without the URL ("dial tcp 10.0.0.5:12").
+//
+// A caller that changes a URL before it writes it, so that the '@' after the
+// password is gone, must mask it itself.
 //
 // It works on prose and is not a full masker: a key: value pair whose
 // value is a plain word (no digit or punctuation) stays unless the key names a
@@ -332,9 +375,8 @@ func RedactErrorText(s string) string {
 	if s == "" {
 		return s
 	}
-	s = maskQuotedURLs(s)
+	s = maskURLPasswords(s)
 	s = cutURLPartsInReasons(s)
-	s = userInfoInURL.ReplaceAllString(s, "$1:***REDACTED***@")
 	s = bearerInText.ReplaceAllStringFunc(s, maskAuthorization)
 	s = credentialInText.ReplaceAllStringFunc(s, maskCredentialPair)
 	return s
