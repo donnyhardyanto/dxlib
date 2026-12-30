@@ -224,6 +224,15 @@ func TestAnOutboundCallNeverShowsAnUnescapedPasswordOfItsURL(t *testing.T) {
 		{"http://:hunter2@127.0.0.1:1/x", ":***REDACTED***@127.0.0.1:1/x", "refused"},
 		{"http://hunter2token@127.0.0.1:1/x", "//***REDACTED***@127.0.0.1:1/x", "refused"},
 		{"http:ana:hunter2@127.0.0.1:1/x", "***REDACTED***@127.0.0.1:1/x", "no Host"},
+		// One slash or three: the user part is in the path, and there is no host.
+		{"http:/ana:hunter2@127.0.0.1:1/x", "***REDACTED***@127.0.0.1:1/x", "no Host"},
+		{"http:///ana:hunter2@127.0.0.1:1/x", "***REDACTED***@127.0.0.1:1/x", "no Host"},
+		{"http:/ana:hun/ter2@127.0.0.1:1/x", "***REDACTED***@127.0.0.1:1/x", "no Host"},
+		{"http:/ana:hun?ter2@127.0.0.1:1/x", "***REDACTED***", "no Host"},
+		// The request line has no fragment, so it ends inside the password.
+		{"http:/ana:hun#ter2@127.0.0.1:1/x", "***REDACTED***", "no Host"},
+		{"http:///ana:hun#ter2@127.0.0.1:1/x", "***REDACTED***", "no Host"},
+		{"http:hun#ter2@127.0.0.1:1/x", "***REDACTED***", "no Host"},
 	} {
 		for name, call := range calls {
 			aepr, recorder := proxyRequest(t)
