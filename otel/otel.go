@@ -2,6 +2,7 @@ package otel
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/donnyhardyanto/dxlib/core"
@@ -87,24 +88,34 @@ func SetupOpenTelemetry(serviceName string) error {
 	return nil
 }
 
+// shutdownTimeout is the limit of ShutdownOpenTelemetry for traces and metrics together.
+const shutdownTimeout = 5 * time.Second
+
+// ShutdownOpenTelemetry sends the spans and the metrics that wait, and stops both. It takes 5 seconds at most. The two
+// stop at the same time, so a collector that does not answer takes no time from the other signal.
 func ShutdownOpenTelemetry() error {
 	if !core.IsOtelEnabled {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
+	var tracerErr, meterErr error
+	var wg sync.WaitGroup
 	if tracerProvider != nil {
-		if err := tracerProvider.Shutdown(ctx); err != nil {
-			log.Log.Warnf("OTel tracer provider shutdown error: %v", err)
-		}
+		wg.Go(func() { tracerErr = tracerProvider.Shutdown(ctx) })
 	}
-
 	if meterProvider != nil {
-		if err := meterProvider.Shutdown(ctx); err != nil {
-			log.Log.Warnf("OTel meter provider shutdown error: %v", err)
-		}
+		wg.Go(func() { meterErr = meterProvider.Shutdown(ctx) })
+	}
+	wg.Wait()
+
+	if tracerErr != nil {
+		log.Log.Warnf("OTel tracer provider shutdown error: %v", tracerErr)
+	}
+	if meterErr != nil {
+		log.Log.Warnf("OTel meter provider shutdown error: %v", meterErr)
 	}
 
 	log.Log.Info("OpenTelemetry shut down")

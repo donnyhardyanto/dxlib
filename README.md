@@ -176,10 +176,12 @@ release.
   to opposite values. Do: write the scheme that you want, and remove the `_INSECURE` variable. Details: MIGRATION.md,
   "Unreleased".
 - **OpenTelemetry v1.48.0: a stop waits for a trace collector that does not answer. Breaking.** Before: a stop with the
-  collector down ended at once. Now: it takes up to 5 seconds more, and the last metrics are not sent. Affected: a
-  service with OpenTelemetry on that stops while nothing listens at the address of the collector. Do: give the service
-  5 seconds more before the host kills it, or set `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` to 2000. Details: MIGRATION.md,
-  "Unreleased".
+  collector down ended at once. Now: it takes up to 5 seconds more. Affected: a service with OpenTelemetry on that stops
+  while nothing listens at the address of the collector. Do: give the service 5 seconds more before the host kills it, or
+  set `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` to 2000. Details: MIGRATION.md, "Unreleased".
+- **BUG-231: a stop sends the last metrics also when the trace collector does not answer.** Before: the traces came first
+  and could use the whole 5 seconds of the stop. Now: both are sent at the same time, in the same 5 seconds. Affected: a
+  service with OpenTelemetry on. Do: nothing. Details: MIGRATION.md, "Unreleased".
 - **OpenTelemetry v1.48.0: `OTEL_GO_X_CARDINALITY_LIMIT` has no effect. Breaking.** Before: it set the number of attribute
   sets that each instrument keeps. Now: the limit is always 2000, and the sets above it are counted together. Affected:
   a service with OpenTelemetry on that sets it. Do: remove the variable, and check the metrics with more sets. Details:

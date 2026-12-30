@@ -2086,18 +2086,29 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 ### A stop waits for a trace collector that does not answer (OpenTelemetry v1.48.0, behaviour)
 
 - **What changed**: the trace exporter tries again after a refused connection, a reset or an EOF, until its timeout
-  (`OTEL_EXPORTER_OTLP_TIMEOUT`, 10 seconds by default). Before, it gave up at once. `ShutdownOpenTelemetry` gives traces
-  and metrics 5 seconds together, so a trace export that still tries again uses all of them, and the last metrics are
-  not sent.
+  (`OTEL_EXPORTER_OTLP_TIMEOUT`, 10 seconds by default). Before, it gave up at once. `ShutdownOpenTelemetry` ends it after
+  5 seconds. The metrics are sent at the same time and do not wait for the traces (BUG-231 below).
 - **Who is affected**: a service with OpenTelemetry on that stops while a span waits and nothing listens at the address of
   the trace collector. Not affected: a service whose collector answers; a program without OpenTelemetry.
-- **How to detect it**: a stop that takes about 5 seconds longer, with the log lines `OTel tracer provider shutdown error:
-  context deadline exceeded` and `OTel meter provider shutdown error: ...`.
+- **How to detect it**: a stop that takes about 5 seconds longer, with the log line `OTel tracer provider shutdown error:
+  context deadline exceeded`.
 - **Before**: a stop with the collector down ended in some milliseconds.
 - **After**: the same stop takes up to 5 seconds. A shorter `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, for example `2000`
-  (milliseconds), leaves time for the metrics; it also limits each export while the service runs.
+  (milliseconds), makes the stop shorter; it also limits each export while the service runs.
 - **Data or deployment steps**: give the service at least 5 seconds more between the stop signal and the kill, or set the
   shorter timeout. These seconds come after those of `shutdown-timeout-sec` (BUG-183).
+
+### A stop sends traces and metrics at the same time (BUG-231, behaviour)
+
+- **What changed**: `ShutdownOpenTelemetry` stops traces and metrics at the same time. Before, it stopped the traces first,
+  and the metrics got only what was left of the 5 seconds. The limit stays 5 seconds for both together.
+- **Who is affected**: a service with OpenTelemetry on that stops while its trace collector does not answer, or answers
+  with an error after which the exporter tries again, for example 503. Not affected: a program without OpenTelemetry.
+- **How to detect it**: in the log of a stop before the update, `OTel meter provider shutdown error: context deadline
+  exceeded` after the same error of the tracer provider: the last metrics were lost.
+- **Before**: the metrics since the last regular export were lost.
+- **After**: they arrive when the metric collector answers.
+- **Data or deployment steps**: none.
 
 ### `OTEL_GO_X_CARDINALITY_LIMIT` has no effect (OpenTelemetry v1.48.0, behaviour)
 

@@ -1558,7 +1558,7 @@ OpenTelemetry setup and pre-built metrics. Initialized by `app.SetupOpenTelemetr
 | Function | Description |
 |---|---|
 | `SetupOpenTelemetry(serviceName string) error` | Initializes OTel trace and metric exporters (OTLP HTTP). Sets `core.IsOtelEnabled = true` on success. |
-| `ShutdownOpenTelemetry() error` | Flushes pending traces and metrics. Called by `app.Stop()`. |
+| `ShutdownOpenTelemetry() error` | Flushes pending traces and metrics at the same time, in 5 seconds at most. A collector that does not answer takes no time from the other signal. Called by `app.Stop()`. |
 | `InitMetrics() error` | Creates all standard metric instruments (called internally by setup). |
 
 ### What the spans leave out

@@ -2,6 +2,18 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-231: a stop loses the last metrics when the trace collector does not answer
+
+- **Reported**: 2026-12-30, found in the tests of the update to OpenTelemetry v1.48.0. With the trace collector down and the
+  metric collector up, a stop sends no metrics, so those since the last regular export are lost.
+- **Cause**: `ShutdownOpenTelemetry` (`otel/otel.go`) stopped the traces first and the metrics after them, with one limit of
+  5 seconds for both. A trace exporter that tries again uses all of it. v1.141.0 has the fault when the trace collector
+  answers 503. Since OpenTelemetry v1.48.0 the exporter also tries again when nothing listens at the address.
+- **Confirmed**: 2026-12-30, before the fix, with `TestShutdownSendsTheLastMetricsWhenTheTraceCollectorIsDown`.
+- **Fixed**: 2026-12-30, in the commit that says `Fixes BUG-231`. Both stop at the same time, in the same 5 seconds. A limit
+  for each, one after the other, would make a stop take up to 10 seconds, after which Podman and Docker kill a container
+  when nothing else is set. `TestShutdownWithBothCollectorsDownStaysWithinOneLimit` holds the limit.
+
 ## BUG-187: a placeholder whose key is not in Vault gives a wrong secret and no error
 
 - **Reported**: 2026-12-29, found by reading `vault` line by line. `VaultMapString` returns `VAULT:REDIS_PASS` as it is when
