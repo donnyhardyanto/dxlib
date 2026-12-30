@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"strings"
 	"testing"
 
@@ -86,6 +87,76 @@ func TestRedactErrorText(t *testing.T) {
 		out := RedactErrorText(c.in)
 		if strings.Contains(out, c.gone) || !strings.Contains(out, c.kept) {
 			t.Errorf("RedactErrorText(%q) = %q, want %q gone and %q kept", c.in, out, c.gone, c.kept)
+		}
+	}
+}
+
+// BUG-233: the password of a URL was masked up to the first '/' or '@' in it, or
+// not at all, so a part of it or the whole of it stayed in the text.
+func TestRedactErrorTextMasksTheWholePasswordOfAURL(t *testing.T) {
+	const masked = "***REDACTED***"
+	for _, c := range []struct{ in, want string }{
+		{`http://ana:hun@ter2@host: refused`, `http://ana:` + masked + `@host: refused`},
+		{`http://ana:hun/ter2@host/x: refused`, `http://ana:` + masked + `@host/x: refused`},
+		{`http://ana:h/u@n/t@er2@host refused`, `http://ana:` + masked + `@host refused`},
+		{`http://ana:h?u#n/t@er2@host refused`, `http://ana:` + masked + `@host refused`},
+		{`http://ana:h"u,n/t@er2@host refused`, `http://ana:` + masked + `@host refused`},
+		{`redis://:hun/t@er2@valkey:6379/0: refused`, `redis://:` + masked + `@valkey:6379/0: refused`},
+		{`redis://:hunter2@valkey:6379/0: refused`, `redis://:` + masked + `@valkey:6379/0: refused`},
+		{`smtp://ana@corp.example:hun/t@er2@mail: refused`, `smtp://ana@corp.example:` + masked + `@mail: refused`},
+		{`Get "http://ana:hun@ter2@host/x": refused`, `Get "http://ana:` + masked + `@host/x": refused`},
+		{`dial "http://ana:hun@t er2@host/x" for bob@x.example`, `dial "http://ana:` + masked + `@host/x" for bob@x.example`},
+		{`first http://ana:h@un@one then http://bob:t/er@two`, `first http://ana:` + masked + `@one then http://bob:` + masked + `@two`},
+		// A password that starts as a port does cannot be told from a port, so
+		// the text up to the last '@' goes.
+		{`http://ana:12/34@host: refused`, `http://ana:` + masked + `@host: refused`},
+		{`http://host:8080/users/bob@x.example: refused`, `http://host:` + masked + `@x.example: refused`},
+	} {
+		if got := RedactErrorText(c.in); got != c.want {
+			t.Errorf("RedactErrorText(%q)\n got %q\nwant %q", c.in, got, c.want)
+		} else if again := RedactErrorText(got); again != got {
+			t.Errorf("a second pass changed %q to %q", got, again)
+		}
+	}
+	for _, plain := range []string{
+		"http://host:8080/path: refused",
+		"http://host:8080/path refused for bob@x.example",
+		"http://host/users/bob@x.example: refused",
+		`Get "http://host:8080/path" refused for bob@x.example`,
+	} {
+		if got := RedactErrorText(plain); got != plain {
+			t.Errorf("a URL with no password changed: %q became %q", plain, got)
+		}
+	}
+}
+
+// The error of net/url for a URL that does not parse has the URL and, for some
+// reasons, a part of it once more. Both can hold a part of the password (BUG-233).
+func TestRedactErrorTextMasksThePasswordInAURLParseError(t *testing.T) {
+	for _, c := range []struct{ url, want string }{
+		{`http://ana:hun/ter2@host`, `parse "http://ana:***REDACTED***": invalid port after host`},
+		{`http://ana:hun/t#er2@host`, `parse "http://ana:***REDACTED***": invalid port after host`},
+		{`http://ana:hu"n/ter2@host`, `parse "http://ana:***REDACTED***": invalid port after host`},
+		{`http://ana:hun@t:er/2@host`, `parse "http://ana:***REDACTED***": invalid port after host`},
+		{`http://ana:hun@ter 2@host`, `parse "http://ana:***REDACTED***": net/url: invalid userinfo`},
+		{`http://ana:hu%zn@ter2@host`, `parse "http://ana:***REDACTED***": invalid URL escape`},
+		{`http://ana:h@un/%zz#ter2@host`, `parse "http://ana:***REDACTED***": invalid URL escape`},
+		{`http://ana:hun@t er2/x@host`, `parse "http://ana:***REDACTED***": invalid character in host name`},
+		{`http://ana:h@[un]/ter2@host`, `parse "http://ana:***REDACTED***": invalid host: ParseAddr: unable to parse IP`},
+		{`redis://:hun/ter2@valkey:6379/0`, `parse "redis://:***REDACTED***": invalid port after host`},
+		{`http://host:8080/%zz`, `parse "http://host:8080/%zz": invalid URL escape`},
+	} {
+		_, err := neturl.Parse(c.url)
+		if err == nil {
+			t.Errorf("%q parses, so it does not test the error text", c.url)
+			continue
+		}
+		if got := RedactErrorText(err.Error()); got != c.want {
+			t.Errorf("RedactErrorText(%q)\n got %q\nwant %q", err.Error(), got, c.want)
+		}
+		// The same text quoted again, as an error in a JSON answer is.
+		if got, want := RedactErrorText(fmt.Sprintf("answer %q", err.Error())), fmt.Sprintf("answer %q", c.want); got != want {
+			t.Errorf("quoted again\n got %s\nwant %s", got, want)
 		}
 	}
 }
