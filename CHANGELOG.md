@@ -179,6 +179,25 @@ that follows turns this heading into its own version heading.
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and
   `golang.org/x/text` v0.44.0, so these move with it. No API change; the `go` directive stays at 1.27.3. The Go standard
   library has the same two advisories, fixed in Go 1.26.12 and 1.27.5: build with one of these or later.
+- Fixed (security): OpenTelemetry v1.47.0 to v1.48.0, for three advisories in the two exporters that `otel` starts,
+  `otlptracehttp` and `otlpmetrichttp`. GHSA-49pp-h3pg-v763: a request with a header that is not valid UTF-8 made the
+  exporter drop the spans of other requests in the same batch. GHSA-fjhj-hvgg-j937: a `Retry-After` of the collector
+  that is too large blocked the export. GHSA-g3pw-h497-xqr9: a malformed `OTEL_EXPORTER_OTLP_HEADERS` put a part of its
+  value in the log. The `go` directive stays at 1.27.3. New indirect modules: `github.com/cenkalti/backoff/v7` (in place
+  of v5), `go.opentelemetry.io/proto/slim/otlp` and `github.com/rogpeppe/go-internal`; `google.golang.org/grpc` moves
+  to v1.85.0. osv-scanner still reports GHSA-fjhj-hvgg-j937 for the indirect module `otlptrace` v1.48.0, also in the
+  project of a consumer: the OSV entry has no fixed version for that module. The advisory on GitHub limits it to versions
+  below 1.3.0, and v1.48.0 of it has no retry code. It is recorded as accepted, with a review date of 2027-03-30
+  (README.md, "Accepted findings").
+- **BREAKING** (behaviour, security): with OpenTelemetry on, the scheme of `OTEL_EXPORTER_OTLP_ENDPOINT` decides between
+  TLS and plain text, also when `OTEL_EXPORTER_OTLP_INSECURE` says the opposite. Before, `OTEL_EXPORTER_OTLP_INSECURE`
+  won: `https://` with `true` sent plain text, and `http://` with `false` used TLS. The same holds for the `TRACES` and
+  `METRICS` forms of both variables, in each combination. It comes with OpenTelemetry v1.48.0.
+- **BREAKING** (behaviour): with OpenTelemetry on, `ShutdownOpenTelemetry` waits up to 5 seconds when nothing listens at
+  the address of the collector and a span waits to be sent, and the last metrics are then not sent. Before, it ended at
+  once. The trace exporter of OpenTelemetry v1.48.0 tries again after a refused or broken connection; before, it did not.
+- **BREAKING** (behaviour): the environment variable `OTEL_GO_X_CARDINALITY_LIMIT` has no effect any more; OpenTelemetry
+  v1.48.0 does not read it. The limit is the default of OpenTelemetry, 2000 attribute sets for each instrument.
 - Changed: GO-2026-5932 (`golang.org/x/crypto/openpgp`) is no longer recorded as accepted, since `golang.org/x/crypto`
   v0.60.0 does not have that package and no scanner reports the advisory for it.
 

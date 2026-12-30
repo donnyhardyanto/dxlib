@@ -53,5 +53,8 @@
     "web_socket_channel": "BSD-3-Clause",
     "webkit_inspection_protocol": "BSD-3-Clause",
     "yaml": "MIT"
+  },
+  "vulnerabilities": {
+    "GHSA-fjhj-hvgg-j937": "OTLP retry budget bypass in OpenTelemetry Go, reported for the indirect module go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0. A false alarm: the OSV entry has no fixed version for this module, but the advisory on GitHub limits it to versions below 1.3.0, and v1.48.0 of the module has no retry code. The faulty code of today is in otlptracehttp and otlpmetrichttp, and v1.48.0 fixes both. govulncheck does not report this advisory, so the proof is the range on GitHub and the source, not a call analysis. The entry holds for each module and version of the advisory: never go back below v1.48.0 of the exporters. Accepted by the owner on 2026-12-30 at v1.48.0; review by 2027-03-30, or as soon as the OSV entry has the limit."
   }
 }

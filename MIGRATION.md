@@ -2037,6 +2037,59 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: correct the names, or add the keys to Vault, before the upgrade. When `VAULT:<key>_...` was
   used in this way, the value of `<key>` went to the server that the text was for: change that secret if needed.
 
+### The scheme of the OTLP endpoint decides on TLS (OpenTelemetry v1.48.0, behaviour, security)
+
+- **What changed**: with OpenTelemetry on, an `http://` or `https://` scheme in the endpoint variable decides whether the
+  exporters use TLS. Before, an `_INSECURE` variable won over the scheme. The endpoint variables are
+  `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`. The
+  scheme of the endpoint that is used for a signal wins over the general and over the own `_INSECURE` variable of that
+  signal, for example over `OTEL_EXPORTER_OTLP_TRACES_INSECURE` when only `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+
+  | Endpoint | `_INSECURE` | Before | Now |
+  |---|---|---|---|
+  | `https://` | `true` | plain text | TLS |
+  | `http://` | `false` | TLS | plain text |
+  | `https://` | `false` or not set | TLS | TLS |
+  | `http://` | `true` or not set | plain text | plain text |
+
+- **Who is affected**: a service that sets an endpoint and an `_INSECURE` variable that say the opposite of each other.
+  Not affected: a service that sets no `_INSECURE` variable; a program without OpenTelemetry.
+- **How to detect it**: look for `OTEL_EXPORTER_OTLP_INSECURE`, `OTEL_EXPORTER_OTLP_TRACES_INSECURE` and
+  `OTEL_EXPORTER_OTLP_METRICS_INSECURE` in the environment of each service, and compare each with the scheme of the
+  endpoint that the signal uses, its own or the general one. After the update, traces and metrics that stop arriving at a collector without TLS are the sign of the first
+  row of the table. The second row gives no error when the collector takes plain text.
+- **Before**: `OTEL_EXPORTER_OTLP_ENDPOINT=https://collector:4318` with `OTEL_EXPORTER_OTLP_INSECURE=true` for a
+  collector without TLS.
+- **After**: `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318`, and no `_INSECURE` variable. For a collector with TLS,
+  `https://`.
+- **Data or deployment steps**: correct the scheme in the environment before the update. No stored data changes.
+
+### A stop waits for a trace collector that does not answer (OpenTelemetry v1.48.0, behaviour)
+
+- **What changed**: the trace exporter tries again after a refused connection, a reset or an EOF, until its timeout
+  (`OTEL_EXPORTER_OTLP_TIMEOUT`, 10 seconds by default). Before, it gave up at once. `ShutdownOpenTelemetry` gives traces
+  and metrics 5 seconds together, so a trace export that still tries again uses all of them, and the last metrics are
+  not sent.
+- **Who is affected**: a service with OpenTelemetry on that stops while a span waits and nothing listens at the address of
+  the trace collector. Not affected: a service whose collector answers; a program without OpenTelemetry.
+- **How to detect it**: a stop that takes about 5 seconds longer, with the log lines `OTel tracer provider shutdown error:
+  context deadline exceeded` and `OTel meter provider shutdown error: ...`.
+- **Before**: a stop with the collector down ended in some milliseconds.
+- **After**: the same stop takes up to 5 seconds. A shorter `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, for example `2000`
+  (milliseconds), leaves time for the metrics; it also limits each export while the service runs.
+- **Data or deployment steps**: give the service at least 5 seconds more between the stop signal and the kill, or set the
+  shorter timeout.
+
+### `OTEL_GO_X_CARDINALITY_LIMIT` has no effect (OpenTelemetry v1.48.0, behaviour)
+
+- **What changed**: OpenTelemetry v1.48.0 does not read this variable any more. The default limit, 2000 attribute sets for
+  each instrument, is then in use. dxlib has no setting for another limit.
+- **Who is affected**: a service with OpenTelemetry on that sets the variable.
+- **How to detect it**: look for `OTEL_GO_X_CARDINALITY_LIMIT` in the environment of each service.
+- **Before**: `OTEL_GO_X_CARDINALITY_LIMIT=5000` allowed 5000 attribute sets.
+- **After**: attribute sets above the limit are counted together in one set with `otel.metric.overflow=true`.
+- **Data or deployment steps**: remove the variable. No stored data changes.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

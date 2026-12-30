@@ -1022,7 +1022,20 @@ vulnerabilities, with the finding listed under modules that are required but not
 says why, when it was accepted and when to look at it again. It is removed once a fixed release
 exists.
 
-No vulnerability is accepted at present. `GO-2026-5932` (`golang.org/x/crypto/openpgp`), accepted
+Current entries:
+
+- `GHSA-fjhj-hvgg-j937` in `go.opentelemetry.io/otel/exporters/otlp/otlptrace` v1.48.0, accepted
+  2026-12-30. A false alarm: the OSV entry has no fixed version for this module, but the advisory on
+  GitHub limits it to versions below 1.3.0, and v1.48.0 of the module has no retry code. This is an
+  exception to the rule above: govulncheck does not report the advisory, so the proof is the range on
+  GitHub and the source. The entry holds for each version, so it also hides the real fault of the
+  exporters `otlptracehttp` and `otlpmetrichttp` below v1.48.0: do not go back to one. Review by
+  2027-03-30, or sooner if the OSV entry gets the limit.
+
+A project that depends on dxlib inherits this finding through dxlib's `go.mod`. It can accept it the
+same way, citing this entry, when its own `go.mod` has v1.48.0 or newer of the exporters.
+
+`GO-2026-5932` (`golang.org/x/crypto/openpgp`), accepted
 2026-10-05, was removed once dxlib required `golang.org/x/crypto` v0.60.0, which no longer holds that
 package. A project on dxlib v1.141.0 or older still inherits the finding through dxlib's `go.mod`; a
 newer dxlib, or its own requirement of `golang.org/x/crypto` v0.60.0, clears it.
