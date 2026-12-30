@@ -7,6 +7,7 @@ import (
 	neturl "net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/donnyhardyanto/dxlib/utils"
 	utilsHttp "github.com/donnyhardyanto/dxlib/utils/http"
@@ -218,6 +219,44 @@ func TestRedactErrorTextMasksThePasswordInAURLParseError(t *testing.T) {
 			if got := RedactErrorText(in); got != want {
 				t.Errorf("quoted %d times more\n got %s\nwant %s", again, got, want)
 			}
+		}
+	}
+}
+
+// The text of an error can come from a caller (INVALID_EMAIL_FORMAT names the whole
+// value), so the time must not grow with the square of its length. The text has the
+// start of many URLs in double quotes and no closing quote. It is compared with a
+// text of the same length and no double quotes, on the same machine: it takes about
+// 2 times as long, and at least 9 times as long with a search of the rest of the
+// text for each URL (measured with the race detector; without it 200 times).
+func TestRedactErrorTextTakesNoLongerForURLsWithNoClosingQuote(t *testing.T) {
+	timeOf := func(s string) time.Duration {
+		text := strings.Repeat(s, 300_000/len(s))
+		start := time.Now()
+		maskURLPasswords(text)
+		return time.Since(start)
+	}
+	var took, plain time.Duration
+	for range 3 { // again when the machine was busy
+		plain, took = timeOf(` http://a:b`), timeOf(`"http://a`)
+		if took <= 5*plain {
+			return
+		}
+	}
+	t.Errorf("URLs with no closing quote took %v, more than 5 times the %v of a text with no double quotes", took, plain)
+}
+
+// The user name of a URL in double quotes can have a double quote that nobody
+// escaped. Before a comma it reads as the end of the URL, and the comment of
+// RedactErrorText says that the password stays. Escaped, it does not end the URL.
+func TestRedactErrorTextWithAQuoteInTheUserName(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{`Get "http://an",a:hunter2@host/x": refused`, `Get "http://an",a:hunter2@host/x": refused`},
+		{`Get "http://an\",a:hunter2@host/x": refused`, `Get "http://an\",a:***REDACTED***@host/x": refused`},
+		{`Get "http://an"a:hunter2@host/x": refused`, `Get "http://an"a:***REDACTED***@host/x": refused`},
+	} {
+		if got := RedactErrorText(c.in); got != c.want {
+			t.Errorf("RedactErrorText(%s)\n got %s\nwant %s", c.in, got, c.want)
 		}
 	}
 }
