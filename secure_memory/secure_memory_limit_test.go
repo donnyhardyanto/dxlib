@@ -148,6 +148,8 @@ func TestMain(m *testing.M) {
 		problems = whileAStoreWaits()
 	case "many calls":
 		problems = manyCallsAtTheLimit()
+	case "more threads":
+		problems = moreThreadsAtTheLimit()
 	default:
 		call, rest, _ := strings.Cut(name, "/")
 		var state string
@@ -261,8 +263,8 @@ func TestAtTheLimitOfTheLockedMemory(t *testing.T) {
 					out := runLimitCase(t, id)
 					// Secure cannot return an error: it logs it and ends the process.
 					ended := name == "Secure" && free < c.pages
-					if ended == strings.Contains(out, "CASE DONE") {
-						t.Errorf("the case went to its end: %v, want %v; its output:\n%s", !ended, ended, out)
+					if done := strings.Contains(out, "CASE DONE"); done == ended {
+						t.Errorf("the case went to its end: %v, want %v; its output:\n%s", done, !ended, out)
 					}
 					if ended && !strings.Contains(out, limitRefusal+":cfg_s_") {
 						t.Errorf("the output does not have %s:\n%s", limitRefusal, out)
@@ -270,6 +272,36 @@ func TestAtTheLimitOfTheLockedMemory(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// moreThreadsAtTheLimit uses more threads after limitTo, and checks that the
+// pages it left are still free.
+func moreThreadsAtTheLimit() (problems []string) {
+	lift := limitTo(keyPages)
+	defer lift()
+	release := make(chan struct{})
+	defer close(release)
+	for range 8 {
+		up := make(chan struct{})
+		go func() {
+			runtime.LockOSThread()
+			close(up)
+			<-release
+		}()
+		<-up
+	}
+	if err := checkLockedMemory("threads", 0, keyPages); err != nil {
+		problems = append(problems, err.Error())
+	}
+	return problems
+}
+
+// A thread that starts during a case takes none of the memory that the case has
+// (BUG-232).
+func TestThreadsTakeNoneOfTheLimitOfACase(t *testing.T) {
+	if out := runLimitCase(t, "more threads"); !strings.Contains(out, "CASE DONE") {
+		t.Errorf("the case did not go to its end:\n%s", out)
 	}
 }
 
