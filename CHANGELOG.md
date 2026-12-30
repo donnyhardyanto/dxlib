@@ -207,6 +207,11 @@ that follows turns this heading into its own version heading.
   example when their collector answered 503. The limit stays 5 seconds for both together (BUG-231).
 - **BREAKING** (behaviour): the environment variable `OTEL_GO_X_CARDINALITY_LIMIT` has no effect any more; OpenTelemetry
   v1.48.0 does not read it. The limit is the default of OpenTelemetry, 2000 attribute sets for each instrument.
+- **BREAKING** (behaviour, security): `api.RedactErrorText`, and with it the cause in each error answer of `api`, masks the
+  whole password of a URL when it has a `/` or an `@` in it, when the user name is empty (`redis://:password@host`) and
+  when the user name has an `@`. Before, a part of such a password or the whole of it stayed. The error of Go for a URL
+  that does not parse loses the host and the part of the URL in its reason: `parse "http://ana:***REDACTED***": invalid
+  port after host`. A URL with a port and an `@` in its path loses the port and the path (BUG-233).
 - Changed: GO-2026-5932 (`golang.org/x/crypto/openpgp`) is no longer recorded as accepted, since `golang.org/x/crypto`
   v0.60.0 does not have that package and no scanner reports the advisory for it.
 

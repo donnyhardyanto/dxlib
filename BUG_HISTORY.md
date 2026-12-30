@@ -2,6 +2,22 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-233: `RedactErrorText` leaves a part of a URL password that has a `/` or an `@` in it
+
+- **Reported**: 2026-12-30, found in the review of the masking of outbound URLs (BUG-173). `RedactErrorText`, which masks the
+  cause of each error answer of `api`, leaves `ter2` of `http://ana:hun@ter2@host`, and the whole password of
+  `http://ana:hun/ter2@host`.
+- **Cause**: the pattern (`userInfoInURL`, `api/api_error_response.go`) stopped at the first `/` or `@`. It also needed a
+  user name with no `@`, so `redis://:hunter2@host` and `smtp://ana@corp.example:hunter2@host` were not masked at all. The
+  error of Go for a URL that does not parse has a part of the password a second time (`invalid port ":hun" after host`).
+- **Confirmed**: 2026-12-30, before the fix, with `TestRedactErrorTextMasksTheWholePasswordOfAURL` and
+  `TestRedactErrorTextMasksThePasswordInAURLParseError`.
+- **Fixed**: 2026-12-30, in the commit that says `Fixes BUG-233`. The password is the text from the `:` after the user to the
+  last `@` before a white space. In the error of a URL that does not parse, the host and the quoted part go too.
+- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; and a part of a
+  password that the network code took for a port or a host, in an error that names it without the URL. A URL with a port
+  and an `@` in its path loses the port and the path, since nothing tells it from a password.
+
 ## BUG-232: the tests at the limit of the locked memory fail now and then on macOS
 
 - **Reported**: 2026-12-30, from one failed run of `TestAtTheLimitOfTheLockedMemory/Secure/key_purged_4` on macOS: `cannot

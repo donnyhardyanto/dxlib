@@ -121,8 +121,41 @@ var errorCodeKey = regexp.MustCompile(`^[A-Z0-9_]+$`)
 // passwordKey is a key whose value is a password, often a plain word.
 var passwordKey = regexp.MustCompile(`(?i)(password|passwd|pwd)`)
 
-// userInfoInURL finds the password of a URL's user info (scheme://user:pass@host).
-var userInfoInURL = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@]+):[^\s@/]+@`)
+// userInfoInURL finds the password of a URL's user info (scheme://user:pass@host)
+// up to the last '@' before the next white space, since a password that nobody
+// escaped can have a '/' or an '@' in it. The user can be empty or have an '@'.
+var userInfoInURL = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/]*):\S+@`)
+
+// userInfoInQuotedURL is userInfoInURL for a URL that starts right after a
+// double quote: the last '@' before the closing quote, also after a space.
+var userInfoInQuotedURL = regexp.MustCompile(`("[a-zA-Z][a-zA-Z0-9+.-]*://[^:/"]*):(?:[^"\\]|\\.)+@`)
+
+// unparsedURL finds the URL in the error of net/url for a URL that does not
+// parse, from the first ':' after its "//", and whether the reason is the port.
+// unparsedURLEscaped is the same in a text that was quoted again (parse \"...\").
+var (
+	unparsedURL        = regexp.MustCompile(`(\bparse "[a-zA-Z][a-zA-Z0-9+.-]*://[^:/"]*):((?:[^"\\]|\\.)*)(": )(invalid port )?`)
+	unparsedURLEscaped = regexp.MustCompile(`(\bparse \\+"[a-zA-Z][a-zA-Z0-9+.-]*://[^:/"]*):(.*?)(\\+": )(invalid port )?`)
+)
+
+// urlPartInReason finds the part of a URL that net/url quotes in the reason why
+// the URL does not parse. It can be a part of the password.
+var urlPartInReason = regexp.MustCompile(`\b(?:(invalid port )\\*".*?" (after host)|(invalid character )\\*".*?" (in host name)|(invalid host: ParseAddr)\(\\*".*?"\)|(invalid URL escape) (?:"(?:[^"\\]|\\.)*"|\\+".*?\\+"))`)
+
+// maskUnparsedURL masks one match of unparsedURL or unparsedURLEscaped up to the
+// closing quote when a password can be in it: it has an '@', or its port is not
+// a number. The host goes too: Go cuts the URL at the first '#', so the last '@'
+// in the text can be one inside the password.
+func maskUnparsedURL(match string) string {
+	m := unparsedURL.FindStringSubmatch(match)
+	if m == nil {
+		m = unparsedURLEscaped.FindStringSubmatch(match)
+	}
+	if m[4] == "" && !strings.Contains(m[2], "@") {
+		return match
+	}
+	return m[1] + ":***REDACTED***" + m[3] + m[4]
+}
 
 // looksLikeCredential answers whether a word is shaped like a generated
 // credential rather than prose: it carries a digit or one of . _ ~ + / = - or
@@ -171,7 +204,19 @@ func maskAuthorization(match string) string {
 // go into a response or a log: values of key=value and key: value pairs whose
 // key names a credential (see maskCredentialPair), Bearer and Basic
 // credentials, and the password in a URL's user info. Everything else is left
-// as it is. It works on prose and is not a full masker: a key: value pair whose
+// as it is.
+//
+// In a URL, the text from the ':' after the user to the last '@' before a white
+// space is the password, also with a '/', '?', '#' or '@' in it. Nothing tells
+// http://ana:12/34@host from a host with a port and a path, so
+// http://host:8080/users/bob@example.com loses its port and path too. In the
+// error of net/url for a URL that does not parse, the host goes with the
+// password, and so does the part of the URL that Go quotes in the reason. Not
+// masked: the rest of a password after a white space, when no double quotes are
+// around the URL, and a part of a password that the network code took for a
+// port or a host and names without the URL ("dial tcp 10.0.0.5:12").
+//
+// It works on prose and is not a full masker: a key: value pair whose
 // value is a plain word (no digit or punctuation) stays unless the key names a
 // password, the first word after a password key is masked even when it is
 // prose ("password: must be at least 8 characters"), and JSON in the text is
@@ -182,6 +227,10 @@ func RedactErrorText(s string) string {
 	if s == "" {
 		return s
 	}
+	s = unparsedURL.ReplaceAllStringFunc(s, maskUnparsedURL)
+	s = unparsedURLEscaped.ReplaceAllStringFunc(s, maskUnparsedURL)
+	s = urlPartInReason.ReplaceAllString(s, "$1$2$3$4$5$6")
+	s = userInfoInQuotedURL.ReplaceAllString(s, "$1:***REDACTED***@")
 	s = userInfoInURL.ReplaceAllString(s, "$1:***REDACTED***@")
 	s = bearerInText.ReplaceAllStringFunc(s, maskAuthorization)
 	s = credentialInText.ReplaceAllStringFunc(s, maskCredentialPair)

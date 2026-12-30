@@ -186,6 +186,11 @@ release.
   sets that each instrument keeps. Now: the limit is always 2000, and the sets above it are counted together. Affected:
   a service with OpenTelemetry on that sets it. Do: remove the variable, and check the metrics with more sets. Details:
   MIGRATION.md, "Unreleased".
+- **BUG-233: `api.RedactErrorText` masks the whole password of a URL. Breaking for a rule that reads those texts.** Before:
+  an error answer of `api` could have a part of a URL password with a `/` or an `@` in it, or the whole of it, also for
+  `redis://:password@host`. Now: all of it is `***REDACTED***`. A URL with a port and an `@` in its path loses the port and
+  the path. Affected: a test, an alert or a client that reads a URL in an error answer. Do: change a password that such
+  an answer showed. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

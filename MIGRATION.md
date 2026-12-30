@@ -1851,7 +1851,8 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
      A URL without a host, such as `http:/ana:hunter2@host/x`, is masked in the same way as one that does not parse.
      One case is not masked: a password or a token with a `/`, `?` or `#` that is not escaped can still give a URL that
      parses and has a host, with a part of the secret as its port, host, path or query, such as `http://ana:12/34@host`.
-     The call then goes to a wrong address, and the log and the error show that address.
+     The call then goes to a wrong address, and the log and the error show that address. An error answer of `api` masks
+     such a password (BUG-233 below).
   3. `RequestDump`: a JSON text or number outside an object is written as `(not dumped: ...)`. The reason of a query or a
      form that does not parse is `invalid URL escape`, without the characters that Go quotes from the value.
 - **Who is affected**: a program or a person that reads these texts: a test or an alert that compares the text of a
@@ -2119,6 +2120,25 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Before**: `OTEL_GO_X_CARDINALITY_LIMIT=5000` allowed 5000 attribute sets.
 - **After**: attribute sets above the limit are counted together in one set with `otel.metric.overflow=true`.
 - **Data or deployment steps**: remove the variable. No stored data changes.
+
+### `api.RedactErrorText` masks the whole password of a URL (BUG-233, behaviour, security)
+
+- **What changed**: in a URL, the text from the `:` after the user to the last `@` before a white space is
+  `***REDACTED***`. Before, the mask ended at the first `@`, and there was none for a password with a `/`, for an empty user
+  name or for a user name with an `@`. In the error of Go for a URL that does not parse, the text after the user is masked
+  when it has an `@` or its port is not a number, and the reason has no part of the URL.
+- **Who is affected**: a client, a test or an alert that reads the `cause`, `error` or `reason_message` of an error answer
+  of `api` with a URL in it, and code that calls `api.RedactErrorText`. Not affected: a URL with no `@` that parses, and
+  the log lines that `api` writes.
+- **How to detect it**: `grep -rn 'RedactErrorText' --include='*.go' .` in the consumer, and a search in its tests and
+  alerts for `invalid port`, `invalid URL escape` and `***REDACTED***@`.
+- **Before**: `http://ana:***REDACTED***@ter2@host` for the password `hun@ter2`, and
+  `parse "http://ana:hun/ter2@host": invalid port ":hun" after host` for the password `hun/ter2`.
+- **After**: `http://ana:***REDACTED***@host`, and `parse "http://ana:***REDACTED***": invalid port after host`. A URL with a
+  port and an `@` later in it is masked too: `http://host:8080/users/bob@example.com` is
+  `http://host:***REDACTED***@example.com`.
+- **Data or deployment steps**: change a password of this form when an error answer with it left the service, or was
+  stored. Write a special character in a URL as its percent code, for example `/` as `%2F`.
 
 ## Upgrade checklist
 
