@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	neturl "net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +115,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters ut
 		request, err = http.NewRequest(method, effectiveUrl, bytes.NewBuffer(parametersAsJSONString))
 	}
 	if err != nil {
-		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", outboundErrorText(err))
+		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", outboundErrorText(err, url))
 		return nil, err
 	}
 	if parameters != nil {
@@ -148,7 +149,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDo(method, url string, parameters ut
 		// suppressed HTTPClient2's DIAL_ERROR, ProxyHTTPAPIClient's
 		// PROXY_HTTP_API_CLIENT_ERROR, and any guarded fallback a consumer wrote
 		// around this call.
-		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", outboundErrorText(err))
+		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", outboundErrorText(err, url))
 		return nil, err
 	}
 
@@ -169,7 +170,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDoBodyAsJSONString(method, url strin
 	request, err = http.NewRequest(method, effectiveUrl, bytes.NewBuffer([]byte(parametersAsJSONString)))
 
 	if err != nil {
-		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", outboundErrorText(err))
+		err = aepr.WriteResponseAndNewErrorf(http.StatusUnprocessableEntity, "", "ERROR_AT_CREATING_NEW_REQUEST:%v", outboundErrorText(err, url))
 		return nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
@@ -188,7 +189,7 @@ func (aepr *DXAPIEndPointRequest) HTTPClientDoBodyAsJSONString(method, url strin
 	response, err = client.Do(request)
 	if err != nil {
 		utilsHttpClient.LogHandshakeFailure(&aepr.Log, effectiveUrl, err)
-		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", outboundErrorText(err))
+		err = aepr.WriteResponseAndNewErrorf(http.StatusBadGateway, "", "ERROR_IN_MAKE_HTTP_REQUEST:%v", outboundErrorText(err, url))
 		return nil, err
 	}
 
@@ -277,21 +278,106 @@ func (aepr *DXAPIEndPointRequest) HTTPClient2(method, url string, parameters uti
 }
 
 // outboundURLForLog is a URL as a log line or an answer may carry it: each query
-// value masked by its name, and the password of a user part.
+// value masked by its name, the password of a user part masked, and a user part
+// without a password masked whole, since it can be a token.
+//
+// It believes the URL. A password with a '/', '?' or '#' that nobody escaped can
+// still give a URL that parses, with a part of the password as its port or host
+// (http://ana:12/34@host is the path /34@host of the host ana, port 12). That is
+// what the call is sent to, nothing tells it from a real path with an '@', and
+// it is written as it is.
 func outboundURLForLog(rawUrl string) string {
-	rawUrl, _, _ = strings.Cut(rawUrl, "#") // a fragment is never sent
-	return userInfoInURL.ReplaceAllString(maskedQueryForLog(rawUrl), "$1:***REDACTED***@")
+	u, err := neturl.Parse(rawUrl)
+	if err != nil || u.Host == "" {
+		return unreadURLForLog(rawUrl)
+	}
+	var b strings.Builder
+	if u.Scheme != "" {
+		b.WriteString(u.Scheme + ":")
+	}
+	b.WriteString("//")
+	if u.User != nil {
+		if _, hasPassword := u.User.Password(); hasPassword {
+			b.WriteString(neturl.User(u.User.Username()).String() + ":")
+		}
+		b.WriteString("***REDACTED***@")
+	}
+	b.WriteString(u.Host)
+	path := u.EscapedPath()
+	if u.RawQuery != "" {
+		path += "?" + u.RawQuery
+	}
+	b.WriteString(maskedQueryForLog(path)) // a fragment is never sent
+	return b.String()
 }
 
-// outboundErrorText is the text of an outbound call's error. Go repeats the
-// whole URL in it, quoted and with the query; here it is outboundURLForLog's form.
-func outboundErrorText(err error) string {
+// urlScheme is the start of a URL up to its "//", and plainAuthority a host with
+// or without a port, as opposed to a user and a password.
+var (
+	urlScheme      = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
+	plainAuthority = regexp.MustCompile(`^(\[[^\]@]*\]|[^:@\[\]]*)(:[0-9]*)?$`)
+)
+
+// unreadURLForLog is outboundURLForLog for a URL that has no host or does not
+// parse, so nothing says where a password in it ends. It keeps the scheme, and
+// the address and the path only when it is sure of them. The query is left out.
+func unreadURLForLog(rawUrl string) string {
+	scheme := urlScheme.FindString(rawUrl)
+	address, rest := rawUrl[len(scheme):], ""
+	if i := strings.IndexAny(address, "?#"); i >= 0 {
+		address, rest = address[:i], address[i:]
+	}
+	at := strings.LastIndex(address, "@")
+	authority, _, _ := strings.Cut(address, "/")
+	switch {
+	case at < 0 && plainAuthority.MatchString(authority):
+		return scheme + address
+	case at >= 0 && !strings.Contains(rest, "@"):
+		return scheme + "***REDACTED***@" + address[at+1:]
+	}
+	return scheme + "***REDACTED***"
+}
+
+// outboundErrorText is the text of the error of an outbound call to rawUrl. Go
+// repeats the whole URL in it, quoted and with the query; here it is
+// outboundURLForLog's form. The reason of a URL that does not parse quotes a
+// part of it, so that one is unreadURLReason's.
+func outboundErrorText(err error, rawUrl string) string {
 	text := err.Error()
 	var urlErr *neturl.Error
-	if errors.As(err, &urlErr) && urlErr.URL != "" {
+	if !errors.As(err, &urlErr) {
+		return text
+	}
+	if urlErr.Op == "parse" {
+		// Not urlErr.URL: Go cuts it at the first '#'.
+		return fmt.Sprintf("parse %q: %s: write a special character of the user name, the password or the path as its percent code, for example / as %%2F", outboundURLForLog(rawUrl), unreadURLReason(urlErr.Err))
+	}
+	if strings.HasPrefix(urlErr.Err.Error(), "failed to parse Location header") {
+		return fmt.Sprintf("%s %q: the called service redirects to a URL in its Location header that does not parse; the URL is left out, it can hold a secret", urlErr.Op, outboundURLForLog(urlErr.URL))
+	}
+	if urlErr.URL != "" {
 		text = strings.ReplaceAll(text, strconv.Quote(urlErr.URL), strconv.Quote(outboundURLForLog(urlErr.URL)))
 	}
 	return text
+}
+
+// unreadURLReason is why a URL does not parse, without the part of the URL that
+// Go quotes in some of the reasons.
+func unreadURLReason(err error) string {
+	var escapeErr neturl.EscapeError
+	var hostErr neturl.InvalidHostError
+	text := err.Error()
+	switch {
+	case errors.As(err, &escapeErr):
+		return "invalid URL escape"
+	case errors.As(err, &hostErr):
+		return "invalid character in host name"
+	case strings.HasPrefix(text, "invalid port "):
+		return "invalid port after host"
+	case !strings.ContainsAny(text, "\"`") && !strings.HasPrefix(text, "invalid host: "):
+		return text // a fixed text of net/url
+	}
+	return "the URL is not valid"
 }
 
 // outboundRequestDump renders an outbound request for a log the way httputil.DumpRequest does,
@@ -302,8 +388,11 @@ func outboundErrorText(err error) string {
 func outboundRequestDump(request *http.Request) (string, error) {
 	var b strings.Builder
 	reqURI := request.URL.RequestURI()
-	if reqURI == "" {
+	switch {
+	case reqURI == "":
 		reqURI = "/"
+	case request.URL.Opaque != "": // "http:user:password@host/x", without the "//"
+		reqURI = unreadURLForLog(reqURI)
 	}
 	fmt.Fprintf(&b, "%s %s HTTP/%d.%d\r\n", request.Method, maskedQueryForLog(reqURI), request.ProtoMajor, request.ProtoMinor)
 	if host := request.Host; host != "" || request.URL != nil {

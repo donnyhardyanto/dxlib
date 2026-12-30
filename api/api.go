@@ -109,7 +109,7 @@ type DXAPI struct {
 	Address                      string
 	WriteTimeoutSec              int
 	ReadTimeoutSec               int
-	ShutdownTimeoutSec           int    // seconds a stop waits for the requests that still run ("shutdown-timeout-sec"); 0 = a stop signal does not wait
+	ShutdownTimeoutSec           int    // seconds a stop waits for the requests that still run ("shutdown-timeout-sec"); below 1 = a stop signal does not wait
 	CORSAllowedOrigins           string // comma-separated allowed websites, for the CORS headers and for who may open a WebSocket endpoint (LIBRARY.md); empty or "*" = allow all
 	EnableBrowserSecurityHeaders bool   // when true, adds X-Content-Type-Options, HSTS, X-Frame-Options
 	EndPoints                    []DXAPIEndPoint
@@ -380,6 +380,10 @@ func (a *DXAPI) ApplyConfigurations(configurationNameId string) (err error) {
 	a.ShutdownTimeoutSec, err = readSetting(c1, configurationNameId, a.NameId, "shutdown-timeout-sec", 0, utilsJSON.GetInt, expectedWholeNumber)
 	if err != nil {
 		return err
+	}
+	if a.ShutdownTimeoutSec < 0 {
+		// As 0 it would cut the running requests, although the setting is there.
+		return log.Log.FatalAndCreateErrorf("API_CONFIG_ERROR:%s.%s/shutdown-timeout-sec:OUT_OF_RANGE:EXPECTED_ZERO_OR_MORE: write the seconds that a stop waits for the running requests, or 0 for no wait", configurationNameId, a.NameId)
 	}
 
 	// An absent key keeps the list the program set. A value that is not a text
@@ -1151,7 +1155,7 @@ func (a *DXAPI) StartAndWait(errorGroup *errgroup.Group) error {
 }
 
 // StartShutdown stops the server: it takes no new request and waits for those
-// that still run, for ShutdownTimeoutSec at most. With 0 it waits until
+// that still run, for ShutdownTimeoutSec at most. Below 1 it waits until
 // core.RootContext ends, and a stop signal has ended that already.
 func (a *DXAPI) StartShutdown() (err error) {
 	a.runtimeMu.Lock()

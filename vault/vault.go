@@ -422,6 +422,11 @@ func (hv *DXHashicorpVault) VaultMapping(ctx context.Context, log *log.DXLog, te
 // A name after Prefix that is no key gives an error, also when a key only
 // starts it: with DB and no DB_PASS, VAULT:DB_PASS is refused (BUG-187). A name
 // is letters, digits and underscores; Prefix with no name after it stays.
+//
+// A missing key with another character in its name, such as '-' or '.', is not
+// always found: with DB and no DB-MAIN, VAULT:DB-MAIN gives the value of DB with
+// "-MAIN" behind it and no error, since the text can also mean VAULT:DB with
+// "-MAIN" after it. Check such names by hand.
 func (hv *DXHashicorpVault) VaultMapString(ctx context.Context, log *log.DXLog, text string) (string, error) {
 	if strings.Contains(text, hv.Prefix) {
 		data, err := hv.readData(ctx)

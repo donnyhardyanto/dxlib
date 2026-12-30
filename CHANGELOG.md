@@ -131,7 +131,10 @@ that follows turns this heading into its own version heading.
   still wrote it: each refusal of a parameter, the Debug lines and the errors of an outbound call (`HTTPClientDo`,
   `HTTPClientDoBodyAsJSONString`, `HTTPClient`, `HTTPClient2`, `ProxyHTTPAPIClient`), and the dump of a request whose JSON
   body is a text outside an object. The Debug lines of an outbound call have only the size and type of a body that is
-  not JSON or a form, for example XML. The handler, the called service and the status codes see no change (BUG-173).
+  not JSON or a form, for example XML. In the URL of an outbound call the password of the user part is masked, and a user
+  part without a password is masked whole. The error of a URL that does not parse names the reason without the part of
+  the URL that Go quotes. The warning `TLS_CLIENT_HANDSHAKE_FAILED` masks a user part without a password too. The handler,
+  the called service and the status codes see no change (BUG-173).
 - **BREAKING** (behaviour): a WebSocket endpoint of `api` logs and answers an error of a middleware (400) or of `OnExecute`
   (500) as an HTTP endpoint does; a `*DXAPIError` and a domain error keep their own status. Before, the caller got an
   empty 200 and the log had no line. The middlewares find the headers of the request in `EffectiveRequestHeader`, which
@@ -160,7 +163,8 @@ that follows turns this heading into its own version heading.
 - Fixed (behaviour): a number in a `map-string-string` parameter becomes a text with all its digits. Before, a number from
   1000000 up got an exponent: 12345678 became `1.2345678e+07` (BUG-182).
 - Added: the setting `shutdown-timeout-sec` of an API (`DXAPI.ShutdownTimeoutSec`), the seconds that a stop waits for the
-  requests that still run. Without it a stop signal does not wait, as before (BUG-183).
+  requests that still run. Without it a stop signal does not wait, as before. A value in the configuration that is
+  not a whole number, or that is below 0, stops the start with `API_CONFIG_ERROR` (BUG-183).
 - Fixed (behaviour): `ModelDBTable.SelectOne` and `SelectMany` give each value under the name of its own column when fields
   have the same `Order`. Before, the names could be mixed at random. `CreateDDL` writes such columns in the order of
   their names, before in a random order (BUG-184).
@@ -173,7 +177,7 @@ that follows turns this heading into its own version heading.
   an empty `where` in the same way (BUG-186).
 - **BREAKING** (behaviour): `VaultMapString` gives the error `vault key <name> not found at path <path>` for a placeholder
   whose key is not in Vault. Before, the placeholder stayed in the text, or the value of a shorter key was put in with
-  the rest of the name behind it (BUG-187).
+  the rest of the name behind it. That still happens for a missing key with `-` or `.` in its name (BUG-187).
 - Fixed (security): `golang.org/x/net` (indirect) v0.62.0 to v0.64.0 for GO-2026-7051, excessive CPU consumption in
   IDNA processing, which `utils/http/client` reaches through `http.Client.Do`, and GO-2026-7052, which dxlib does not
   call. v0.64.0 requires `golang.org/x/crypto` v0.60.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0 and

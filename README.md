@@ -110,7 +110,8 @@ release.
 - **BUG-173: `api` masks passwords and tokens in every refusal, in the log of outbound calls and in request dumps.
   Breaking for a rule that reads those texts.** Before: a refusal of a parameter such as `password` could have its value,
   in the log and in the answer, and the Debug lines of an outbound call had its query and its bodies as they were. Now:
-  a credential is `***REDACTED***`, and an outbound body that is not JSON or a form is written as its size and type.
+  a credential is `***REDACTED***`, also in the user part of a URL, and an outbound body that is not JSON or a form is
+  written as its size and type. The error of an outbound URL that does not parse has other words.
   Affected: a test, an alert or a search on the old texts; stored logs, which can have secrets. Do: delete the old logs or
   limit who reads them, and change a token that was logged. Details: MIGRATION.md, "Unreleased".
 - **BUG-174: a WebSocket endpoint of `api` answers and logs a refusal. Breaking for a client that takes an empty 200 as a
@@ -151,7 +152,8 @@ release.
   correct saved texts with an exponent. Details: MIGRATION.md, "Unreleased".
 - **BUG-183: `api` can wait for running requests at a stop.** Before: a stop signal cut each request that still ran. Now:
   an API with the new setting `shutdown-timeout-sec` waits this number of seconds at most. Affected: only a service that
-  sets it. Do: set it below the kill time of the host, for example 8 with Podman. Details: MIGRATION.md, "Unreleased".
+  sets it. Do: set it below the kill time of the host, for example 8 with Podman, or 4 when OpenTelemetry is on, since
+  its stop can take 5 seconds more. Details: MIGRATION.md, "Unreleased".
 - **BUG-184: `databases/models` reads each value under its own name.** Before: `SelectOne` and `SelectMany` of a
   `ModelDBTable` could mix the names of fields with the same `Order`. Now: each value is under its own name. Affected: a
   service that calls them with such fields. Do: check data saved from such a read. Details: MIGRATION.md, "Unreleased".
@@ -164,7 +166,23 @@ release.
   the condition out. Do: to empty a table on purpose, add `And("1=1")`. Details: MIGRATION.md, "Unreleased".
 - **BUG-187: `VaultMapString` refuses a key that is not in Vault. Breaking.** Before: the placeholder itself, or the value of a
   shorter key, was used with no error. Now: an error with the name of the key and the path. Affected: a service with a
-  wrong name in its configuration. Do: compare the names with the keys in Vault. Details: MIGRATION.md, "Unreleased".
+  wrong name in its configuration. Do: compare the names with the keys in Vault, above all a name with `-` or `.` in it:
+  such a missing key can still give the value of a shorter key. Details: MIGRATION.md, "Unreleased".
+- **OpenTelemetry v1.48.0: the scheme of the OTLP endpoint decides on TLS. Breaking, security.** Before:
+  `OTEL_EXPORTER_OTLP_INSECURE` won over the scheme of `OTEL_EXPORTER_OTLP_ENDPOINT`. Now: the scheme wins, so `http://`
+  with `false` goes from TLS to plain text, with no error, and `https://` with `true` goes from plain text to TLS. The
+  `TRACES` and `METRICS` forms work in the same way. Affected: a service with OpenTelemetry on that sets both variables
+  to opposite values. Do: write the scheme that you want, and remove the `_INSECURE` variable. Details: MIGRATION.md,
+  "Unreleased".
+- **OpenTelemetry v1.48.0: a stop waits for a trace collector that does not answer. Breaking.** Before: a stop with the
+  collector down ended at once. Now: it takes up to 5 seconds more, and the last metrics are not sent. Affected: a
+  service with OpenTelemetry on that stops while nothing listens at the address of the collector. Do: give the service
+  5 seconds more before the host kills it, or set `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` to 2000. Details: MIGRATION.md,
+  "Unreleased".
+- **OpenTelemetry v1.48.0: `OTEL_GO_X_CARDINALITY_LIMIT` has no effect. Breaking.** Before: it set the number of attribute
+  sets that each instrument keeps. Now: the limit is always 2000, and the sets above it are counted together. Affected:
+  a service with OpenTelemetry on that sets it. Do: remove the variable, and check the metrics with more sets. Details:
+  MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

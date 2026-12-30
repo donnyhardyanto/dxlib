@@ -328,7 +328,8 @@ func spanErrorText(method string, err error) string {
 
 // redactURLForLog is a URL as a log line may carry it: scheme,
 // host, path and the parameter names, with every query value replaced and a
-// password in the user part masked. A GET carries its parameters in the query,
+// password in the user part masked, or the whole user part when it has no
+// password, since it can be a token. A GET carries its parameters in the query,
 // an access token or an API key among them, and these lines go to the alarm
 // channels. The fragment never reaches the server and
 // is dropped.
@@ -352,6 +353,9 @@ func redactURLForLog(raw string) string {
 			}
 		}
 		u.RawQuery = strings.Join(parts, "&")
+	}
+	if _, hasPassword := u.User.Password(); u.User != nil && !hasPassword {
+		u.User = neturl.User("xxxxx")
 	}
 	return u.Redacted()
 }

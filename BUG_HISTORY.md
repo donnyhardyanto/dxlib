@@ -13,7 +13,8 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Confirmed**: 2026-12-29, before the fix, with `TestVaultMapStringRefusesAKeyThatIsNotThere`.
 - **Fixed**: 2026-12-29, in the commit that says `Fixes BUG-187`. The name after the prefix (letters, digits, underscores)
   must be a key. The error names the missing key and the path, and no secret.
-  `TestVaultMapStringKeepsTheTextAroundAPlaceholder` holds what stays the same.
+  `TestVaultMapStringKeepsTheTextAroundAPlaceholder` holds what stays the same. One case stays: with `DB` and no
+  `DB-MAIN`, `VAULT:DB-MAIN` gives the value of `DB` with `-MAIN` behind it, since `-` and `.` can also follow a placeholder.
 
 ## BUG-186: a delete builder with no condition deletes every row of the table
 
@@ -67,6 +68,7 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   still ran.
 - **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-183`, for an API that sets `shutdown-timeout-sec`
   (`DXAPI.ShutdownTimeoutSec`). Without the setting a stop signal works as before, so a service of today sees no change.
+  A value below 0 in the configuration stops the start (`TestApplyConfigurationsRefusesASettingOfAnotherType`).
 
 ## BUG-182: a number in a `map-string-string` parameter gets an exponent
 
@@ -201,6 +203,13 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Fixed**: 2026-12-28, in the commit that says `Fixes BUG-173`. The refusals go through `maskedForMessage`. The query,
   the URL, the body and the error text of an outbound call are masked by field name, and a body that is not JSON or a
   form is written as its size and type. Of a JSON text or number without a field name, the value is left out.
+- **Completed**: 2026-12-30. The first fix masked the user part of a URL with a text pattern, so a password with `/`, `#`,
+  `?`, `%`, `@` or a space that was not escaped, a password without a user name, and a token given as the user name were
+  still written, in the Debug line or in the error and the answer. Confirmed before the change with
+  `TestAnOutboundCallNeverShowsAnUnescapedPasswordOfItsURL` and `TestRedactURLForLog`. Now the user part comes from the
+  parsed URL. For a URL that does not parse, the error has a reason without a part of the URL. One case stays: a password
+  with a `/`, `?` or `#` that is not escaped can still give a URL that parses, for example `http://ana:12/34@host`, and is
+  then written as the address that it names.
 
 ## BUG-172: the handler runs for a refused caller when the refusal cannot be encrypted
 

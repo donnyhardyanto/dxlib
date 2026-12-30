@@ -1844,6 +1844,13 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   2. The Debug lines `Send Request to`, `Request :`, `Response :` and `Response data=` of an outbound call: the query,
      the URL and the bodies. A JSON body is written again with its keys in order. A body that is not JSON or a form is
      written as its size and type. The error that `HTTPClientDo` and the functions on it return has the masked URL.
+     In a URL the password of the user part is masked, and a user part without a password is masked whole, since it
+     can be a token. When the URL does not parse, the error has a reason without a part of the URL. It keeps the
+     address only when it is sure that no part of a password is in it. The warning `TLS_CLIENT_HANDSHAKE_FAILED` masks
+     a user part without a password too.
+     One case is not masked: a password with a `/`, `?` or `#` that is not escaped can still give a URL that parses,
+     with a part of the password as its port, host, path or query, such as `http://ana:12/34@host`. The call then goes
+     to a wrong address, and the log and the error show that address.
   3. `RequestDump`: a JSON text or number outside an object is written as `(not dumped: ...)`.
 - **Who is affected**: a program or a person that reads these texts: a test or an alert that compares the text of a
   refusal of a secret parameter, and a search in the Debug log for an XML or plain text body. Not affected: the values
@@ -1851,10 +1858,13 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   status codes.
 - **How to detect it**: `grep -rnE 'HTTPClientDo|HTTPClient2?\(|ProxyHTTPAPIClient' --include='*.go' .` in the consumer,
   and a search in its tests and alerts for `Possible SQL injection found`, `INVALID_` and `INCOMPATIBLE_TYPE`.
-- **Before**: `Possible SQL injection found [hunter2' OR 1=1 --]` for the parameter `password`.
-- **After**: `Possible SQL injection found [***REDACTED***]`.
+- **Before**: `Possible SQL injection found [hunter2' OR 1=1 --]` for the parameter `password`, and
+  `parse "http://ana:hun/ter2@host/x": invalid port ":hun" after host` for an outbound call.
+- **After**: `Possible SQL injection found [***REDACTED***]`, and
+  `parse "http://***REDACTED***@host/x": invalid port after host: ...` with what to do.
 - **Data or deployment steps**: the logs that the old version wrote can have passwords and tokens. Delete them or limit
-  who reads them. Change a token or key of another service that was in the Debug log.
+  who reads them. Change a token or key of another service that was in the Debug log. Write each special character of a
+  user name or a password in a URL as its percent code: `/` as `%2F`, `#` as `%23`, `?` as `%3F`, `@` as `%40`.
 
 ### A WebSocket endpoint of `api` answers and logs a refusal (BUG-174, behaviour)
 
@@ -1976,13 +1986,17 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **What changed**: an API with `shutdown-timeout-sec` in its configuration, or with `DXAPI.ShutdownTimeoutSec` set,
   waits this number of seconds at most for the requests that still run. New requests are refused at once. The APIs of a
   service stop at the same time. When the time is over, the warning `API_SHUTDOWN_NOT_COMPLETE` names the API.
+  A value in the configuration that is not a whole number, or that is below 0, stops the start with `API_CONFIG_ERROR`.
 - **Who is affected**: only a service that sets it. Without the setting, or with 0, a stop signal does not wait, as before.
 - **How to detect it**: a search for `API_SHUTDOWN_NOT_COMPLETE` in the log of a stop: requests were cut.
 - **Before**: a stop signal cut each request that still ran.
 - **After**: with the setting, a request that ends in time is completed. The databases and Redis close after the wait.
 - **Data or deployment steps**: set it below the time after which the host kills the process. Podman and Docker kill a
-  container 10 seconds after the stop signal when nothing else is set, so 8 fits. A WebSocket connection is not waited
-  for.
+  container 10 seconds after the stop signal when nothing else is set, so 8 fits when OpenTelemetry is off. With
+  OpenTelemetry on, its stop comes after the wait and can take 5 seconds more ("A stop waits for a trace collector that
+  does not answer" below): set 4, or give the container more time, for example `--stop-timeout 20` with 8. When the host
+  kills the process earlier, the last traces and metrics are lost, and `secure_memory` does not destroy its keys. A
+  WebSocket connection is not waited for.
 
 ### `databases/models` reads each value under its own name (BUG-184, behaviour)
 
@@ -2034,6 +2048,9 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Before**: `VAULT:REDIS_PASS` stayed as it is; `VAULT:DB_PASS` became the value of `DB` and `_PASS`.
 - **After**: the error for both. A placeholder before `:`, `/`, `@`, `.`, `-` or a space works as before, and so does a text with
   more than one placeholder. The prefix with no name behind it stays in the text.
+- **Limit**: a missing key with `-` or `.` in its name is not always found. With the key `DB` and no `DB-MAIN`,
+  `VAULT:DB-MAIN` still gives the value of `DB` with `-MAIN` behind it, and no error: the text can also mean the key `DB`
+  before `-MAIN`. Check each such name by hand.
 - **Data or deployment steps**: correct the names, or add the keys to Vault, before the upgrade. When `VAULT:<key>_...` was
   used in this way, the value of `<key>` went to the server that the text was for: change that secret if needed.
 
@@ -2078,7 +2095,7 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **After**: the same stop takes up to 5 seconds. A shorter `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, for example `2000`
   (milliseconds), leaves time for the metrics; it also limits each export while the service runs.
 - **Data or deployment steps**: give the service at least 5 seconds more between the stop signal and the kill, or set the
-  shorter timeout.
+  shorter timeout. These seconds come after those of `shutdown-timeout-sec` (BUG-183).
 
 ### `OTEL_GO_X_CARDINALITY_LIMIT` has no effect (OpenTelemetry v1.48.0, behaviour)
 
