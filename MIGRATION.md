@@ -1852,7 +1852,8 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
      One case is not masked: a password or a token with a `/`, `?` or `#` that is not escaped can still give a URL that
      parses and has a host, with a part of the secret as its port, host, path or query, such as `http://ana:12/34@host`.
      The call then goes to a wrong address, and the log and the error show that address. An error answer of `api` masks
-     such a password (BUG-233 below).
+     such a password only when its `@` is still in the path; for a `#` or a `?` before the `@` it shows the part before
+     that character (BUG-233 below).
   3. `RequestDump`: a JSON text or number outside an object is written as `(not dumped: ...)`. The reason of a query or a
      form that does not parse is `invalid URL escape`, without the characters that Go quotes from the value.
 - **Who is affected**: a program or a person that reads these texts: a test or an alert that compares the text of a
@@ -2125,18 +2126,24 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 
 - **What changed**: in a URL, the text from the `:` after the user to the last `@` before a white space is
   `***REDACTED***`. Before, the mask ended at the first `@`, and there was none for a password with a `/`, for an empty user
-  name or for a user name with an `@`. In the error of Go for a URL that does not parse, the text after the user is masked
-  when it has an `@` or does not start with a plain port, and the reason has no part of the URL.
+  name or for a user name with an `@`. A URL in double quotes is masked up to the last `@` before its closing quote. In the
+  error of Go for a URL that does not parse, all the text after the first `:` is masked, with or without an `@`, and the
+  reason has no part of the URL.
+- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; a part that the
+  network code took for a port or a host and names without the URL (`dial tcp 10.0.0.5:12`); and, in the error of an
+  outbound call (`HTTPClientDo` and the functions on it), the part before a `#` or a `?` in a password such as `1/34#er`,
+  when the URL still has a host.
 - **Who is affected**: a client, a test or an alert that reads the `cause`, `error` or `reason_message` of an error answer
-  of `api` with a URL in it, and code that calls `api.RedactErrorText`. Not affected: a URL with no `@` that parses, and
-  the log lines that `api` writes.
+  of `api` with a URL in it, and code that calls `api.RedactErrorText`. Not affected: a URL with no `@`, outside the
+  error of a URL that does not parse, and the log lines that `api` writes.
 - **How to detect it**: `grep -rn 'RedactErrorText' --include='*.go' .` in the consumer, and a search in its tests and
   alerts for `invalid port`, `invalid URL escape` and `***REDACTED***@`.
 - **Before**: `http://ana:***REDACTED***@ter2@host` for the password `hun@ter2`, and
   `parse "http://ana:hun/ter2@host": invalid port ":hun" after host` for the password `hun/ter2`.
 - **After**: `http://ana:***REDACTED***@host`, and `parse "http://ana:***REDACTED***": invalid port after host`. A URL with a
   port and an `@` later in it is masked too: `http://host:8080/users/bob@example.com` is
-  `http://host:***REDACTED***@example.com`.
+  `http://host:***REDACTED***@example.com`. The error for `http://host:8080/%zz` is
+  `parse "http://host:***REDACTED***": invalid URL escape`; the log line of the error keeps the whole text.
 - **Data or deployment steps**: change a password of this form when an error answer with it left the service, or was
   stored. Write a special character in a URL as its percent code, for example `/` as `%2F`.
 

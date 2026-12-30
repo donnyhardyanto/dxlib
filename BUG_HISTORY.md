@@ -13,12 +13,15 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Confirmed**: 2026-12-30, before the fix, with `TestRedactErrorTextMasksTheWholePasswordOfAURL` and
   `TestRedactErrorTextMasksThePasswordInAURLParseError`.
 - **Fixed**: 2026-12-30, in the commit that says `Fixes BUG-233`. The password is the text from the `:` after the user to the
-  last `@` before a white space. In the error of a URL that does not parse, the host and the quoted part go too.
+  last `@` before a white space, or before the closing quote when the URL is in double quotes. In the error of a URL that
+  does not parse, all the text after that `:` goes, with or without an `@`, and so does the quoted part.
 - **What stays**: the rest of a password after a white space, when no double quotes are around the URL; a part of a
   password that the network code took for a port or a host, in an error that names it without the URL; and, in the error of
-  a URL that does not parse, a password with a `#` that starts as a port and a path do (`http://ana:12/%zz#er@host`), since
-  Go leaves out the text from the `#` on. A URL with a port
-  and an `@` in its path loses the port and the path, since nothing tells it from a password.
+  an outbound call of `api` (`HTTPClientDo` and the functions on it), a part before a `#` or a `?` in a password that gives
+  a URL with a host (`http://ana:1/34#er@host` shows `ana:1/34`), since that error leaves out the fragment and writes the
+  `@` of a query as `%40`.
+- **What it costs**: a URL with a port and an `@` later in it loses the port and the path, since nothing tells it from a
+  password. In the error of a URL that does not parse, a URL with a port loses them also with no `@`.
 
 ## BUG-232: the tests at the limit of the locked memory fail now and then on macOS
 
