@@ -118,11 +118,28 @@ func TestRedactErrorTextMasksTheWholePasswordOfAURL(t *testing.T) {
 			t.Errorf("a second pass changed %q to %q", got, again)
 		}
 	}
+	// A URL in double quotes ends at its closing quote, also when the text was
+	// quoted again, so an '@' after it does not make the mask longer.
+	for _, c := range []struct{ in, want string }{
+		{`Get "http://ana:hun@t er2@host/x": refused for bob@x.example`, `Get "http://ana:` + masked + `@host/x": refused for bob@x.example`},
+		{`Get "http://ana:h\" u@n\\/t@er2@host/x\\": refused for bob@x.example`, `Get "http://ana:` + masked + `@host/x\\": refused for bob@x.example`},
+		{`Get "http://host:8080/path": refused for bob@x.example`, `Get "http://host:8080/path": refused for bob@x.example`},
+		{`Get "http://host:8080/path\\": refused for bob@x.example`, `Get "http://host:8080/path\\": refused for bob@x.example`},
+		{`not "http://a:1/x" but "http://ana:h@u n@b" for bob@x.example`, `not "http://a:1/x" but "http://ana:` + masked + `@b" for bob@x.example`},
+	} {
+		for again := 0; again < 4; again++ {
+			if got := RedactErrorText(c.in); got != c.want {
+				t.Errorf("quoted %d times more: RedactErrorText(%s)\n got %s\nwant %s", again, c.in, got, c.want)
+			}
+			c.in, c.want = fmt.Sprintf("answer %q", c.in), fmt.Sprintf("answer %q", c.want)
+		}
+	}
 	for _, plain := range []string{
 		"http://host:8080/path: refused",
 		"http://host:8080/path refused for bob@x.example",
 		"http://host/users/bob@x.example: refused",
 		`Get "http://host:8080/path" refused for bob@x.example`,
+		`invalid character "x" in the name, invalid port "80a" in the file`,
 	} {
 		if got := RedactErrorText(plain); got != plain {
 			t.Errorf("a URL with no password changed: %q became %q", plain, got)
@@ -150,9 +167,16 @@ func TestRedactErrorTextMasksThePasswordInAURLParseError(t *testing.T) {
 		{`http://ana:h": un/#t@er2@host`, `parse "http://ana:***REDACTED***": invalid port after host`},
 		{`http://ana:h@[un:ter2]/x@host`, `parse "http://ana:***REDACTED***": invalid host: ParseAddr: each colon-separated field must have at least one digit`},
 		{`http://ana:h@[1:2ter]/x@host`, `parse "http://ana:***REDACTED***": invalid host: ParseAddr: unexpected character, want colon`},
-		{`http://[::1]:8080/%zz`, `parse "http://[::1]:8080/%zz": invalid URL escape`},
+		{`http://ana:/hun%zz#er@host`, `parse "http://ana:***REDACTED***": invalid URL escape`},
+		{`http://ana:12/%zz#er@host`, `parse "http://ana:***REDACTED***": invalid URL escape`},
+		{"http://ana:12?hun\x01/#er@host", `parse "http://ana:***REDACTED***": net/url: invalid control character in URL`},
+		{`http://ana:/%"hun@host`, `parse "http://ana:***REDACTED***": invalid URL escape`},
+		{`http://ana:h@[1:2"):hun]/x@host`, `parse "http://ana:***REDACTED***": invalid host: ParseAddr: unexpected character, want colon`},
+		// So nothing tells a port and a path from a password here, and they go.
+		{`http://host:8080/%zz`, `parse "http://host:***REDACTED***": invalid URL escape`},
+		{`http://[::1]:8080/%zz`, `parse "http://[::1]:***REDACTED***": invalid URL escape`},
 		{`http://[::1]/%zz`, `parse "http://[::1]/%zz": invalid URL escape`},
-		{`http://host:8080/%zz`, `parse "http://host:8080/%zz": invalid URL escape`},
+		{`http://host/%zz`, `parse "http://host/%zz": invalid URL escape`},
 	} {
 		_, err := neturl.Parse(c.url)
 		if err == nil {
@@ -163,11 +187,12 @@ func TestRedactErrorTextMasksThePasswordInAURLParseError(t *testing.T) {
 			t.Errorf("RedactErrorText(%q)\n got %q\nwant %q", err.Error(), got, c.want)
 		}
 		// The same text quoted again, as an error in a JSON answer is.
-		if got, want := RedactErrorText(fmt.Sprintf("answer %q", err.Error())), fmt.Sprintf("answer %q", c.want); got != want {
-			t.Errorf("quoted again\n got %s\nwant %s", got, want)
-		}
-		if got, want := RedactErrorText(fmt.Sprintf("%q", fmt.Sprintf("%q", err.Error()))), "hun"; strings.Contains(got, want) {
-			t.Errorf("quoted two times more: %s still has %q", got, want)
+		in, want := err.Error(), c.want
+		for again := 1; again < 4; again++ {
+			in, want = fmt.Sprintf("answer %q", in), fmt.Sprintf("answer %q", want)
+			if got := RedactErrorText(in); got != want {
+				t.Errorf("quoted %d times more\n got %s\nwant %s", again, got, want)
+			}
 		}
 	}
 }
