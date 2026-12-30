@@ -133,7 +133,8 @@ that follows turns this heading into its own version heading.
   body is a text outside an object. The Debug lines of an outbound call have only the size and type of a body that is
   not JSON or a form, for example XML. In the URL of an outbound call the password of the user part is masked, and a user
   part without a password is masked whole. The error of a URL that does not parse names the reason without the part of
-  the URL that Go quotes. The warning `TLS_CLIENT_HANDSHAKE_FAILED` masks a user part without a password too. The handler,
+  the URL that Go quotes, and so does the text for a query or a form that does not parse. Not masked: a password with a
+  `/`, `?` or `#` that is not escaped, when the URL still parses with a part of it as the port or the path. The warning `TLS_CLIENT_HANDSHAKE_FAILED` masks a user part without a password too. The handler,
   the called service and the status codes see no change (BUG-173).
 - **BREAKING** (behaviour): a WebSocket endpoint of `api` logs and answers an error of a middleware (400) or of `OnExecute`
   (500) as an HTTP endpoint does; a `*DXAPIError` and a domain error keep their own status. Before, the caller got an

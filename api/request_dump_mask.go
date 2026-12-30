@@ -24,7 +24,7 @@ func maskedQueryForLog(requestURI string) string {
 	}
 	values, err := url.ParseQuery(rawQuery)
 	if err != nil {
-		return fmt.Sprintf("%s?(query not dumped, it does not parse: %v)", path, err)
+		return fmt.Sprintf("%s?(query not dumped, it does not parse: %s)", path, unreadURLReason(err))
 	}
 	return path + "?" + maskedFormForLog(values)
 }
@@ -67,7 +67,7 @@ func maskedBodyForLog(contentType string, body []byte, maxBytes int) string {
 	case mediaType == "application/x-www-form-urlencoded":
 		values, err := url.ParseQuery(string(body))
 		if err != nil {
-			return fmt.Sprintf("(body not dumped: %d bytes of %s that do not parse: %v)", len(body), mediaType, err)
+			return fmt.Sprintf("(body not dumped: %d bytes of %s that do not parse: %s)", len(body), mediaType, unreadURLReason(err))
 		}
 		out = maskedFormForLog(values)
 	case mediaType == "" || mediaType == "application/json" || strings.HasSuffix(mediaType, "+json"):

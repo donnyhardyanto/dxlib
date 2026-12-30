@@ -330,10 +330,12 @@ func unreadURLForLog(rawUrl string) string {
 	at := strings.LastIndex(address, "@")
 	authority, _, _ := strings.Cut(address, "/")
 	switch {
-	case at < 0 && plainAuthority.MatchString(authority):
-		return scheme + address
-	case at >= 0 && !strings.Contains(rest, "@"):
+	case strings.Contains(rest, "@"): // the '?' or '#' can be a part of a password
+		return scheme + "***REDACTED***"
+	case at >= 0:
 		return scheme + "***REDACTED***@" + address[at+1:]
+	case plainAuthority.MatchString(authority):
+		return scheme + address
 	}
 	return scheme + "***REDACTED***"
 }
@@ -361,8 +363,8 @@ func outboundErrorText(err error, rawUrl string) string {
 	return text
 }
 
-// unreadURLReason is why a URL does not parse, without the part of the URL that
-// Go quotes in some of the reasons.
+// unreadURLReason is why a URL, a query or a form does not parse, without the
+// part of it that Go quotes in some of the reasons.
 func unreadURLReason(err error) string {
 	var escapeErr neturl.EscapeError
 	var hostErr neturl.InvalidHostError

@@ -111,7 +111,8 @@ release.
   Breaking for a rule that reads those texts.** Before: a refusal of a parameter such as `password` could have its value,
   in the log and in the answer, and the Debug lines of an outbound call had its query and its bodies as they were. Now:
   a credential is `***REDACTED***`, also in the user part of a URL, and an outbound body that is not JSON or a form is
-  written as its size and type. The error of an outbound URL that does not parse has other words.
+  written as its size and type. The error of an outbound URL that does not parse has other words. Not masked: a password
+  with a `/`, `?` or `#` that is not escaped, when the URL still parses with a part of it as the port or the path.
   Affected: a test, an alert or a search on the old texts; stored logs, which can have secrets. Do: delete the old logs or
   limit who reads them, and change a token that was logged. Details: MIGRATION.md, "Unreleased".
 - **BUG-174: a WebSocket endpoint of `api` answers and logs a refusal. Breaking for a client that takes an empty 200 as a

@@ -1851,7 +1851,8 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
      One case is not masked: a password with a `/`, `?` or `#` that is not escaped can still give a URL that parses,
      with a part of the password as its port, host, path or query, such as `http://ana:12/34@host`. The call then goes
      to a wrong address, and the log and the error show that address.
-  3. `RequestDump`: a JSON text or number outside an object is written as `(not dumped: ...)`.
+  3. `RequestDump`: a JSON text or number outside an object is written as `(not dumped: ...)`. The reason of a query or a
+     form that does not parse is `invalid URL escape`, without the characters that Go quotes from the value.
 - **Who is affected**: a program or a person that reads these texts: a test or an alert that compares the text of a
   refusal of a secret parameter, and a search in the Debug log for an XML or plain text body. Not affected: the values
   that the handler reads, what the called service gets, the response that the caller of these functions gets, and the
