@@ -2,6 +2,22 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-232: the tests at the limit of the locked memory fail now and then on macOS
+
+- **Reported**: 2026-12-30, from one failed run of `TestAtTheLimitOfTheLockedMemory/Secure/key_purged_4` on macOS: `cannot
+  lock 65536 bytes`, although the case left 4 pages free. The message of the test showed its two values the wrong way
+  round: it said that the case went to its end, but its process had ended early.
+- **Cause**: on macOS each thread takes one or two pages of the limit of the locked memory (measured on macOS 27.3.1 with
+  Go 1.27.5: 6 to 10 pages with 5 threads, 66 to 70 with 45). When the Go runtime started a thread after `limitTo` had
+  counted the pages, fewer were left than the case asked for. The refusal was correct, the test was not.
+- **Confirmed**: 2026-12-30, before the fix, on macOS: 5 of 2500 runs of the case failed, 1 with this error and 4 with a
+  call that did not return (see "What stays"). Without the fix, `TestThreadsTakeNoneOfTheLimitOfACase` fails each time.
+- **Fixed**: 2026-12-30, in the commit that says `Fixes BUG-232`. `limitTo` first makes the threads that a case can need,
+  and the runtime uses these. The message shows its values correctly. Only the tests changed.
+- **What stays**: the first case under "What stays" of BUG-171, a call that waits for ever, can also come from such a
+  thread on macOS: it starts between the check and the call of memguard, when the process has almost no locked memory
+  left. The Mac of the measurement sets no limit (`ulimit -l` is `unlimited`).
+
 ## BUG-231: a stop loses the last metrics when the trace collector does not answer
 
 - **Reported**: 2026-12-30, found in the tests of the update to OpenTelemetry v1.48.0. With the trace collector down and the

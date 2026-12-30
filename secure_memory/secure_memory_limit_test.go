@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -70,11 +71,36 @@ var limitCalls = map[string]struct {
 	"Secure": {4, "cfg_s_", func(*SecureValue) error { Secure("another"); return nil }},
 }
 
+// startThreads makes the threads that a case can need, and leaves them idle. On
+// macOS each thread takes one or two pages of the limit of the locked memory. A
+// thread that the Go runtime starts after limitTo has counted the pages would
+// leave fewer of them than the case asked for (BUG-232). The runtime starts no
+// thread while it has an idle one.
+func startThreads() {
+	// One for each goroutine that runs, and some for the ones in a system call.
+	n := runtime.GOMAXPROCS(0) + 16
+	var up, down sync.WaitGroup
+	up.Add(n)
+	release := make(chan struct{})
+	for range n {
+		down.Go(func() {
+			runtime.LockOSThread()
+			up.Done()
+			<-release
+			runtime.UnlockOSThread() // a goroutine that ends locked ends its thread
+		})
+	}
+	up.Wait()
+	close(release)
+	down.Wait()
+}
+
 // limitTo leaves free pages of memory that the process can still lock, and
 // returns a function that ends this. It ends the case when the system lets the
 // process lock more than its limit, as it does for root.
 func limitTo(free int) (lift func()) {
 	const pages = 256
+	startThreads()
 	size := os.Getpagesize()
 	must := func(err error) {
 		if err != nil {
