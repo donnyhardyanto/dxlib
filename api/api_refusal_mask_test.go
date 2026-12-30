@@ -157,6 +157,97 @@ func TestAFailedOutboundCallNeverShowsASecretOfItsURL(t *testing.T) {
 	}
 }
 
+// A password that nobody escaped can end the authority of the URL or make it one
+// that does not parse, and Go then quotes a part of it in the reason. Each URL
+// here has the password or the token in its user part as "hun" and "ter2".
+func TestAnOutboundCallNeverShowsAnUnescapedPasswordOfItsURL(t *testing.T) {
+	logged := captureLogAt(t, slog.LevelDebug)
+	calls := map[string]func(aepr *DXAPIEndPointRequest, url string) error{
+		"HTTPClientDo GET": func(aepr *DXAPIEndPointRequest, url string) error {
+			_, err := aepr.HTTPClientDo(http.MethodGet, url, utils.JSON{"page": 1}, nil)
+			return err
+		},
+		"HTTPClientDo POST": func(aepr *DXAPIEndPointRequest, url string) error {
+			_, err := aepr.HTTPClientDo(http.MethodPost, url, nil, nil)
+			return err
+		},
+		"HTTPClientDoBodyAsJSONString": func(aepr *DXAPIEndPointRequest, url string) error {
+			_, err := aepr.HTTPClientDoBodyAsJSONString(http.MethodPost, url, "{}", nil)
+			return err
+		},
+	}
+	for _, c := range []struct{ url, address, reason string }{
+		{"http://ana:hun/ter2@127.0.0.1:1/x", "@127.0.0.1:1/x", "invalid port after host"},
+		{"http://ana:hun ter2@127.0.0.1:1/x", "@127.0.0.1:1/x", "invalid userinfo"},
+		{"http://ana:hun%ter2@127.0.0.1:1/x", "@127.0.0.1:1/x", "invalid URL escape"},
+		{"http://ana:hun@ter2\x7f@127.0.0.1:1/x", "@127.0.0.1:1/x", "invalid control character"},
+		// What stands behind '#' or '?' can be a fragment or a query with a
+		// secret of its own, so the address is left out too.
+		{"http://ana:hun#ter2@127.0.0.1:1/x", "http://***REDACTED***", "invalid port after host"},
+		{"http://ana:hun?ter2@127.0.0.1:1/x", "http://***REDACTED***", "invalid port after host"},
+		{"http://127.0.0.1:port/x?password=hun@ter2", "http://***REDACTED***", "invalid port after host"},
+		// These parse, and the call fails.
+		{"http://ana:hun@ter2@127.0.0.1:1/x", "ana:***REDACTED***@127.0.0.1:1/x", "refused"},
+		{"http://:hunter2@127.0.0.1:1/x", ":***REDACTED***@127.0.0.1:1/x", "refused"},
+		{"http://hunter2token@127.0.0.1:1/x", "//***REDACTED***@127.0.0.1:1/x", "refused"},
+		{"http:ana:hunter2@127.0.0.1:1/x", "***REDACTED***@127.0.0.1:1/x", "no Host"},
+	} {
+		for name, call := range calls {
+			aepr, recorder := proxyRequest(t)
+			err := call(aepr, c.url)
+			if err == nil {
+				t.Fatalf("%s %q succeeded", name, c.url)
+			}
+			for _, part := range []string{"hun", "ter2"} {
+				if strings.Contains(err.Error(), part) || strings.Contains(recorder.Body.String(), part) {
+					t.Errorf("%s %q shows %q: error %v, answer %s", name, c.url, part, err, recorder.Body.String())
+				}
+			}
+			if !strings.Contains(err.Error(), c.address) || !strings.Contains(err.Error(), c.reason) {
+				t.Errorf("%s %q: the error lost %q or %q: %v", name, c.url, c.address, c.reason, err)
+			}
+		}
+	}
+
+	// A call that succeeds writes its URL at Debug.
+	downstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/moved" {
+			w.Header().Set("Location", "http://ana:hun/ter2@127.0.0.1:1/x")
+			w.WriteHeader(http.StatusFound)
+		}
+	}))
+	defer downstream.Close()
+	host := strings.TrimPrefix(downstream.URL, "http://")
+	for userPart, want := range map[string]string{
+		"ana:hun@ter2": "ana:***REDACTED***@",
+		":hunter2":     "http://:***REDACTED***@",
+		"hunter2token": "http://***REDACTED***@",
+	} {
+		aepr, _ := proxyRequest(t)
+		if _, err := aepr.HTTPClientDo(http.MethodGet, "http://"+userPart+"@"+host+"/x", nil, nil); err != nil {
+			t.Fatalf("the call with the user part %q failed: %v", userPart, err)
+		}
+		if len(logged.lines(want+host+"/x")) == 0 {
+			t.Errorf("no log line has the masked URL %s%s/x", want, host)
+		}
+	}
+
+	// A redirect to such a URL: Go quotes the header in the error.
+	aepr, recorder := proxyRequest(t)
+	_, err := aepr.HTTPClientDo(http.MethodGet, downstream.URL+"/moved", nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "Location") {
+		t.Errorf("a redirect to a URL that does not parse gives %v, want an error that names the Location header", err)
+	} else if strings.Contains(err.Error()+recorder.Body.String(), "hun") {
+		t.Errorf("the failed redirect shows the password: error %v, answer %s", err, recorder.Body.String())
+	}
+
+	for _, part := range []string{"hun", "ter2"} {
+		if lines := logged.lines(part); len(lines) > 0 {
+			t.Errorf("%d log lines show %q, the first: %s", len(lines), part, lines[0])
+		}
+	}
+}
+
 // A JSON text outside an object has no field name to mask it by.
 func TestRequestDumpLeavesOutABareJSONValue(t *testing.T) {
 	for _, body := range []string{`"hunter2"`, `["hunter2"]`, `[["hunter2"],{"name":"ana"}]`} {

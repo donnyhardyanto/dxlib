@@ -135,6 +135,7 @@ func TestApplyConfigurationsRefusesASettingOfAnotherType(t *testing.T) {
 		key, expected string
 		wrongValue
 	}
+	negative := wrongValue{"negative", float64(-1), ""}
 	cases := map[string]refusal{}
 	add := func(key, expected string, values ...wrongValue) {
 		for _, v := range values {
@@ -150,6 +151,7 @@ func TestApplyConfigurationsRefusesASettingOfAnotherType(t *testing.T) {
 			wrongValue{"number as text", "30", "string"},
 			wrongValue{"fraction", 1.5, "float64"})
 	}
+	cases["shutdown-timeout-sec/negative"] = refusal{"shutdown-timeout-sec", "EXPECTED_ZERO_OR_MORE", negative}
 	add("problem-type-base-uri", "EXPECTED_TEXT", array, object, null, boolean, wrongValue{"number", float64(1), "float64"})
 
 	if child := os.Getenv(flag); child != "" {
@@ -175,7 +177,11 @@ func TestApplyConfigurationsRefusesASettingOfAnotherType(t *testing.T) {
 			if code := exitErr.ExitCode(); code != 1 {
 				t.Errorf("child exit code %d, want 1 (the fatal-log exit); output:\n%s", code, out)
 			}
-			want := "API_CONFIG_ERROR:api-types-test.types/" + c.key + ":WRONG_TYPE:" + c.typeName + ":" + c.expected
+			reason := "WRONG_TYPE:" + c.typeName
+			if c.typeName == "" { // the type is right, the value is not
+				reason = "OUT_OF_RANGE"
+			}
+			want := "API_CONFIG_ERROR:api-types-test.types/" + c.key + ":" + reason + ":" + c.expected
 			if !strings.Contains(string(out), want) {
 				t.Errorf("child output does not carry %q:\n%s", want, out)
 			}

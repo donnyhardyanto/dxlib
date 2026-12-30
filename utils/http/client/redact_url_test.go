@@ -46,6 +46,7 @@ func TestRedactURLForLog(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"https://h.test/p?a=1&b=2", "https://h.test/p?a=REDACTED&b=REDACTED"},
 		{"https://u:pw@h.test/p", "https://u:xxxxx@h.test/p"},
+		{"https://TOKEN@h.test/p", "https://xxxxx@h.test/p"},
 		{"https://h.test/p", "https://h.test/p"},
 		{"https://h.test/p#frag", "https://h.test/p"},
 		{"://bad url?x=SECRET", "(unparsable url)"},
