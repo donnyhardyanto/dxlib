@@ -202,8 +202,8 @@ that follows turns this heading into its own version heading.
 - **BREAKING** (behaviour): with OpenTelemetry on, `ShutdownOpenTelemetry` waits up to 5 seconds when nothing listens at
   the address of the collector and a span waits to be sent. Before, it ended at once. The trace exporter of
   OpenTelemetry v1.48.0 tries again after a refused or broken connection; before, it did not.
-- Fixed (otel): `ShutdownOpenTelemetry` stops traces and metrics at the same time, so the last metrics are sent also when
-  the trace collector does not answer. Before, the traces came first and could use the whole limit of 5 seconds, for
+- Fixed (behaviour): `ShutdownOpenTelemetry` stops traces and metrics at the same time, so the last metrics are sent also
+  when the trace collector does not answer. Before, the traces came first and could use the whole limit of 5 seconds, for
   example when their collector answered 503. The limit stays 5 seconds for both together (BUG-231).
 - **BREAKING** (behaviour): the environment variable `OTEL_GO_X_CARDINALITY_LIMIT` has no effect any more; OpenTelemetry
   v1.48.0 does not read it. The limit is the default of OpenTelemetry, 2000 attribute sets for each instrument.
