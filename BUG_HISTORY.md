@@ -14,8 +14,10 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   `TestRedactErrorTextMasksThePasswordInAURLParseError`.
 - **Fixed**: 2026-12-30, in the commit that says `Fixes BUG-233`. The password is the text from the `:` after the user to the
   last `@` before a white space. In the error of a URL that does not parse, the host and the quoted part go too.
-- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; and a part of a
-  password that the network code took for a port or a host, in an error that names it without the URL. A URL with a port
+- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; a part of a
+  password that the network code took for a port or a host, in an error that names it without the URL; and, in the error of
+  a URL that does not parse, a password with a `#` that starts as a port and a path do (`http://ana:12/%zz#er@host`), since
+  Go leaves out the text from the `#` on. A URL with a port
   and an `@` in its path loses the port and the path, since nothing tells it from a password.
 
 ## BUG-232: the tests at the limit of the locked memory fail now and then on macOS

@@ -144,6 +144,14 @@ func TestRedactErrorTextMasksThePasswordInAURLParseError(t *testing.T) {
 		{`http://ana:hun@t er2/x@host`, `parse "http://ana:***REDACTED***": invalid character in host name`},
 		{`http://ana:h@[un]/ter2@host`, `parse "http://ana:***REDACTED***": invalid host: ParseAddr: unable to parse IP`},
 		{`redis://:hun/ter2@valkey:6379/0`, `parse "redis://:***REDACTED***": invalid port after host`},
+		// Go cuts the URL at the '#', so no '@' is left in these.
+		{`http://ana:h[un#t/er2@host`, `parse "http://ana:***REDACTED***": invalid IP-literal`},
+		{"http://ana:hun\x01#t/er2@host", `parse "http://ana:***REDACTED***": net/url: invalid control character in URL`},
+		{`http://ana:h": un/#t@er2@host`, `parse "http://ana:***REDACTED***": invalid port after host`},
+		{`http://ana:h@[un:ter2]/x@host`, `parse "http://ana:***REDACTED***": invalid host: ParseAddr: each colon-separated field must have at least one digit`},
+		{`http://ana:h@[1:2ter]/x@host`, `parse "http://ana:***REDACTED***": invalid host: ParseAddr: unexpected character, want colon`},
+		{`http://[::1]:8080/%zz`, `parse "http://[::1]:8080/%zz": invalid URL escape`},
+		{`http://[::1]/%zz`, `parse "http://[::1]/%zz": invalid URL escape`},
 		{`http://host:8080/%zz`, `parse "http://host:8080/%zz": invalid URL escape`},
 	} {
 		_, err := neturl.Parse(c.url)
@@ -157,6 +165,9 @@ func TestRedactErrorTextMasksThePasswordInAURLParseError(t *testing.T) {
 		// The same text quoted again, as an error in a JSON answer is.
 		if got, want := RedactErrorText(fmt.Sprintf("answer %q", err.Error())), fmt.Sprintf("answer %q", c.want); got != want {
 			t.Errorf("quoted again\n got %s\nwant %s", got, want)
+		}
+		if got, want := RedactErrorText(fmt.Sprintf("%q", fmt.Sprintf("%q", err.Error()))), "hun"; strings.Contains(got, want) {
+			t.Errorf("quoted two times more: %s still has %q", got, want)
 		}
 	}
 }

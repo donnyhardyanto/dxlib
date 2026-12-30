@@ -130,31 +130,54 @@ var userInfoInURL = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/]*):\S+
 // double quote: the last '@' before the closing quote, also after a space.
 var userInfoInQuotedURL = regexp.MustCompile(`("[a-zA-Z][a-zA-Z0-9+.-]*://[^:/"]*):(?:[^"\\]|\\.)+@`)
 
-// unparsedURL finds the URL in the error of net/url for a URL that does not
-// parse, from the first ':' after its "//", and whether the reason is the port.
-// unparsedURLEscaped is the same in a text that was quoted again (parse \"...\").
-var (
-	unparsedURL        = regexp.MustCompile(`(\bparse "[a-zA-Z][a-zA-Z0-9+.-]*://[^:/"]*):((?:[^"\\]|\\.)*)(": )(invalid port )?`)
-	unparsedURLEscaped = regexp.MustCompile(`(\bparse \\+"[a-zA-Z][a-zA-Z0-9+.-]*://[^:/"]*):(.*?)(\\+": )(invalid port )?`)
+// The text inside a Go quoted string, and inside one that was quoted again,
+// where \" ends it and a quote in the text is \\\".
+const (
+	quotedText      = `(?:[^"\\]|\\.)*`
+	quotedAgainText = `(?:[^"\\]|\\\\(?:\\["\\]|[^"\\]))*`
 )
+
+// unparsedURL finds the URL in the error of net/url for a URL that does not
+// parse: its scheme, the text up to the first ':' and the rest. The second
+// pattern is for a text that was quoted again (parse \"...\"), the third for
+// one that was quoted more often.
+var unparsedURL = []*regexp.Regexp{
+	regexp.MustCompile(`(\bparse "` + schemeAndUser + `(` + quotedText + `)(": )`),
+	regexp.MustCompile(`(\bparse \\"` + schemeAndUser + `(` + quotedAgainText + `)(\\": )`),
+	regexp.MustCompile(`(\bparse \\{2,}"` + schemeAndUser + `(.*?)(\\+": )`),
+}
+
+const schemeAndUser = `[a-zA-Z][a-zA-Z0-9+.-]*://)([^:/"]*):`
 
 // urlPartInReason finds the part of a URL that net/url quotes in the reason why
 // the URL does not parse. It can be a part of the password.
-var urlPartInReason = regexp.MustCompile(`\b(?:(invalid port )\\*".*?" (after host)|(invalid character )\\*".*?" (in host name)|(invalid host: ParseAddr)\(\\*".*?"\)|(invalid URL escape) (?:"(?:[^"\\]|\\.)*"|\\+".*?\\+"))`)
+var urlPartInReason = regexp.MustCompile(`\b(?:(invalid port )\\*".*?" (after host)` +
+	`|(invalid character )\\*".*?" (in host name)` +
+	`|(invalid host: ParseAddr)\(\\*".*?"\)(: [^"\\(]*[^"\\( ])(?: \(at ` + quotedInText + `\))?` +
+	`|(invalid URL escape) ` + quotedInText + `)`)
 
-// maskUnparsedURL masks one match of unparsedURL or unparsedURLEscaped up to the
-// closing quote when a password can be in it: it has an '@', or its port is not
-// a number. The host goes too: Go cuts the URL at the first '#', so the last '@'
-// in the text can be one inside the password.
-func maskUnparsedURL(match string) string {
-	m := unparsedURL.FindStringSubmatch(match)
-	if m == nil {
-		m = unparsedURLEscaped.FindStringSubmatch(match)
+// quotedInText is a Go quoted string, also one that was quoted again.
+const quotedInText = `(?:"` + quotedText + `"|\\"` + quotedAgainText + `\\"|\\{2,}".*?\\+")`
+
+// maskUnparsedURL masks the URL of an unparsedURL match from the first ':' to
+// the closing quote when a password can be in it: it has an '@', or it does not
+// start with a plain host and port. The host goes too: Go cuts the URL at the
+// first '#', so the last '@' in the text can be one inside the password.
+func maskUnparsedURL(s string) string {
+	for _, pattern := range unparsedURL {
+		s = pattern.ReplaceAllStringFunc(s, func(match string) string {
+			m := pattern.FindStringSubmatch(match)
+			authority := m[2] + ":" + m[3]
+			if i := strings.IndexAny(authority, "/?"); i >= 0 {
+				authority = authority[:i]
+			}
+			if !strings.Contains(m[3], "@") && plainAuthority.MatchString(authority) {
+				return match
+			}
+			return m[1] + m[2] + ":***REDACTED***" + m[4]
+		})
 	}
-	if m[4] == "" && !strings.Contains(m[2], "@") {
-		return match
-	}
-	return m[1] + ":***REDACTED***" + m[3] + m[4]
+	return s
 }
 
 // looksLikeCredential answers whether a word is shaped like a generated
@@ -213,8 +236,10 @@ func maskAuthorization(match string) string {
 // error of net/url for a URL that does not parse, the host goes with the
 // password, and so does the part of the URL that Go quotes in the reason. Not
 // masked: the rest of a password after a white space, when no double quotes are
-// around the URL, and a part of a password that the network code took for a
-// port or a host and names without the URL ("dial tcp 10.0.0.5:12").
+// around the URL; a part of a password that the network code took for a port or
+// a host and names without the URL ("dial tcp 10.0.0.5:12"); and, in the error
+// of net/url, a password with a '#' that starts as a port and a path do
+// (http://ana:12/%zz#er@host), since Go leaves out the text from the '#' on.
 //
 // It works on prose and is not a full masker: a key: value pair whose
 // value is a plain word (no digit or punctuation) stays unless the key names a
@@ -227,9 +252,8 @@ func RedactErrorText(s string) string {
 	if s == "" {
 		return s
 	}
-	s = unparsedURL.ReplaceAllStringFunc(s, maskUnparsedURL)
-	s = unparsedURLEscaped.ReplaceAllStringFunc(s, maskUnparsedURL)
-	s = urlPartInReason.ReplaceAllString(s, "$1$2$3$4$5$6")
+	s = maskUnparsedURL(s)
+	s = urlPartInReason.ReplaceAllString(s, "$1$2$3$4$5$6$7")
 	s = userInfoInQuotedURL.ReplaceAllString(s, "$1:***REDACTED***@")
 	s = userInfoInURL.ReplaceAllString(s, "$1:***REDACTED***@")
 	s = bearerInText.ReplaceAllStringFunc(s, maskAuthorization)

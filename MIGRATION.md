@@ -2126,7 +2126,7 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **What changed**: in a URL, the text from the `:` after the user to the last `@` before a white space is
   `***REDACTED***`. Before, the mask ended at the first `@`, and there was none for a password with a `/`, for an empty user
   name or for a user name with an `@`. In the error of Go for a URL that does not parse, the text after the user is masked
-  when it has an `@` or its port is not a number, and the reason has no part of the URL.
+  when it has an `@` or does not start with a plain port, and the reason has no part of the URL.
 - **Who is affected**: a client, a test or an alert that reads the `cause`, `error` or `reason_message` of an error answer
   of `api` with a URL in it, and code that calls `api.RedactErrorText`. Not affected: a URL with no `@` that parses, and
   the log lines that `api` writes.
