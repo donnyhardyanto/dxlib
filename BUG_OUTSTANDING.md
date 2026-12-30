@@ -3,6 +3,17 @@
 One `BUG-NNN` entry per bug; a fixed entry moves to [BUG_HISTORY.md](BUG_HISTORY.md) with the fixing
 commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 
+## BUG-234: the check of a deleted row in `DoUpdateWithValidation` does not work for a number
+
+- **Reported**: 2026-12-31, found by reading. `DXTable.DoUpdateWithValidation` looks at `is_deleted` of the row it read, and
+  goes on when the value is not a Go `bool`. MariaDB and Oracle give a number, so there the check finds no deleted row.
+- **Cause**: `tables/tables_table_update.go` reads the value with `row["is_deleted"].(bool)` and takes a failed assertion
+  for "not deleted".
+- **What it does not do**: the statement that reads the row has the condition `is_deleted = false`, so the database does
+  not return a deleted row and the update gets a 404. The check in Go is the second one.
+- **Confirmed**: 2026-12-31, with `TestDoUpdateWithValidationRefusesADeletedRow`, on a test driver that returns the row
+  whatever the condition says.
+
 ## BUG-009: the patched gorilla/websocket copy has to go once upstream tags the fix
 
 - **Reported**: 2026-12-02, with BUG-008's fix. `websocket/gorillaws` is a copy of gorilla/websocket v1.5.3
