@@ -2,6 +2,23 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-234: the check of a deleted row in `DoUpdateWithValidation` did not work for a number
+
+- **Reported**: 2026-12-31, found by reading. `DXTable.DoUpdateWithValidation` looked at `is_deleted` of the row it read, and
+  went on when the value was not a Go `bool`. MariaDB and Oracle give a number, so there the check found no deleted row.
+- **Cause**: `tables/tables_table_update.go` read the value with `row["is_deleted"].(bool)` and took a failed assertion
+  for "not deleted".
+- **What it did not do**: the statement that reads the row has the condition `is_deleted = false`, so the database did
+  not return a deleted row and the update got a 404. The check in Go is the second one.
+- **Confirmed**: 2026-12-31, before the fix, with `TestDoUpdateWithValidationRefusesADeletedRow`, on a test driver that
+  returns the row whatever the condition says.
+- **Fixed**: 2026-12-31, in the commit that says `Fixes BUG-234`. `rowIsDeleted` (`tables/tables_table_update.go`) is the one
+  place that reads the value: a `bool` as it is, and each number but 0 is deleted. A row without the column, or
+  with NULL, a text or bytes in it, stops the update with an error that names the table, the column and the type.
+- **What it costs**: a `DXTable` whose `is_deleted` is a text or a `BIT(1)` column of MariaDB cannot use the three
+  updates with validation until the column has the type that the library makes. Before, they worked without the second
+  check.
+
 ## BUG-233: `RedactErrorText` leaves a part of a URL password that has a `/` or an `@` in it
 
 - **Reported**: 2026-12-30, found in the review of the masking of outbound URLs (BUG-173). `RedactErrorText`, which masks the

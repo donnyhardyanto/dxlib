@@ -193,6 +193,12 @@ release.
   before the next white space or before its closing quote, or when it does not parse. Affected: a test, an alert or a
   client that reads a URL in an error answer. Do: change a password that such an answer showed. Details: MIGRATION.md,
   "Unreleased".
+- **BUG-234: an update with validation reads `is_deleted` as a bool or a number. Breaking for a table with another type.**
+  Before: in `DXTable.DoUpdateWithValidation`, `RequestEditWithValidation` and `RequestEditByUidWithValidation`, a value
+  that is not a Go `bool` counted as not deleted, also the number that MariaDB and Oracle give. Now: each number but 0 is
+  a deleted row and gives 404, and NULL, a text or bytes stop the update with an error. The statement that reads the row
+  left out a deleted row before too. Affected: a table whose `is_deleted` is a text, a `DECIMAL` or a `BIT(1)` of MariaDB.
+  Do: change the type of the column. Details: MIGRATION.md, "Unreleased".
 
 ### Next release after v1.139.0
 

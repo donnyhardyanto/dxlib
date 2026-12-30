@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"reflect"
 
 	"github.com/donnyhardyanto/dxlib/api"
+	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/databases"
+	"github.com/donnyhardyanto/dxlib/errors"
 	"github.com/donnyhardyanto/dxlib/log"
 	"github.com/donnyhardyanto/dxlib/utils"
 	utilsJson "github.com/donnyhardyanto/dxlib/utils/json"
@@ -134,6 +137,31 @@ func (t *DXTable) RequestEditByUid(aepr *api.DXAPIEndPointRequest) error {
 	return t.DoEdit(aepr, id, data)
 }
 
+// rowIsDeleted says whether is_deleted of a row that was read says deleted. It
+// is the one place that reads this value. PostgreSQL and SQL Server give a
+// bool; MariaDB and Oracle, which have no boolean type, give a number, and each
+// number but 0 is deleted, as the condition is_deleted = false of the reads has
+// it. Any other value (NULL, a text, bytes) and a row without the column say
+// nothing about the row: the error stops the caller, and names the type and not
+// the value.
+func rowIsDeleted(tableName string, row utils.JSON) (bool, error) {
+	value, isThere := row[base.FieldNameIsDeleted]
+	if !isThere {
+		return false, errors.Errorf("ROW_HAS_NO_COLUMN:TABLE=%s:FIELD=%s", tableName, base.FieldNameIsDeleted)
+	}
+	switch v := reflect.ValueOf(value); v.Kind() {
+	case reflect.Bool:
+		return v.Bool(), nil
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int() != 0, nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return v.Uint() != 0, nil
+	case reflect.Float32, reflect.Float64:
+		return v.Float() != 0, nil
+	}
+	return false, errors.Errorf("VALUE_IS_NOT_A_BOOL_OR_A_NUMBER:TABLE=%s:FIELD=%s:TYPE=%T", tableName, base.FieldNameIsDeleted, value)
+}
+
 // DoUpdateWithValidation updates with unique field validation, merging current row data with new data for validation
 func (t *DXTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int64, data utils.JSON) error {
 	// RequestEdit passes the request's "new" object, nil when it is left out;
@@ -148,7 +176,12 @@ func (t *DXTable) DoUpdateWithValidation(aepr *api.DXAPIEndPointRequest, id int6
 	if row == nil {
 		return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "RECORD_NOT_FOUND:%d", id)
 	}
-	if isDeleted, ok := row["is_deleted"].(bool); ok && isDeleted {
+	// The read above leaves out a deleted row; this is the second check.
+	isDeleted, err := rowIsDeleted(t.GetFullTableName(), row)
+	if err != nil {
+		return err
+	}
+	if isDeleted {
 		return aepr.WriteResponseAndNewErrorf(http.StatusNotFound, "", "RECORD_NOT_FOUND:%d", id)
 	}
 

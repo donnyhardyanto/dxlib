@@ -2153,6 +2153,25 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: change a password of this form when an error answer with it left the service, or was
   stored. Write a special character in a URL as its percent code, for example `/` as `%2F`.
 
+### An update with validation needs an `is_deleted` that is a bool or a number (BUG-234, behaviour, security)
+
+- **What changed**: `DXTable.DoUpdateWithValidation`, and with it `RequestEditWithValidation` and
+  `RequestEditByUidWithValidation`, reads `is_deleted` of the row as a bool or a number. Each number but 0 is a deleted
+  row and gives 404 `RECORD_NOT_FOUND`. NULL, a text, bytes and a row without the column stop the update with an error.
+  Before, each value that is not a Go `bool` counted as not deleted. The statement that reads the row has the condition
+  `is_deleted = false`, before and after.
+- **Who is affected**: a service that calls one of the three for a `DXTable` whose `is_deleted` column is a text (for
+  example `CHAR(1)`), a `DECIMAL`, or a `BIT(1)` of MariaDB. Not affected: the types that the library makes, `BOOLEAN` on
+  PostgreSQL and MariaDB, `BIT` on SQL Server and `NUMBER(1)` on Oracle; `DoUpdate` and `RequestEdit`;
+  `DXRawTable` and `DXTableAuditOnly`.
+- **How to detect it**: `grep -rnE 'DoUpdateWithValidation|RequestEdit(ByUid)?WithValidation' --include='*.go' .` in the
+  consumer, then look at the type of `is_deleted` of those tables. At run time: a 500 whose error is
+  `VALUE_IS_NOT_A_BOOL_OR_A_NUMBER:TABLE=<table>:FIELD=is_deleted:TYPE=<Go type>`.
+- **Before**: `is_deleted BIT(1) NOT NULL DEFAULT 0` on MariaDB: the update worked, without the second check.
+- **After**: `is_deleted BOOLEAN NOT NULL DEFAULT 0`.
+- **Data or deployment steps**: change the type of such a column to the one that the library makes, before the new
+  version is deployed. None for the other tables.
+
 ## Upgrade checklist
 
 1. Find the consumer's current dxlib version in its `go.mod`.

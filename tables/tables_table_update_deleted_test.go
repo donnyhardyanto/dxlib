@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/donnyhardyanto/dxlib/base"
 	"github.com/donnyhardyanto/dxlib/databases"
 	"github.com/donnyhardyanto/dxlib/internal/fakesql"
 	"github.com/donnyhardyanto/dxlib/utils"
@@ -109,6 +110,40 @@ func TestDoUpdateReadsOnlyARowThatIsNotDeleted(t *testing.T) {
 		}
 		if !strings.Contains(where, "is_deleted") || !bound {
 			t.Errorf("%s: the row is read without the condition is_deleted = false: %s %v", name, calls[0].Query, calls[0].ArgValues())
+		}
+	}
+}
+
+func TestRowIsDeleted(t *testing.T) {
+	for _, c := range []struct {
+		value any
+		want  bool
+	}{
+		{true, true}, {false, false},
+		{int(1), true}, {int(0), false},
+		{int8(1), true}, {int8(0), false},
+		{int32(1), true}, {int32(0), false},
+		{int64(1), true}, {int64(0), false}, {int64(2), true}, {int64(-1), true},
+		{uint8(1), true}, {uint8(0), false},
+		{uint64(1), true}, {uint64(0), false},
+		{float32(1), true}, {float32(0), false},
+		{float64(1), true}, {float64(0), false},
+	} {
+		if got, err := rowIsDeleted("widget", utils.JSON{base.FieldNameIsDeleted: c.value}); err != nil || got != c.want {
+			t.Errorf("%T(%v): %t, error %v; want %t", c.value, c.value, got, err, c.want)
+		}
+	}
+	for name, row := range map[string]utils.JSON{
+		"no row":       nil,
+		"no column":    {"id": int64(1)},
+		"NULL":         {base.FieldNameIsDeleted: nil},
+		"empty text":   {base.FieldNameIsDeleted: ""},
+		"text":         {base.FieldNameIsDeleted: "0"},
+		"bytes":        {base.FieldNameIsDeleted: []byte{0}},
+		"another type": {base.FieldNameIsDeleted: []int64{0}},
+	} {
+		if _, err := rowIsDeleted("widget", row); err == nil || !strings.Contains(err.Error(), "TABLE=widget:FIELD=is_deleted") {
+			t.Errorf("%s: error %v; want one that names the table and the column", name, err)
 		}
 	}
 }
