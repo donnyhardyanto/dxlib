@@ -157,6 +157,38 @@ func TestAFailedOutboundCallNeverShowsASecretOfItsURL(t *testing.T) {
 	}
 }
 
+// Go quotes the bad escape of a query or a form in its error, and that is a part
+// of the value.
+func TestAQueryOrFormThatDoesNotParseShowsNoPartOfAValue(t *testing.T) {
+	logged := captureLogAt(t, slog.LevelDebug)
+	aepr, recorder := proxyRequest(t)
+	_, err := aepr.HTTPClientDo(http.MethodPost, "http://127.0.0.1:1/x?password=hun%ter2", nil, nil)
+	if err == nil {
+		t.Fatal("a call to a closed port succeeded")
+	}
+	texts := map[string]string{
+		"error":  err.Error(),
+		"answer": recorder.Body.String(),
+		"log":    strings.Join(logged.lines("%te"), "\n"),
+		"query":  dumpOf(t, http.MethodPost, "/x?password=hun%ter2", "", ""),
+		"form":   dumpOf(t, http.MethodPost, "/x", "application/x-www-form-urlencoded", "password=hun%ter2"),
+	}
+	for name, text := range texts {
+		if strings.Contains(text, "%te") {
+			t.Errorf("the %s shows a part of the password: %s", name, text)
+		}
+	}
+	for _, name := range []string{"error", "query", "form"} {
+		if !strings.Contains(texts[name], "invalid URL escape") {
+			t.Errorf("the %s lost the reason: %s", name, texts[name])
+		}
+	}
+	semicolon := dumpOf(t, http.MethodPost, "/x?a=1;b=2", "", "")
+	if !strings.Contains(semicolon, "invalid semicolon separator in query") {
+		t.Errorf("the dump lost the reason: %s", semicolon)
+	}
+}
+
 // A password that nobody escaped can end the authority of the URL or make it one
 // that does not parse, and Go then quotes a part of it in the reason. Each URL
 // here has the password or the token in its user part as "hun" and "ter2".
@@ -186,6 +218,7 @@ func TestAnOutboundCallNeverShowsAnUnescapedPasswordOfItsURL(t *testing.T) {
 		{"http://ana:hun#ter2@127.0.0.1:1/x", "http://***REDACTED***", "invalid port after host"},
 		{"http://ana:hun?ter2@127.0.0.1:1/x", "http://***REDACTED***", "invalid port after host"},
 		{"http://127.0.0.1:port/x?password=hun@ter2", "http://***REDACTED***", "invalid port after host"},
+		{"http://ana:12#hun%zz@127.0.0.1:1/x", "http://***REDACTED***", "invalid URL escape"},
 		// These parse, and the call fails.
 		{"http://ana:hun@ter2@127.0.0.1:1/x", "ana:***REDACTED***@127.0.0.1:1/x", "refused"},
 		{"http://:hunter2@127.0.0.1:1/x", ":***REDACTED***@127.0.0.1:1/x", "refused"},
