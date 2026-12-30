@@ -126,12 +126,37 @@ func TestRedactErrorTextMasksTheWholePasswordOfAURL(t *testing.T) {
 		{`Get "http://host:8080/path": refused for bob@x.example`, `Get "http://host:8080/path": refused for bob@x.example`},
 		{`Get "http://host:8080/path\\": refused for bob@x.example`, `Get "http://host:8080/path\\": refused for bob@x.example`},
 		{`not "http://a:1/x" but "http://ana:h@u n@b" for bob@x.example`, `not "http://a:1/x" but "http://ana:` + masked + `@b" for bob@x.example`},
+		// JSON with no white space after the closing quote.
+		{`{"url":"http://host:8080/x","code":7,"mail":"bob@x.example"}`, `{"url":"http://host:8080/x","code":7,"mail":"bob@x.example"}`},
+		{`["http://host:8080/x","bob@x.example"]`, `["http://host:8080/x","bob@x.example"]`},
+		{`{"http://host:8080/x":"bob@x.example"}`, `{"http://host:8080/x":"bob@x.example"}`},
+		{`[{"url":"http://host:8080/x"},"bob@x.example"]`, `[{"url":"http://host:8080/x"},"bob@x.example"]`},
+		{`{"url":"http://ana:hun@t/er2@host/x","mail":"bob@x.example"}`, `{"url":"http://ana:` + masked + `@host/x","mail":"bob@x.example"}`},
+		{`["http://ana:h/u n@one","http://two:80/x","http://bob:t@er@three","bob@x.example"]`, `["http://ana:` + masked + `@one","http://two:80/x","http://bob:` + masked + `@three","bob@x.example"]`},
+		{`{"url":"http://host/x?to=http://ana:h/un@two","mail":"bob@x.example"}`, `{"url":"http://host/x?to=http://ana:` + masked + `@two","mail":"bob@x.example"}`},
+		// The URL has no quote right before it, so its end is not known.
+		{`{"msg":"see http://host:8080/x","mail":"bob@x.example"}`, `{"msg":"see http://host:` + masked + `@x.example"}`},
+		// A quote in the password that nobody escaped does not end the URL.
+		{`Get "http://ana:hu"n/t@host/x": refused for bob@x.example`, `Get "http://ana:` + masked + `@host/x": refused for bob@x.example`},
+		{`Get "http://ana:h@u"n t"@host/x": refused for bob@x.example`, `Get "http://ana:` + masked + `@host/x": refused for bob@x.example`},
+		{`Get "http://ana:h"nt://er@host/x": refused for bob@x.example`, `Get "http://ana:` + masked + `@host/x": refused for bob@x.example`},
 	} {
 		for again := 0; again < 4; again++ {
 			if got := RedactErrorText(c.in); got != c.want {
 				t.Errorf("quoted %d times more: RedactErrorText(%s)\n got %s\nwant %s", again, c.in, got, c.want)
 			}
 			c.in, c.want = fmt.Sprintf("answer %q", c.in), fmt.Sprintf("answer %q", c.want)
+		}
+	}
+	// A text that was cut before the closing quote.
+	for _, c := range []struct{ in, want string }{
+		{`Get "http://ana:hun/t@er2@host`, `Get "http://ana:` + masked + `@host`},
+		{`Get "http://ana:h\"nt://er\":2@host`, `Get "http://ana:` + masked + `@host`},
+		{`Get "http://ana:hu"n/t@er2@host refused`, `Get "http://ana:` + masked + `@host refused`},
+		{`["http://host:8080/x","http://ana:hun/t@er2@host`, `["http://host:8080/x","http://ana:` + masked + `@host`},
+	} {
+		if got := RedactErrorText(c.in); got != c.want {
+			t.Errorf("RedactErrorText(%s)\n got %s\nwant %s", c.in, got, c.want)
 		}
 	}
 	for _, plain := range []string{
