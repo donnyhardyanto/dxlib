@@ -281,11 +281,11 @@ func (aepr *DXAPIEndPointRequest) HTTPClient2(method, url string, parameters uti
 // value masked by its name, the password of a user part masked, and a user part
 // without a password masked whole, since it can be a token.
 //
-// It believes the URL. A password with a '/', '?' or '#' that nobody escaped can
-// still give a URL that parses, with a part of the password as its port or host
-// (http://ana:12/34@host is the path /34@host of the host ana, port 12). That is
-// what the call is sent to, nothing tells it from a real path with an '@', and
-// it is written as it is.
+// It believes a URL that has a host. A password with a '/', '?' or '#' that
+// nobody escaped can still give one, with a part of the password as its port or
+// host (http://ana:12/34@host is the path /34@host of the host ana, port 12).
+// That is what the call is sent to, nothing tells it from a real path with an
+// '@', and it is written as it is.
 func outboundURLForLog(rawUrl string) string {
 	u, err := neturl.Parse(rawUrl)
 	if err != nil || u.Host == "" {
@@ -393,8 +393,11 @@ func outboundRequestDump(request *http.Request) (string, error) {
 	switch {
 	case reqURI == "":
 		reqURI = "/"
-	case request.URL.Opaque != "": // "http:user:password@host/x", without the "//"
-		reqURI = unreadURLForLog(reqURI)
+	case request.URL.Host == "":
+		// "http:user:password@host/x" or "http:/user:password@host/x": the user
+		// part is in the path. The whole URL, since reqURI has no fragment and a
+		// '#' in the password then hides the '@' that tells it is one.
+		reqURI = unreadURLForLog(request.URL.String())
 	}
 	fmt.Fprintf(&b, "%s %s HTTP/%d.%d\r\n", request.Method, maskedQueryForLog(reqURI), request.ProtoMajor, request.ProtoMinor)
 	if host := request.Host; host != "" || request.URL != nil {

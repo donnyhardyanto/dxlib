@@ -208,9 +208,10 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   still written, in the Debug line or in the error and the answer. Confirmed before the change with
   `TestAnOutboundCallNeverShowsAnUnescapedPasswordOfItsURL` and `TestRedactURLForLog`. Now the user part comes from the
   parsed URL. For a URL that does not parse, the error has a reason without a part of the URL, and so
-  has a query or a form that does not parse (`TestAQueryOrFormThatDoesNotParseShowsNoPartOfAValue`). One case stays: a
-  password with a `/`, `?` or `#` that is not escaped can still give a URL that parses, for example `http://ana:12/34@host`, and is
-  then written as the address that it names.
+  has a query or a form that does not parse (`TestAQueryOrFormThatDoesNotParseShowsNoPartOfAValue`). A URL without a
+  host, for example `http:/ana:hunter2@host/x`, is masked as one that does not parse, also in the request line of the
+  Debug dump. One case stays: a password or a token with a `/`, `?` or `#` that is not escaped can still give a URL that
+  parses and has a host, for example `http://ana:12/34@host`, and is then written as the address that it names.
 
 ## BUG-172: the handler runs for a refused caller when the refusal cannot be encrypted
 
