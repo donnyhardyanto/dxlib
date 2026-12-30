@@ -17,12 +17,13 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
   of a URL that does not parse, all the text after that `:` goes, with or without an `@`, and so does the quoted part.
 - **What stays**: the rest of a password after a white space, when no double quotes are around the URL; the rest of a
   password after a double quote that nobody escaped, when the URL is in double quotes too and a white space or one of
-  `, ; : . ) ] } " \` follows that quote (`"http://ana:h",un@host"`); a password after a user name with a `/` that is
-  not escaped (`http://an/a:hunter2@host`), or, with no double quotes around the URL, after a user name with a white
-  space; a part of a password that the network code took for a port or a host, in an error that names it without the
-  URL; and, in the error of an outbound call of `api` (`HTTPClientDo` and the functions on it), a part before a `#` or a
-  `?` in a password that gives a URL with a host (`http://ana:1/34#er@host` shows `ana:1/34`), since that error leaves
-  out the fragment and writes the `@` of a query as `%40`.
+  `, ; : . ) ] } " \` follows that quote (`"http://ana:h",un@host"`), and the whole password when such a quote is in
+  the user name (`"http://an",a:hunter2@host"`), which the old pattern masked; a password after a user name with a `/`
+  that is not escaped (`http://an/a:hunter2@host`), or, with no double quotes around the URL, after a user name with a
+  white space; a part of a password that the network code took for a port or a host, in an error that names it without
+  the URL; and, in the error of an outbound call of `api` (`HTTPClientDo` and the functions on it), a part before a `#`
+  or a `?` in a password that gives a URL with a host (`http://ana:1/34#er@host` shows `ana:1/34`), since that error
+  leaves out the fragment and writes the `@` of a query as `%40`.
 - **What it costs**: a URL with a port and an `@` before the next white space loses the text between them, since nothing
   tells it from a password: `http://host:8080/x,mail=bob@example.com` is `http://host:***REDACTED***@example.com`. When
   a double quote is right before the URL, as in JSON, only an `@` before the closing quote counts. In the error of a URL

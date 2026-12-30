@@ -194,6 +194,10 @@ func afterQuoted(s string, backslashes int) (after string, ok bool) {
 func maskURLPasswords(s string) string {
 	var masked, piece strings.Builder
 	cut := false // a URL before this one has no closing quote, so this one is a part of it
+	// noEnd has each number of backslashes with no closing quote in the rest of the
+	// text. There is none after a later URL either, and a new search for each URL
+	// would make the time grow with the square of the length.
+	noEnd := map[int]bool{}
 	for {
 		m := quotedURL.FindStringSubmatchIndex(s)
 		if m == nil {
@@ -204,8 +208,12 @@ func maskURLPasswords(s string) string {
 		piece.WriteString(s[:m[1]])
 		backslashes := m[5] - m[4]
 		s = s[m[1]:]
-		end := closingQuoteOfURL(s, backslashes)
+		end := -1
+		if !noEnd[backslashes] {
+			end = closingQuoteOfURL(s, backslashes)
+		}
 		if end < 0 {
+			noEnd[backslashes] = true
 			cut = true
 			continue
 		}
@@ -353,8 +361,9 @@ func maskAuthorization(match string) string {
 //     the URL;
 //   - the rest of a password after a double quote that nobody escaped, when the URL
 //     is in double quotes too and a white space or one of , ; : . ) ] } " \ follows
-//     that quote ("http://ana:h",un@host"), since the URL seems to end there. %q and
-//     JSON escape the quote, and then the password is masked;
+//     that quote ("http://ana:h",un@host"), since the URL seems to end there. With
+//     such a quote in the user name ("http://an",a:hunter2@host") the whole password
+//     stays. %q and JSON escape the quote, and then the password is masked;
 //   - a password after a user name with a '/' that is not escaped
 //     (http://an/a:hunter2@host), which reads as a host with a path, or, with no
 //     double quotes around the URL, after a user name with a white space;

@@ -2129,12 +2129,14 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
   name or for a user name with an `@`. A URL with a double quote right before it, as in JSON, is masked up to the last
   `@` before its closing quote, and the text after that quote stays. In the error of Go for a URL that does not parse,
   all the text after the first `:` is masked, with or without an `@`, and the reason has no part of the URL.
-- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; the rest after a
-  double quote that nobody escaped, when the URL is in double quotes too and a white space or one of `, ; : . ) ] } " \`
-  follows that quote; a password after a user name with a `/` that is not escaped (`http://an/a:hunter2@host`), or, with
-  no double quotes around the URL, after a user name with a white space; a part that the network code took for a port or
-  a host and names without the URL (`dial tcp 10.0.0.5:12`); and, in the error of an outbound call (`HTTPClientDo` and
-  the functions on it), the part before a `#` or a `?` in a password such as `1/34#er`, when the URL still has a host.
+- **What stays**: the rest of a password after a white space, when no double quotes are around the URL; the rest after
+  a double quote that nobody escaped, when the URL is in double quotes too and a white space or one of
+  `, ; : . ) ] } " \` follows that quote (`"http://ana:h",un@host"`), and the whole password when such a quote is in
+  the user name (`"http://an",a:hunter2@host"`), which was masked before; a password after a user name with a `/` that
+  is not escaped (`http://an/a:hunter2@host`), or, with no double quotes around the URL, after a user name with a white
+  space; a part that the network code took for a port or a host and names without the URL (`dial tcp 10.0.0.5:12`);
+  and, in the error of an outbound call (`HTTPClientDo` and the functions on it), the part before a `#` or a `?` in a
+  password such as `1/34#er`, when the URL still has a host.
 - **Who is affected**: a client, a test or an alert that reads the `cause`, `error` or `reason_message` of an error answer
   of `api` with a URL in it, and code that calls `api.RedactErrorText`. Not affected: the log lines that `api` writes,
   and, outside the error of a URL that does not parse, a URL with no `@` before the next white space, or before its
