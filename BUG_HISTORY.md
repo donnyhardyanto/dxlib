@@ -2,6 +2,17 @@
 
 Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newest first.
 
+## BUG-235: `NotDeleted` of the query builders writes `is_deleted = false` on Oracle
+
+- **Reported**: 2026-12-31, found by reading. `NotDeleted` of `TableSelectQueryBuilder`, `TableUpdateQueryBuilder` and
+  `TableDeleteQueryBuilder` wrote `is_deleted = false` for Oracle. The library makes the column as `NUMBER(1)`.
+- **Cause**: the switch in `tables/query_builder` had a case with `0` for SQL Server only.
+- **Confirmed**: 2026-12-31. Oracle Database 21c refuses the condition in a select, an update and a delete, with `ORA-00904:
+  "FALSE": invalid identifier`. Oracle 23.26 has a SQL boolean type and accepts it. No statement changed a wrong row.
+- **Fixed**: 2026-12-31, in the commit that says `Fixes BUG-235`. The three builders write `is_deleted = 0` for Oracle, as for SQL
+  Server. Both versions accept it on a `NUMBER(1)`, and 23.26 also on a `BOOLEAN`. `TestNotDeletedWritesTheLiteralOfTheEngine`
+  checks the condition of each builder for each engine.
+
 ## BUG-234: the check of a deleted row in `DoUpdateWithValidation` did not work for a number
 
 - **Reported**: 2026-12-31, found by reading. `DXTable.DoUpdateWithValidation` looked at `is_deleted` of the row it read, and

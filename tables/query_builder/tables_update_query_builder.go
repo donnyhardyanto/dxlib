@@ -88,10 +88,11 @@ func (tqb *TableUpdateQueryBuilder) Ne(fieldName string, value any) *TableUpdate
 	return tqb
 }
 
-// NotDeleted adds is_deleted = false WHERE condition (database-aware)
+// NotDeleted adds is_deleted = false WHERE condition (database-aware):
+// is_deleted = 0 on SQL Server (BIT) and Oracle (NUMBER(1))
 func (tqb *TableUpdateQueryBuilder) NotDeleted() *TableUpdateQueryBuilder {
 	switch tqb.DbType {
-	case base.DXDatabaseTypeSQLServer:
+	case base.DXDatabaseTypeSQLServer, base.DXDatabaseTypeOracle:
 		tqb.Conditions = append(tqb.Conditions, "is_deleted = 0")
 	default:
 		tqb.Conditions = append(tqb.Conditions, "is_deleted = false")

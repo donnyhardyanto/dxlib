@@ -313,12 +313,3 @@ commit, which says `Fixes BUG-NNN`. The repository's GitHub issues are disabled.
 - **Where**: `tables/tables_builtin_security_fields_test.go`: the test looks for the digits in the whole log line, and the time in
   that line can hold them, for example `13:35:06.666`.
 - **Until it is fixed**: Run the test again. The correction is to search the message only, not the time.
-
-## BUG-235: `NotDeleted` of the query builders writes `is_deleted = false` on Oracle
-
-- **Reported**: 2026-12-31, found by reading; not run on a database.
-- **Effect**: The library makes the column as `NUMBER(1)`. A version of Oracle without a SQL boolean type has no word `false`, so the
-  statement should fail with an error.
-- **Where**: `tables/query_builder`, `NotDeleted` of `TableSelectQueryBuilder`, `TableUpdateQueryBuilder` and
-  `TableDeleteQueryBuilder`.
-- **Until it is fixed**: Write the condition in the caller with `And("is_deleted = 0")`.

@@ -199,6 +199,9 @@ release.
   a deleted row and gives 404, and a text or bytes stop the update with an error. The statement that reads the row
   left out a deleted row before too. Affected: a table whose `is_deleted` is a text, a `DECIMAL` of MariaDB or SQL
   Server, or a `BIT(1)` of MariaDB. Do: change the type of the column. Details: MIGRATION.md, "Unreleased".
+- **BUG-235: `NotDeleted` of the query builders works on an Oracle version without a SQL boolean type.** Before: it wrote
+  `is_deleted = false`, which Oracle 21c refuses with `ORA-00904`. Now: `is_deleted = 0`, as on SQL Server. Affected: a
+  service on Oracle that calls `NotDeleted`. Do: nothing. Details: MIGRATION.md, "Unreleased".
 - **BUG-188: every filter operator refuses a column that no list of the table names. Breaking.** Before: on a table with no
   filter list, `gt`, `between`, `is_null` and seven more were accepted on every column, also a hidden one. Now: an error, as
   for `eq`. Affected: a table with no `FilterableFieldNames`. Do: name the columns that callers filter on. Details:

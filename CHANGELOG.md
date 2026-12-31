@@ -291,6 +291,8 @@ that follows turns this heading into its own version heading.
   value counted as not deleted. A number, as MariaDB and Oracle give it, is now read: each number but 0 is a deleted row
   and gives 404. Before, a number also counted as not deleted. The statement that reads the row already left out a
   deleted row, so this is the second check (BUG-234).
+- Fixed (behaviour): `NotDeleted` of `TableSelectQueryBuilder`, `TableUpdateQueryBuilder` and `TableDeleteQueryBuilder` writes
+  `is_deleted = 0` on Oracle. Before, it wrote `is_deleted = false`, which Oracle 21c refuses with `ORA-00904` (BUG-235).
 - Changed: GO-2026-5932 (`golang.org/x/crypto/openpgp`) is no longer recorded as accepted, since `golang.org/x/crypto`
   v0.60.0 does not have that package and no scanner reports the advisory for it.
 

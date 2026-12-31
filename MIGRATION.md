@@ -2172,6 +2172,18 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 - **Data or deployment steps**: change the type of such a column to the one that the library makes, before the new
   version is deployed. None for the other tables.
 
+### `NotDeleted` of the query builders compares with 0 on Oracle (BUG-235, behaviour)
+
+- **What changed**: `NotDeleted` of `TableSelectQueryBuilder`, `TableUpdateQueryBuilder` and `TableDeleteQueryBuilder` writes
+  `is_deleted = 0` for Oracle. The other engines do not change.
+- **Who is affected**: a service on Oracle that calls `NotDeleted`, and a test that compares the text of its condition. The
+  selects of `DXTable` do not call it.
+- **How to detect it**: `grep -rn 'NotDeleted()' --include='*.go' .` in the consumer. At run time, on Oracle 21c: `ORA-00904:
+  "FALSE": invalid identifier`.
+- **Before**: `is_deleted = false`.
+- **After**: `is_deleted = 0`. Oracle 23.26 gives the same rows as before, for a `NUMBER(1)` and for a `BOOLEAN`.
+- **Data or deployment steps**: none.
+
 ### Every filter operator refuses a column that no list names (BUG-188, behaviour)
 
 - **What changed**: in `filter_key_values`, the operators `gt`, `gte`, `lt`, `lte`, `between`, `like_any`, `is_null`, `not_null`,

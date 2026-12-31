@@ -66,10 +66,11 @@ func (tqb *TableDeleteQueryBuilder) Ne(fieldName string, value any) *TableDelete
 	return tqb
 }
 
-// NotDeleted adds is_deleted = false WHERE condition (database-aware)
+// NotDeleted adds is_deleted = false WHERE condition (database-aware):
+// is_deleted = 0 on SQL Server (BIT) and Oracle (NUMBER(1))
 func (tqb *TableDeleteQueryBuilder) NotDeleted() *TableDeleteQueryBuilder {
 	switch tqb.DbType {
-	case base.DXDatabaseTypeSQLServer:
+	case base.DXDatabaseTypeSQLServer, base.DXDatabaseTypeOracle:
 		tqb.Conditions = append(tqb.Conditions, "is_deleted = 0")
 	default:
 		tqb.Conditions = append(tqb.Conditions, "is_deleted = false")
