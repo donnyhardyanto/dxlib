@@ -215,11 +215,11 @@ that follows turns this heading into its own version heading.
   a URL with a port loses them when an `@` comes before the next white space, or, when a double quote is right before
   the URL, before its closing quote. A few kinds of password text stay: BUG_HISTORY.md, "What stays" of BUG-233.
 - **BREAKING** (behaviour, security): `DXTable.DoUpdateWithValidation`, `RequestEditWithValidation` and
-  `RequestEditByUidWithValidation` stop with an error (500 through the route handler) when `is_deleted` of the row is NULL,
-  a text or bytes, for example of a `CHAR(1)` column or a `BIT(1)` column of MariaDB. Before, such a value counted as not
-  deleted. A number, as MariaDB and Oracle give it, is now read: each number but 0 is a deleted row and gives 404.
-  Before, a number also counted as not deleted. The statement that reads the row already left out a deleted row, so this
-  is the second check (BUG-234).
+  `RequestEditByUidWithValidation` stop with an error (500 through the route handler) when `is_deleted` of the row is a
+  text or bytes: a text column (`CHAR(1)`), a `DECIMAL` of MariaDB or SQL Server, a `BIT(1)` of MariaDB. Before, such a
+  value counted as not deleted. A number, as MariaDB and Oracle give it, is now read: each number but 0 is a deleted row
+  and gives 404. Before, a number also counted as not deleted. The statement that reads the row already left out a
+  deleted row, so this is the second check (BUG-234).
 - Changed: GO-2026-5932 (`golang.org/x/crypto/openpgp`) is no longer recorded as accepted, since `golang.org/x/crypto`
   v0.60.0 does not have that package and no scanner reports the advisory for it.
 

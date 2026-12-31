@@ -15,9 +15,9 @@ Entries move here from [BUG_OUTSTANDING.md](BUG_OUTSTANDING.md) when fixed, newe
 - **Fixed**: 2026-12-31, in the commit that says `Fixes BUG-234`. `rowIsDeleted` (`tables/tables_table_update.go`) is the one
   place that reads the value: a `bool` as it is, and each number but 0 is deleted. A row without the column, or
   with NULL, a text or bytes in it, stops the update with an error that names the table, the column and the type.
-- **What it costs**: a `DXTable` whose `is_deleted` is a text or a `BIT(1)` column of MariaDB cannot use the three
-  updates with validation until the column has the type that the library makes. Before, they worked without the second
-  check.
+- **What it costs**: a `DXTable` whose `is_deleted` is a text, a `DECIMAL` of MariaDB or SQL Server, or a `BIT(1)` of
+  MariaDB cannot use the three updates with validation until the column has the type that the library makes. Before, they
+  worked without the second check.
 
 ## BUG-233: `RedactErrorText` leaves a part of a URL password that has a `/` or an `@` in it
 

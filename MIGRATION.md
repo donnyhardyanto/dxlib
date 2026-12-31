@@ -2157,13 +2157,13 @@ Everything on `main` since v1.141.0. The release that follows turns this heading
 
 - **What changed**: `DXTable.DoUpdateWithValidation`, and with it `RequestEditWithValidation` and
   `RequestEditByUidWithValidation`, reads `is_deleted` of the row as a bool or a number. Each number but 0 is a deleted
-  row and gives 404 `RECORD_NOT_FOUND`. NULL, a text, bytes and a row without the column stop the update with an error.
-  Before, each value that is not a Go `bool` counted as not deleted. The statement that reads the row has the condition
-  `is_deleted = false`, before and after.
+  row and gives 404 `RECORD_NOT_FOUND`. A text or bytes stop the update with an error. Before, each value that is not a
+  Go `bool` counted as not deleted. The statement that reads the row has the condition `is_deleted = false`, before and
+  after, so a deleted row, and a row with NULL in the column, gives 404 as before.
 - **Who is affected**: a service that calls one of the three for a `DXTable` whose `is_deleted` column is a text (for
-  example `CHAR(1)`), a `DECIMAL`, or a `BIT(1)` of MariaDB. Not affected: the types that the library makes, `BOOLEAN` on
-  PostgreSQL and MariaDB, `BIT` on SQL Server and `NUMBER(1)` on Oracle; `DoUpdate` and `RequestEdit`;
-  `DXRawTable` and `DXTableAuditOnly`.
+  example `CHAR(1)`), a `DECIMAL` of MariaDB or SQL Server, or a `BIT(1)` of MariaDB. Not affected: the types
+  that the library makes, `BOOLEAN` on PostgreSQL and MariaDB, `BIT` on SQL Server and `NUMBER(1)` on Oracle; `DoUpdate`
+  and `RequestEdit`; `DXRawTable` and `DXTableAuditOnly`.
 - **How to detect it**: `grep -rnE 'DoUpdateWithValidation|RequestEdit(ByUid)?WithValidation' --include='*.go' .` in the
   consumer, then look at the type of `is_deleted` of those tables. At run time: a 500 whose error is
   `VALUE_IS_NOT_A_BOOL_OR_A_NUMBER:TABLE=<table>:FIELD=is_deleted:TYPE=<Go type>`.
