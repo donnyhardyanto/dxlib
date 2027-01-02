@@ -27,3 +27,6 @@ go.work.sum
 
 # GoReleaser build output.
 dist/
+
+# code-gate report
+.code-gate/

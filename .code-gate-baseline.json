@@ -1,0 +1,4175 @@
+{
+  "version": 1,
+  "turned_on": "2027-01-02",
+  "deadline": "2027-01-16",
+  "entries": [
+    {
+      "rule": "G118",
+      "file": "api/api.go",
+      "symbol": "DXAPIManager.NewAPI",
+      "snippet": "ctx, cancel := context.WithCancel(am.Context)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G118",
+      "file": "api/api.go",
+      "symbol": "init",
+      "snippet": "ctx, cancel := context.WithCancel(core.RootContext)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL002",
+      "file": "api/api.go",
+      "symbol": "DXAPI.routeHandler",
+      "snippet": "auditCtx, auditCancel := context.WithTimeout(context.Background(), 15*time.Second)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "api/api.go",
+      "symbol": "DXAPI.routeHandler",
+      "snippet": "return",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api.go",
+      "symbol": "DXAPI.routeHandler",
+      "snippet": "LogExecutionTrace(requestContext, \"execute_end\", aepr.Id, p.Uri, r.Method, executeStartTime, domainErr.DomainErrorHTTPStatusCode(), domainErr.DomainErrorCode())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api.go",
+      "symbol": "GetIPAddress",
+      "snippet": "ip = r.RemoteAddr",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api.go",
+      "symbol": "endPointsByURI",
+      "snippet": "groups[i] = append(groups[i], &p)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_domain_error.go",
+      "symbol": "ErrUniqueFieldViolation.DomainErrorLogDetails",
+      "snippet": "return fmt.Sprintf(\"TABLE=%s,FIELDS=%v,VALUES=%v\", e.TableName, e.Fields, e.Values)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_domain_error.go",
+      "symbol": "ErrUniqueFieldViolation.Error",
+      "snippet": "return fmt.Sprintf(\"UNIQUE_FIELD_VIOLATION:TABLE=%s,FIELDS=%v,VALUES=%v\", e.TableName, e.Fields, e.Values)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_idempotency_test.go",
+      "symbol": "TestPreProcessRequestChecksTheIdempotencyKey",
+      "snippet": "if err == nil || !strings.Contains(err.Error(), \"IDEMPOTENCY_KEY_MISSING:Idempotency-Key\") || rec.Code != http.StatusBadRequest {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_idempotency_test.go",
+      "symbol": "TestSetEndPointIdempotencyKeyWritesTheRegisteredEndPoint",
+      "snippet": "op := item.Post",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "api/api_endpoint_request.go",
+      "symbol": "DXAPIEndPointRequest.WriteResponseAsBytes",
+      "snippet": "binary.BigEndian.PutUint64(payLoadStatusCodeAsBytes, uint64(statusCode))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "api/api_endpoint_request.go",
+      "symbol": "DXAPIEndPointRequest.WriteResponseAsBytes",
+      "snippet": "binary.BigEndian.PutUint64(payLoadStatusCodeAsBytesV3, uint64(statusCode))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "api/api_endpoint_request.go",
+      "symbol": "DXAPIEndPointRequest.WriteResponseAsBytes",
+      "snippet": "binary.BigEndian.PutUint64(payLoadStatusCodeAsBytesV4, uint64(statusCode))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "api/api_endpoint_request.go",
+      "symbol": "DXAPIEndPointRequest.WriteResponseAndLogAsError",
+      "snippet": "return",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "api/api_endpoint_request.go",
+      "symbol": "DXAPIEndPointRequest.WriteResponseAsBytes",
+      "snippet": "return",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA4006",
+      "file": "api/api_endpoint_request.go",
+      "symbol": "DXAPIEndPointRequest.WriteResponseAsBytes",
+      "snippet": "rawBodyAsBytes, err := json.Marshal(rawPayload)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "ST1008",
+      "file": "api/api_endpoint_request_array_enum_test.go",
+      "symbol": "arrayEnumPreProcess",
+      "snippet": "func arrayEnumPreProcess(t *testing.T, params []DXAPIEndPointParameter, body string) (error, *httptest.ResponseRecorder, *DXAPIEndPointRequest) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_array_enum_test.go",
+      "symbol": "TestDocumentItemsEnumIsBoundAndEnforced",
+      "snippet": "if len(sev.Enum) != 0 || sev.Items == nil || len(sev.Items.Enum) != 2 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_array_enum_test.go",
+      "symbol": "TestDocumentItemsEnumIsBoundAndEnforced",
+      "snippet": "sev, _ := mt.Schema.Properties.Get(\"severities\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_error_answer.go",
+      "symbol": "DXAPIEndPointRequest.WriteResponseAsDomainError",
+      "snippet": "domainErrWrapped := errors.Errorf(\"DOMAIN_VALIDATION:%s:%s\", domainErr.DomainErrorCode(), domainErr.DomainErrorLogDetails())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_get_parameter_value.go",
+      "symbol": "DXAPIEndPointRequest.AssignParameterNullableInt64",
+      "snippet": "(*target)[key] = nil",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_get_parameter_value.go",
+      "symbol": "DXAPIEndPointRequest.AssignParameterNullableString",
+      "snippet": "(*target)[key] = nil",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1017",
+      "file": "api/api_endpoint_request_parameter_value.go",
+      "symbol": "DXAPIEndPointRequestParameterValue.resolveValue",
+      "snippet": "if strings.Contains(s, \" \") {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_parameter_value_int64_range_test.go",
+      "symbol": "TestInt64ParameterPast2Pow53IsNotRounded",
+      "snippet": "if got := aepr.ParameterValues[\"id\"].Value; got != int64(9007199254740993) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL003",
+      "file": "api/api_endpoint_request_proxy.go",
+      "symbol": "DXAPIEndPointRequest.HTTPClientDo",
+      "snippet": "request, err = http.NewRequest(method, effectiveUrl, bytes.NewBuffer(parametersAsJSONString))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL003",
+      "file": "api/api_endpoint_request_proxy.go",
+      "symbol": "DXAPIEndPointRequest.HTTPClientDo",
+      "snippet": "request, err = http.NewRequest(method, effectiveUrl, nil)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL003",
+      "file": "api/api_endpoint_request_proxy.go",
+      "symbol": "DXAPIEndPointRequest.HTTPClientDoBodyAsJSONString",
+      "snippet": "request, err = http.NewRequest(method, effectiveUrl, bytes.NewBuffer([]byte(parametersAsJSONString)))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL005",
+      "file": "api/api_endpoint_request_proxy.go",
+      "symbol": "DXAPIEndPointRequest.HTTPClient2",
+      "snippet": "r, err := aepr.HTTPClientDo(method, url, parameters, headers)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_proxy.go",
+      "symbol": "DXAPIEndPointRequest.HTTPClientDo",
+      "snippet": "request.Header.Set(\"Content-Type\", \"application/json\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_proxy.go",
+      "symbol": "outboundErrorText",
+      "snippet": "if urlErr.Op == \"parse\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_endpoint_request_proxy.go",
+      "symbol": "outboundRequestDump",
+      "snippet": "reqURI := request.URL.RequestURI()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_error_response.go",
+      "symbol": "DXAPIEndPointRequest.logAndAnswerAPIError",
+      "snippet": "isServerFault := apiErr.StatusCode >= http.StatusInternalServerError",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_error_response.go",
+      "symbol": "DXAPIEndPointRequest.writeErrorAnswer",
+      "snippet": "status = apiErr.StatusCode",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_error_response.go",
+      "symbol": "DXAPIError.ResponseBody",
+      "snippet": "return ErrorResponseBody(e.StatusCode, e.Code, e.Operation, responseCause(e.Cause), e.Next)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_error_response.go",
+      "symbol": "dbContextLine",
+      "snippet": "return fmt.Sprintf(\"\\nDB_CONTEXT: %s table=%s data=%s\", dbCtx.DBOperation(), dbCtx.DBTableName(), dbCtx.DBMaskedDataString())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_error_response.go",
+      "symbol": "responseCause",
+      "snippet": "short := fmt.Sprintf(\"DB_%s_ERROR table=%s\", dbCtx.DBOperation(), dbCtx.DBTableName())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_error_response_test.go",
+      "symbol": "TestOmitServerErrorCauseWithholdsOnly5xx",
+      "snippet": "if strings.Contains(rec.Body.String(), \"relation\") {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_problem_details_test.go",
+      "symbol": "decodeBody",
+      "snippet": "if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_route_by_method_test.go",
+      "symbol": "TestEndPointForMethodFallsBackToTheFirst",
+      "snippet": "if got := endPointForMethod(mixed[0], method).Title; got != want {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "api/api_span_path_test.go",
+      "symbol": "apiSpanAttribute",
+      "snippet": "return a.Value.Emit()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "api/api_span_path_test.go",
+      "symbol": "apiSpanText",
+      "snippet": "fmt.Fprintln(&b, a.Key, a.Value.Emit())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/api_websocket_origin_test.go",
+      "symbol": "TestWebSocketOriginRefusalIsLoggedAndAudited",
+      "snippet": "t.Errorf(\"a 5000-character Origin was not cut short in the log: %d lines, last of %d bytes\", len(lines), len(lines[len(lines)-1]))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "api/field_format_check.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/errors\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/get_ip_address_test.go",
+      "symbol": "TestGetIPAddressWouldHaveFailedBeforeTheFix",
+      "snippet": "r.Header.Set(\"X-Proxy-Client-IP\", \"203.0.113.9\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_annotations_test.go",
+      "symbol": "TestOpenAPIBindDropsAnnotationsBelowParameters",
+      "snippet": "if mt.Schema.Title != \"Body\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_annotations_test.go",
+      "symbol": "TestOpenAPIBindDropsAnnotationsBelowParameters",
+      "snippet": "mt, _ := doc.Paths.values[\"/x\"].Post.RequestBody.Content.Get(\"application/json\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_annotations_test.go",
+      "symbol": "TestOpenAPIReadsAnnotations",
+      "snippet": "if n.Default == nil || *n.Default != int64(10) || n.ReadOnly || !n.WriteOnly {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_annotations_test.go",
+      "symbol": "TestOpenAPIReadsAnnotations",
+      "snippet": "if s.Title != \"Code\" || s.Default == nil || *s.Default != \"abc\" || !s.ReadOnly || s.WriteOnly {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_annotations_test.go",
+      "symbol": "TestOpenAPIRoundTripOverAnnotations",
+      "snippet": "got := b.FindEndPointByURI(\"/cmdAnnotations\").Parameters",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "DXAPI.BindOpenAPI",
+      "snippet": "ep, pathParams, err := openAPIEndPointFromOperation(a, path, methods[i], op, h, resolver, pointer)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "DXAPI.BindOpenAPI",
+      "snippet": "if h.ws != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "DXAPI.BindOpenAPI",
+      "snippet": "if h.ws == nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "DXAPI.BindOpenAPI",
+      "snippet": "if state.handlers[id].count > 1 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "openAPIEndPointFromOperation",
+      "snippet": "OnExecute: h.onExecute,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "openAPIEndPointFromOperation",
+      "snippet": "if mt.Schema == nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "openAPIParametersFromObjectSchema",
+      "snippet": "return nil, errors.Errorf(\"OPENAPI_BODY_SCHEMA_MUST_BE_AN_OBJECT:%s:GOT_%s\", pointer, resolved.Type.Primary())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "openAPIResponsePossibilities",
+      "snippet": "name := resp.Name",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "openAPIResponsePossibilities",
+      "snippet": "params, err := openAPIParametersFromObjectSchema(mt.Schema, r, rPointer+\"/content/\"+openAPIPointerEscape(mediaType)+\"/schema\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bind.go",
+      "symbol": "openAPIResponsePossibilities",
+      "snippet": "rp.Headers[h] = header.Description",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bounds_test.go",
+      "symbol": "TestOpenAPIReadsBounds",
+      "snippet": "if *a.MinItems != 1 || *a.MaxItems != 3 || !a.UniqueItems {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bounds_test.go",
+      "symbol": "TestOpenAPIReadsBounds",
+      "snippet": "if *b.MaxItems != math.MaxInt64 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bounds_test.go",
+      "symbol": "TestOpenAPIReadsBounds",
+      "snippet": "if *n.Minimum != 1.5 || *n.ExclusiveMinimum != 1 || *n.Maximum != 9 || *n.ExclusiveMaximum != 10 || *n.MultipleOf != 0.5 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_bounds_test.go",
+      "symbol": "TestOpenAPIReadsBounds",
+      "snippet": "if *s.MinLength != 2 || *s.MaxLength != 8 || s.Pattern != \"^[a-z]+$\" || *s.Const != \"abc\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_document.go",
+      "symbol": "DXOpenAPIPathItem.Operations",
+      "snippet": "if op := *p.operation(m.method); op != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_document.go",
+      "symbol": "DXOpenAPIPathItem.operation",
+      "snippet": "return &p.Get",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_emit.go",
+      "symbol": "DXAPI.OpenAPIDocument",
+      "snippet": "ep := &a.EndPoints[i]",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_middlewares_test.go",
+      "symbol": "openAPIMiddlewaresOf",
+      "snippet": "parent := openAPIProbe(t, m, path[:len(path)-1]...).(map[string]any)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "api/openapi_read.go",
+      "symbol": "ReadOpenAPIFile",
+      "snippet": "data, err := os.ReadFile(path)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIFields",
+      "snippet": "return errors.Errorf(\"OPENAPI_WRONG_TYPE:%s:EXPECTED_object:GOT_%s\", openAPIAt(pointer, n), n.kind)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIReadPathItem",
+      "snippet": "if n.kind == openAPINodeObject {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIReadResponses",
+      "snippet": "if hn.kind == openAPINodeObject && hn.field(\"$ref\") != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIReadResponses",
+      "snippet": "if rn.kind == openAPINodeObject && rn.field(\"$ref\") != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIReadSchema",
+      "snippet": "if n.kind == openAPINodeBool {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIReadSecurityRequirements",
+      "snippet": "if len(scopes.items) != 0 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIReadSecurityRequirements",
+      "snippet": "if scopes.kind != openAPINodeArray {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIReadSecurityScheme",
+      "snippet": "if n.kind != openAPINodeObject {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIValidator.operationRequestBody",
+      "snippet": "if mt.Schema != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIValidator.operationResponses",
+      "snippet": "if h.Schema != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIValidator.operationResponses",
+      "snippet": "if mt.Schema == nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIValidator.operationResponses",
+      "snippet": "if r.Headers != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIValidator.schema",
+      "snippet": "if s.Ref != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read.go",
+      "symbol": "openAPIWrongType",
+      "snippet": "return errors.Errorf(\"OPENAPI_WRONG_TYPE:%s:EXPECTED_%s:GOT_%s\", openAPIAt(pointer, n), expected, n.kind)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read_test.go",
+      "symbol": "TestOpenAPIReadsYAML",
+      "snippet": "id, _ := mt.Schema.Properties.Get(\"id\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read_test.go",
+      "symbol": "TestOpenAPIReadsYAML",
+      "snippet": "if !a.Type.Nullable() || a.Type.Primary() != \"string\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read_test.go",
+      "symbol": "TestOpenAPIReadsYAML",
+      "snippet": "if child.Ref != \"#/components/schemas/Child\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read_test.go",
+      "symbol": "TestOpenAPIReadsYAML",
+      "snippet": "if id.Type.Primary() != \"integer\" || id.Format != \"int64\" || id.Minimum == nil || *id.Minimum != 1 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_read_test.go",
+      "symbol": "TestOpenAPIReadsYAML",
+      "snippet": "op := item.Post",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_roundtrip_test.go",
+      "symbol": "TestOpenAPIRoundTripOverEveryType",
+      "snippet": "if everything.Post.EndPointType != \"EndPointTypeHTTPEndToEndEncryptionV4\" || everything.Post.MaxContentLength != 1<<20 || everything.Post.RateLimitGroup != \"heavy\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_roundtrip_test.go",
+      "symbol": "TestOpenAPIRoundTripOverEveryType",
+      "snippet": "if got := item.Get.Parameters[0].Schema.DXLibType; got != \"int64p\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_roundtrip_test.go",
+      "symbol": "TestOpenAPIRoundTripOverEveryType",
+      "snippet": "if mt.Schema.Properties.Len() != len(openAPITypeTable) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_roundtrip_test.go",
+      "symbol": "TestOpenAPIRoundTripOverEveryType",
+      "snippet": "if s.DXLibType == \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "api/openapi_types.go",
+      "symbol": "openAPISchemaResolver.resolve",
+      "snippet": "if s.Ref == \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/api\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/configuration\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/core\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/log\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/redis\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/task\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "utilsHttpClient \"github.com/donnyhardyanto/dxlib/utils/http/client\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "app/app.go",
+      "symbol": "DXApp.SetupNewRelicApplication",
+      "snippet": "return",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "callback *DXAppArgCommandFunc",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "callback *DXAppArgOptionFunc",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "command string",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "name string",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "app/app.go",
+      "symbol": "<none>",
+      "snippet": "option string",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G301",
+      "file": "app/openapi_dump.go",
+      "symbol": "writeDumpDocuments",
+      "snippet": "if err := os.MkdirAll(dir, 0o755); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G306",
+      "file": "app/openapi_dump.go",
+      "symbol": "writeDumpDocuments",
+      "snippet": "if err := os.WriteFile(path, d.bytes, 0o644); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G703",
+      "file": "app/openapi_dump.go",
+      "symbol": "writeDumpDocuments",
+      "snippet": "if err := os.MkdirAll(dir, 0o755); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G703",
+      "file": "app/openapi_dump.go",
+      "symbol": "writeDumpDocuments",
+      "snippet": "if err := os.WriteFile(path, d.bytes, 0o644); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "app/openapi_dump.go",
+      "symbol": "writeDumpDocuments",
+      "snippet": "documents = append(documents, dumpDocument{nameId + OpenAPIDumpFileSuffix, b, fmt.Sprintf(\"%d endpoints\", len(api.Manager.APIs[nameId].EndPoints))})",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL067",
+      "file": "auth/oidc/fixture_test.go",
+      "symbol": "<none>",
+      "snippet": "alg string",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "auth/oidc/fixture_test.go",
+      "symbol": "fixtureIssuer.jwks",
+      "snippet": "keys = append(keys, map[string]string{\"kty\": \"EC\", \"kid\": kid, \"crv\": \"P-256\", \"x\": b64(pt[1:33]), \"y\": b64(pt[33:])})",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL067",
+      "file": "auth/oidc/jwks.go",
+      "symbol": "<none>",
+      "snippet": "fetches int // how many fetches were made, for tests and diagnostics",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G204",
+      "file": "auth/oidc/native.go",
+      "symbol": "DefaultBrowserOpener",
+      "snippet": "cmd = exec.CommandContext(ctx, \"open\", u.String())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G204",
+      "file": "auth/oidc/native.go",
+      "symbol": "DefaultBrowserOpener",
+      "snippet": "cmd = exec.CommandContext(ctx, \"rundll32\", \"url.dll,FileProtocolHandler\", u.String())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G204",
+      "file": "auth/oidc/native.go",
+      "symbol": "DefaultBrowserOpener",
+      "snippet": "cmd = exec.CommandContext(ctx, \"xdg-open\", u.String())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL002",
+      "file": "auth/oidc/native.go",
+      "symbol": "Client.SignInNative",
+      "snippet": "shutdownCtx, stop := context.WithTimeout(context.Background(), 2*time.Second)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G101",
+      "file": "auth/oidc/oidc.go",
+      "symbol": "<none>",
+      "snippet": "ReasonTokenMalformed Reason = \"TOKEN_MALFORMED\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "auth/oidc/oidc_test.go",
+      "symbol": "TestCallbackChecksStateBeforeError",
+      "snippet": "_, err = c.HandleCallback(ctx, url.Values{\"state\": {ar.State}, \"error\": {\"access_denied\"}}, ar)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "auth/oidc/oidc_test.go",
+      "symbol": "TestClientSecretPostAndMissingSecret",
+      "snippet": "_, err := c2.HandleCallback(context.Background(), mustQuery(t, f.authorize(ar.URL, \"alice\")), ar)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "auth/oidc/oidc_test.go",
+      "symbol": "TestFailuresCarryNoSecrets",
+      "snippet": "back := mustQuery(t, f.authorize(ar.URL, \"alice\"))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "auth/oidc/oidc_test.go",
+      "symbol": "TestPKCEWrongVerifierIsRefused",
+      "snippet": "_, err := c.Exchange(ctx, back.Get(\"code\"), other.CodeVerifier, ar.RedirectURL, ar.Nonce)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "auth/oidc/oidc_test.go",
+      "symbol": "TestPKCEWrongVerifierIsRefused",
+      "snippet": "back := mustQuery(t, f.authorize(ar.URL, \"alice\"))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "core/core.go",
+      "symbol": "<none>",
+      "snippet": "dxlibOs \"github.com/donnyhardyanto/dxlib/utils/os\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/audit_manager_errors_test.go",
+      "symbol": "TestCheckDatabaseErrorKeepsTheDriverError",
+      "snippet": "if !errors.As(err, &pgErr) || pgErr.Code != \"23505\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "databases/database.go",
+      "symbol": "DXDatabase.connect",
+      "snippet": "poolConfig.MaxConns = int32(d.PoolMaxOpenConns)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "databases/database.go",
+      "symbol": "DXDatabase.connect",
+      "snippet": "poolConfig.MinConns = int32(d.PoolMaxIdleConns)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/database.go",
+      "symbol": "DXDatabase.CheckIsErrorBecauseDbNotExist",
+      "snippet": "return pgErr.Code == \"3D000\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/database.go",
+      "symbol": "DXDatabase.Connect",
+      "snippet": "_, err, _ = d.connecting.Do(\"\", func() (any, error) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/database.go",
+      "symbol": "DXDatabase.ExecuteFile",
+      "snippet": "_, err = sqlFile.Exec(d.Connection.DB)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL009",
+      "file": "databases/database_insert.go",
+      "symbol": "DXDatabase.Insert",
+      "snippet": "if err.Error() != \"ERROR_DB_NOT_CONNECTED\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_insert.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/databases/db\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_insert.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/log\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_insert.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/utils\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_script.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/log\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_tx_delete.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/databases/db\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_tx_delete.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/utils\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_tx_insert.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/databases/db\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_tx_insert.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/utils\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_tx_update.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/databases/db\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "databases/database_tx_update.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/utils\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "databases/db/insert.go",
+      "symbol": "SQLPartInsertFieldNamesFieldValues",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/db/normalize_test.go",
+      "symbol": "<none>",
+      "snippet": "// bytesEqual compares two values for identical dynamic type and content,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "databases/db/otel_span_test.go",
+      "symbol": "spanAttribute",
+      "snippet": "return a.Value.Emit()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "databases/db/otel_span_test.go",
+      "symbol": "spanText",
+      "snippet": "fmt.Fprintln(&b, a.Key, a.Value.Emit())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "databases/db/otel_statement_test.go",
+      "symbol": "TestDbOtelStartOfALongStatement",
+      "snippet": "attributes[string(a.Key)] = a.Value.Emit()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL009",
+      "file": "databases/db/otel_status.go",
+      "symbol": "dbOtelErrorReason",
+      "snippet": "if cause.Error() == dbOtelDatabaseClosed {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/db/otel_status.go",
+      "symbol": "dbOtelErrorReason",
+      "snippet": "return dbOtelServerError(\"PostgreSQL error\", pgErr.Code)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/db/otel_status.go",
+      "symbol": "dbOtelErrorReason",
+      "snippet": "return dbOtelServerError(fmt.Sprintf(\"MariaDB error %d\", mariaDBErr.Number), string(mariaDBErr.SQLState[:]))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/db/otel_status.go",
+      "symbol": "dbOtelErrorReason",
+      "snippet": "return dbOtelServerError(fmt.Sprintf(\"Oracle error ORA-%05d\", oracleErr.ErrCode), \"\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/db/query/builder/select_query_builder.go",
+      "symbol": "SelectQueryBuilder.AndWithParam",
+      "snippet": "qb.Args[paramName] = paramValue",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1009",
+      "file": "databases/db/select.go",
+      "symbol": "SQLPartConstructSelect",
+      "snippet": "if groupByFields != nil && len(groupByFields) > 0 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1031",
+      "file": "databases/db/select.go",
+      "symbol": "baseSelect",
+      "snippet": "if groupByFields != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1031",
+      "file": "databases/db/select.go",
+      "symbol": "baseTxSelect",
+      "snippet": "if groupByFields != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1009",
+      "file": "databases/db/utils.go",
+      "symbol": "DBDriverGenerateLimitOffsetClause",
+      "snippet": "if orderbyFieldNameDirections == nil || len(orderbyFieldNameDirections) == 0 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "databases/db/utils.go",
+      "symbol": "DbDriverConvertValueTypeToDBCompatible",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "databases/export/export.go",
+      "symbol": "exportToCSV",
+      "snippet": "os.Remove(opts.FilePath)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "databases/export/export.go",
+      "symbol": "exportToXLS",
+      "snippet": "os.Remove(opts.FilePath)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G301",
+      "file": "databases/export/export.go",
+      "symbol": "ExportQueryResults",
+      "snippet": "if err := os.MkdirAll(dir, 0755); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "databases/export/export.go",
+      "symbol": "<none>",
+      "snippet": "var createExportFile = func(name string) (io.WriteCloser, error) { return os.Create(name) }",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.catalogueTable",
+      "snippet": "case f.IsUnique:",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.catalogueTable",
+      "snippet": "expr := f.GeneratedExpression",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.catalogueTable",
+      "snippet": "if e, ok := f.GeneratedExpressionByDBType[base.DXDatabaseTypePostgreSQL]; ok && e != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.catalogueTable",
+      "snippet": "if f.IsGenerated {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.catalogueTable",
+      "snippet": "if f.References != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.catalogueTable",
+      "snippet": "if s := t.getDefaultValueForDBType(*f, base.DXDatabaseTypePostgreSQL); s != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.catalogueTable",
+      "snippet": "notNull := f.IsNotNull || f.IsPrimaryKey || def != nil && strings.HasPrefix(*def, \"nextval(\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_catalogue.go",
+      "symbol": "ModelDBTable.postgresDeclaredType",
+      "snippet": "if f.Type.TypeByDatabaseType != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_index.go",
+      "symbol": "<none>",
+      "snippet": "// NewDBIndexForMaterializedView creates a new index for a materialized view",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_index.go",
+      "symbol": "<none>",
+      "snippet": "// NewDBIndexForTable creates a new index for a table",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_oracle_crypto.go",
+      "symbol": "ModelDBTable.EncryptOraclePlainRows",
+      "snippet": "if f.DecryptedFieldName != \"\" && f.EncryptionKeyValue != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_oracle_crypto.go",
+      "symbol": "ModelDBTable.EncryptOraclePlainRows",
+      "snippet": "source: f.EncryptionKeySource,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_oracle_crypto.go",
+      "symbol": "keySettingForError",
+      "snippet": "if f.EncryptionKeySource == ModelDBKeySourceRaw {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildInsertData",
+      "snippet": "func (t *ModelDBTable) buildInsertData(dbType base.DXDatabaseType, data utils.JSON) (columns string, values string, args []any, err error) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildUpdateData",
+      "snippet": "func (t *ModelDBTable) buildUpdateData(dbType base.DXDatabaseType, data utils.JSON) (setClause string, args []any, err error) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.updateStatement",
+      "snippet": "func (t *ModelDBTable) updateStatement(dbType base.DXDatabaseType, data utils.JSON, where string, whereArgs ...any) (string, []any, error) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.CreateDDL",
+      "snippet": "colDef := t.fieldToDDL(fieldName, *field, dbType)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.CreateDDL",
+      "snippet": "if field.IsUnique && !field.IsPrimaryKey && !field.IsNotNull {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildInsert",
+      "snippet": "expr, err := t.encryptExpression(dbType, bound, fieldName, field.EncryptionKeySource, field.EncryptionKeyValue, val)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildInsert",
+      "snippet": "expr, err := t.hashExpression(dbType, bound, fieldName, field.HashSaltKeySource, field.HashSaltKeyValue, val)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildInsert",
+      "snippet": "if field.DecryptedFieldName != \"\" && field.EncryptionKeyValue != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildInsert",
+      "snippet": "if field.HashFieldName != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildInsert",
+      "snippet": "if field.IsGenerated {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildUpdate",
+      "snippet": "expr, err := t.encryptExpression(dbType, bound, fieldName, field.EncryptionKeySource, field.EncryptionKeyValue, val)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildUpdate",
+      "snippet": "expr, err := t.hashExpression(dbType, bound, fieldName, field.HashSaltKeySource, field.HashSaltKeyValue, val)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildUpdate",
+      "snippet": "if field.DecryptedFieldName != \"\" && field.EncryptionKeyValue != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildUpdate",
+      "snippet": "if field.HashFieldName != \"\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.buildUpdate",
+      "snippet": "if field.IsGenerated {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "databases/models/database_model_table.go",
+      "symbol": "ModelDBTable.validateFieldValue",
+      "snippet": "switch field.Type.GoType {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_trigger.go",
+      "symbol": "<none>",
+      "snippet": "// DBTriggerScope represents the trigger scope",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_view.go",
+      "symbol": "<none>",
+      "snippet": "// DBViewColumn represents a column in the SELECT clause",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_view.go",
+      "symbol": "<none>",
+      "snippet": "// DBViewRef represents a reference to a view or table by name (for use in FROM/JOIN)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_view.go",
+      "symbol": "<none>",
+      "snippet": "// NewDBView creates a new databases view and registers it with the schema",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_view.go",
+      "symbol": "<none>",
+      "snippet": "// NewDBViewRawSQL creates a databases view with raw SQL definition",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_view.go",
+      "symbol": "<none>",
+      "snippet": "// NewDBViewRef creates a new view reference using schema pointer and name string",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_view.go",
+      "symbol": "<none>",
+      "snippet": "// NewDBViewRefFromTable creates a view reference from an existing ModelDBTable",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL062",
+      "file": "databases/models/database_model_view.go",
+      "symbol": "<none>",
+      "snippet": "// NewDBViewRefFromView creates a view reference from an existing ModelDBView",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "databases/sqlfile/sqlfile.go",
+      "symbol": "saveTx",
+      "snippet": "tx.Rollback()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "databases/sqlfile/sqlfile.go",
+      "symbol": "load",
+      "snippet": "content, err := os.ReadFile(path)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL067",
+      "file": "databases/sqlfile/sqlfile.go",
+      "symbol": "<none>",
+      "snippet": "files []string",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1002",
+      "file": "databases/utils/utils.go",
+      "symbol": "PrepareArrayArgs",
+      "snippet": "if v.(bool) == true {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "databases/utils/utils.go",
+      "symbol": "PrepareArrayArgs",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "Frame.Format",
+      "snippet": "io.WriteString(s, \":\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "Frame.Format",
+      "snippet": "io.WriteString(s, \"\\n\\t\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "Frame.Format",
+      "snippet": "io.WriteString(s, \"unknown\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "Frame.Format",
+      "snippet": "io.WriteString(s, file)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "Frame.Format",
+      "snippet": "io.WriteString(s, fmt.Sprintf(\"%d\", line))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "Frame.Format",
+      "snippet": "io.WriteString(s, fn.Name())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "StackTrace.Format",
+      "snippet": "io.WriteString(s, \"\\n\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "StackTrace.formatSlice",
+      "snippet": "io.WriteString(s, \" \")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "StackTrace.formatSlice",
+      "snippet": "io.WriteString(s, \"[\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "StackTrace.formatSlice",
+      "snippet": "io.WriteString(s, \"]\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "stackError.Format",
+      "snippet": "io.WriteString(s, e.Error())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "withMessage.Format",
+      "snippet": "io.WriteString(s, w.Error())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "errors/errors.go",
+      "symbol": "withMessage.Format",
+      "snippet": "io.WriteString(s, w.msg)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "errors/errors.go",
+      "symbol": "captureStackTrace",
+      "snippet": "func captureStackTrace(skip int) StackTrace {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "errors/errors_test.go",
+      "symbol": "TestAs",
+      "snippet": "if target.Code != 42 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "examples/db_testing/src/cmd/test1/main.go",
+      "symbol": "doOnAfterConfigurationStartAll",
+      "snippet": "_ = utils.DropDatabase(dbP2System.Connection, dbP2.DatabaseName)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "examples/db_testing/src/cmd/test1/main.go",
+      "symbol": "doOnAfterConfigurationStartAll",
+      "snippet": "_ = utils.DropDatabase(dbP3System.Connection, dbP3.DatabaseName)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "examples/db_testing/src/cmd/test1/main.go",
+      "symbol": "doOnAfterConfigurationStartAll",
+      "snippet": "_ = utils.DropDatabase(dbSystem.Connection, dbP1.DatabaseName)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "examples/db_testing/src/cmd/test1/main.go",
+      "symbol": "doOnAfterConfigurationStartAll",
+      "snippet": "log.Log.Errorf(err, \"Failed to connect to databases %s: %s\", dbP1.DatabaseName, err.Error())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "examples/db_testing/src/cmd/test1/main.go",
+      "symbol": "doOnAfterConfigurationStartAll",
+      "snippet": "log.Log.Errorf(err, \"Failed to connect to databases %s: %s\", dbP2.DatabaseName, err.Error())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "examples/db_testing/src/cmd/test1/main.go",
+      "symbol": "doOnAfterConfigurationStartAll",
+      "snippet": "log.Log.Errorf(err, \"Failed to connect to databases %s: %s\", dbP3.DatabaseName, err.Error())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "examples/db_testing/src/cmd/test1/main.go",
+      "symbol": "testTableFunction",
+      "snippet": "table1 := tables.NewDXTableSimple(db.NameId, \"test1.test1_table\", \"test1.test1_table\", \"test1.test1_table\",",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SQL002",
+      "file": "examples/db_testing/src/sql/oracle/test1-ddl-2.sql",
+      "symbol": "<none>",
+      "snippet": "SELECT t2.*,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SQL002",
+      "file": "examples/db_testing/src/sql/postgresql/test1-ddl.sql",
+      "symbol": "<none>",
+      "snippet": "select t2.*,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SQL002",
+      "file": "examples/db_testing/src/sql/sqlserver/test1-ddl.sql",
+      "symbol": "<none>",
+      "snippet": "SELECT t2.*,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "internal/xlsxtest/xlsxtest.go",
+      "symbol": "Read",
+      "snippet": "rc.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/complexity/useArrowFunction",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "(function (dxlib) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/complexity/useLiteralKeys",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "headers['Authorization'] = `Bearer ${client.sessionKey}`;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let b = t.marshalBinary();",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let bodyAsString = JSON.stringify(jsonRequestData);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let buffer = new ArrayBuffer(bufferLength);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let bufferLength = 4 + this.Value.length;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let data = this.Value;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let dataArray = new DataView(data.buffer);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let dataView = new DataView(buffer);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let e = new LV(v);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let headers = {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let l = dataArray.getInt32(0, false);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let l = dataArray.getInt32(i, false);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let lvAsBytesArray = [];",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let num = Number(byte);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let r = [];",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let r = new Uint8Array(totalLength);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let response = await fetch(client.APIAddress + url, {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let response = await http.post(client.APIAddress + url, fileContent, {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let s = hex.substring(i, i + 2);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let statusCode = response.status;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let t = element;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let t = toUint8Array(value);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let thisAsBytes = new Uint8Array(buffer);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let v = new Uint8Array(data.slice(4, 4 + l));",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "let v = this.Value.subarray(i, j);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/suspicious/noRedundantUseStrict",
+      "file": "js/browser/dxlib-browser.js",
+      "symbol": "<none>",
+      "snippet": "'use strict';",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/complexity/useArrowFunction",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "(function (dxlib) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/complexity/useLiteralKeys",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "headers['Authorization'] = `Bearer ${client.sessionKey}`;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let b = element.marshalBinary();",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let bodyAsString = JSON.stringify(jsonRequestData);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let buffer = new ArrayBuffer(bufferLength);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let bufferLength = 4 + this.Value.length;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let data = this.Value;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let dataArray = new DataView(data.buffer);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let dataView = new DataView(buffer);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let e = new LV(v);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let headers = {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let l = dataArray.getInt32(0, false);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let l = dataArray.getInt32(i, false);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let lvAsBytesArray = [];",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let num = Number(byte);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let out = [];",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let point = str.codePointAt(i);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let r = [];",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let r = new Uint8Array(totalLength);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let response = await fetch(client.APIAddress + url, {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let response = await http.post(client.APIAddress + url, fileContent, {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let s = hex.substring(i, i + 2);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let statusCode = response.status;",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let t = toUint8Array(value);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let thisAsBytes = new Uint8Array(buffer);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let v = new Uint8Array(data.slice(4, 4 + l));",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/style/useConst",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "let v = this.Value.subarray(i, j);",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "lint/suspicious/noRedundantUseStrict",
+      "file": "js/k6/dxlib-k6.js",
+      "symbol": "<none>",
+      "snippet": "'use strict';",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "log/log.go",
+      "symbol": "DXLog.LogText",
+      "snippet": "slog.String(\"prefix\", l.Prefix),",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G301",
+      "file": "log/log_file.go",
+      "symbol": "SetFileLogger",
+      "snippet": "if err := os.MkdirAll(directory, 0755); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G301",
+      "file": "log/log_file.go",
+      "symbol": "SetJSONLFileLogger",
+      "snippet": "if err := os.MkdirAll(directory, 0755); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G302",
+      "file": "log/log_file.go",
+      "symbol": "SetFileLogger",
+      "snippet": "f, err := os.OpenFile(filepath.Join(directory, filename), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G302",
+      "file": "log/log_file.go",
+      "symbol": "SetJSONLFileLogger",
+      "snippet": "f, err := os.OpenFile(filepath.Join(directory, filename), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "log/log_file.go",
+      "symbol": "SetFileLogger",
+      "snippet": "f, err := os.OpenFile(filepath.Join(directory, filename), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "log/log_file.go",
+      "symbol": "SetJSONLFileLogger",
+      "snippet": "f, err := os.OpenFile(filepath.Join(directory, filename), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "login_system/login_system.go",
+      "symbol": "LoginSystem.redisOnlyInstanceUpdateSessionData",
+      "snippet": "sessionData[k] = v",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "login_system/login_system.go",
+      "symbol": "LoginSystem.redisWithDBInstanceUpdateSessionData",
+      "snippet": "sessionData[k] = v",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "login_system/login_system.go",
+      "symbol": "LoginSystem.txFireUnregister",
+      "snippet": "rowsAffected, _ := result.RowsAffected()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "messaging/fcm/fcm.go",
+      "symbol": "FirebaseAppManager.build",
+      "snippet": "clientOptions := append([]option.ClientOption{option.WithCredentialsJSON(serviceAccountJSON)}, opts...)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "messaging/fcm/fcm_test.go",
+      "symbol": "send",
+      "snippet": "if _, err := sa.Client.Send(context.Background(), &messaging.Message{Token: \"device-token\", Notification: &messaging.Notification{Title: \"t\", Body: \"b\"}}); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA4006",
+      "file": "object_storage/object_storage.go",
+      "symbol": "DXObjectStorage.ApplyFromConfiguration",
+      "snippet": "r.BasePath, ok = ObjectStorageConfiguration[\"base_path\"].(string)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA4006",
+      "file": "object_storage/object_storage.go",
+      "symbol": "DXObjectStorage.ApplyFromConfiguration",
+      "snippet": "r.UseSSL, ok = ObjectStorageConfiguration[\"use_ssl\"].(bool)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "object_storage/object_storage.go",
+      "symbol": "DXObjectStorage.SendStreamObject",
+      "snippet": "if s3Err.Code == \"NoSuchKey\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "object_storage/object_storage.go",
+      "symbol": "DXObjectStorage.UploadStream",
+      "snippet": "return nil, log.Log.ErrorAndCreateErrorf(\"OBJECT_STORAGE_ERROR: %s - %s, HTTP %d, Bucket:%s, FullPathObjectName:%s\", err2.Code, err2.Message, err2.StatusCode, r.BucketName, fullPathObjectName)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "object_storage/s3client.go",
+      "symbol": "S3Client.PutObject",
+      "snippet": "partSize := int64(opts.PartSize)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "object_storage/s3client.go",
+      "symbol": "S3Client.PutObject",
+      "snippet": "partSize = int64(UnknownSizePartSizeBytes)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "object_storage/s3client.go",
+      "symbol": "S3Client.BucketExists",
+      "snippet": "if errors.As(err, &er) && er.StatusCode == http.StatusNotFound {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL067",
+      "file": "object_storage/s3client_test.go",
+      "symbol": "<none>",
+      "snippet": "requests []string",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "object_storage/s3client_test.go",
+      "symbol": "TestTracingNames",
+      "snippet": "got[string(a.Key)] = a.Value.Emit()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "object_storage/s3client_test.go",
+      "symbol": "TestBucketExistsAndErrors",
+      "snippet": "if !errors.As(err, &er) || er.Code != \"NoSuchKey\" || er.StatusCode != 404 || !strings.Contains(err.Error(), \"NoSuchKey\") {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "object_storage/s3client_test.go",
+      "symbol": "TestPutObjectAbortsAFailedMultipartUpload",
+      "snippet": "if err == nil || !errors.As(err, &er) || er.Code != \"InternalError\" || er.StatusCode != 500 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "object_storage/s3client_test.go",
+      "symbol": "memS3.ServeHTTP",
+      "snippet": "m.uploads[q.Get(\"uploadId\")][n] = body",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "object_storage/span_status.go",
+      "symbol": "spanErrorReason",
+      "snippet": "text := fmt.Sprintf(\"S3 %s: HTTP %d\", s3Err.Operation, s3Err.StatusCode)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "object_storage/span_status_test.go",
+      "symbol": "spanText",
+      "snippet": "fmt.Fprintln(&b, a.Key, a.Value.Emit())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "otel/otel_test.go",
+      "symbol": "stopWithOneSpanAndOneMetric",
+      "snippet": "HTTPRequestCount.Add(ctx, 1)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G402",
+      "file": "redis/redis.go",
+      "symbol": "DXRedis.effectiveTLSConfig",
+      "snippet": "c.MaxVersion = tls.VersionTLS12",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "redis/redis.go",
+      "symbol": "DXRedis.tlsSummary",
+      "snippet": "return \"tls=on (tls.Config set directly, server-name=\" + orURLHost(c.ServerName) + \", insecure-skip-verify=\" + boolWord(c.InsecureSkipVerify) + \", min-version=\" + tls.VersionName(c.MinVersion) + \")\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "redis/span_status.go",
+      "symbol": "DXRedis.spanErrorReason",
+      "snippet": "return spanServerErrorReason(serverErr.Error())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "redis/span_status_test.go",
+      "symbol": "spanText",
+      "snippet": "fmt.Fprintln(&b, a.Key, a.Value.Emit())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "secure_memory/secure_memory_limit_test.go",
+      "symbol": "limitTo",
+      "snippet": "for locked < pages && syscall.Mlock(filler[locked*size:(locked+1)*size]) == nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "secure_memory/secure_memory_limit_test.go",
+      "symbol": "memguardWaits",
+      "snippet": "enclave := Manager.Memories[\"enclave\"].Enclave",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "secure_memory/secure_memory_use_test.go",
+      "symbol": "TestGetOfAnEnclavePurgedAfterTheOpen",
+      "snippet": "opened, err := m.Memories[\"enclave\"].Enclave.Open()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "secure_memory/secure_memory_use_test.go",
+      "symbol": "TestOwnBufferOfAPurgedBuffer",
+      "snippet": "own, err := ownBuffer(\"buffer\", m.Memories[\"buffer\"].LockedBuffer)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "secure_memory/secure_memory_use_test.go",
+      "symbol": "TestUseDoesNotLockTheManagerForItsBuffer",
+      "snippet": "stored := m.Memories[\"buffer\"].LockedBuffer",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "state_diagram/state_diagram.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/errors\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "state_diagram/state_diagram.go",
+      "symbol": "test",
+      "snippet": "func test() {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G602",
+      "file": "tables/query_builder/tables_select_query_builder.go",
+      "symbol": "TableSelectQueryBuilder.OrEq",
+      "snippet": "paramName := bindParam(tqb.Args, fmt.Sprintf(\"or_%s_%d\", fieldName, i/2), fieldValuePairs[i+1])",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "tables/tables.go",
+      "symbol": "PagingResult.ToResponseJSON",
+      "snippet": "\"rows\": pr.Rows,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_auto_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/databases/db\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_auto_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/errors\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_auto_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/log\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_auto_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/utils\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1031",
+      "file": "tables/tables_encrypted_select.go",
+      "symbol": "executeEncryptedSelect",
+      "snippet": "if orderBy != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "tables/tables_list_request_error_test.go",
+      "symbol": "TestAWrongListRequestHasTheStatusOfTheClient",
+      "snippet": "if !errors.As(err, &refused) || refused.StatusCode != http.StatusUnprocessableEntity || refused.Code != \"LIST_REQUEST_NOT_ACCEPTED\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "tables/tables_raw_table.go",
+      "symbol": "DXRawTable.DoRequestSearchPagingList",
+      "snippet": "result.Rows, err = onResultList(aepr, result.Rows)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_raw_table_direct_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/databases/db\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_raw_table_direct_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/errors\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_raw_table_direct_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/log\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_raw_table_direct_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/utils\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_table_direct_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/databases/db\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_table_direct_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/log\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "tables/tables_table_direct_select.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/utils\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1016",
+      "file": "tables/tables_table_insert_test.go",
+      "symbol": "failingConnector.Connect",
+      "snippet": "return failingConn{c.err}, nil",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "tables/tables_unique_encrypted_test.go",
+      "symbol": "TestAUniqueGroupFindsTheValueOfAnEncryptedColumn",
+      "snippet": "fields := slices.Sorted(slices.Values(unique.Fields))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "tables/tables_write_refused_test.go",
+      "symbol": "TestAWriteRefusedByTheDatabaseHasTheStatusOfTheClient",
+      "snippet": "t.Errorf(\"%s, %s: status %d for a fault of the server\", name, c.code, refused.DomainErrorHTTPStatusCode())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "tables/tables_write_refused_test.go",
+      "symbol": "TestTheUniqueFieldAnswerKeepsItsFields",
+      "snippet": "if !errors.As(err, &domain) || domain.DomainErrorCode() != \"UNIQUE_FIELD_VIOLATION\" {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "tables/tables_write_refused_test.go",
+      "symbol": "TestTheUniqueFieldAnswerKeepsItsFields",
+      "snippet": "if !errors.As(err, &unique) || !slices.Equal(unique.Fields, []string{\"name\"}) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "task/task.go",
+      "symbol": "DXTaskManager.StartAll",
+      "snippet": "v.StartShutdown()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G118",
+      "file": "task/task.go",
+      "symbol": "init",
+      "snippet": "ctx, cancel := context.WithCancel(core.RootContext)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "task/task.go",
+      "symbol": "DXTask.IsActive",
+      "snippet": "return a.RuntimeIsActive",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/crypto/aes/aes.go",
+      "symbol": "Pad",
+      "snippet": "padtext := bytes.Repeat([]byte{byte(padding)}, padding)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G407",
+      "file": "utils/crypto/aes/aes.go",
+      "symbol": "EncryptAES",
+      "snippet": "mode := cipher.NewCBCEncrypter(block, iv)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL071",
+      "file": "utils/crypto/aes/aes.go",
+      "symbol": "<none>",
+      "snippet": "\"github.com/donnyhardyanto/dxlib/errors\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA9004",
+      "file": "utils/crypto/aes/gcm.go",
+      "symbol": "<none>",
+      "snippet": "FormatAESGCM byte = 1",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1002",
+      "file": "utils/crypto/datablock/datablock.go",
+      "symbol": "UnpackLVPayload",
+      "snippet": "if dataBlock.CheckDataHash() == false {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "utils/crypto/datablock/datablock.go",
+      "symbol": "PackLVPayload",
+      "snippet": "return aes.EncryptAES(encryptKey, data)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "utils/crypto/datablock/datablock.go",
+      "symbol": "decryptDataBlock",
+      "snippet": "return aes.DecryptAES(key, data)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/crypto/datablock/datablock.go",
+      "symbol": "DataBlock.AsLV",
+      "snippet": "r, err = lv.CombineLV(&db.Time, &db.Nonce, &db.PreKey, &db.Data, &db.DataHash)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "utils/crypto/datablock/datablock_test.go",
+      "symbol": "TestDecryptDataBlockCBCWithFormatByteIV",
+      "snippet": "plaintext := aes.Pad([]byte(\"a data block whose IV collides\"), stdaes.BlockSize)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/crypto/datablock/datablock_test.go",
+      "symbol": "encryptedBlock",
+      "snippet": "return parts[0].Value",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "utils/crypto/datablock/future_time_test.go",
+      "symbol": "envelopeAt",
+      "snippet": "sealed, err := aes.EncryptAES(key, plain)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/crypto/datablock/future_time_test.go",
+      "symbol": "envelopeAt",
+      "snippet": "must(block.Time.SetValue([]byte(at.UTC().Format(time.RFC3339))))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/http/client/client.go",
+      "symbol": "HTTPClient",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/http/client/client.go",
+      "symbol": "HTTPClient",
+      "snippet": "switch body.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "utils/http/client/span_path_test.go",
+      "symbol": "TestTheSpanOfAnOutboundCallHasNoPath",
+      "snippet": "httpURL = a.Value.Emit()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "utils/http/client/span_path_test.go",
+      "symbol": "TestTheSpanOfAnOutboundCallHasNoPath",
+      "snippet": "text += fmt.Sprintln(a.Key, a.Value.Emit())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1021",
+      "file": "utils/json/json.go",
+      "symbol": "GetInt64WithDefault",
+      "snippet": "var a int64",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/json/json.go",
+      "symbol": "GetValueWithFieldPathString",
+      "snippet": "switch r.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA4006",
+      "file": "utils/json/json.go",
+      "symbol": "getValueByFieldPathMap",
+      "snippet": "r, err = getValueByFieldPathMap(v.(utils.JSON), d.(utils.JSON))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "utils/json/json.go",
+      "symbol": "getValueByFieldPathMap",
+      "snippet": "func getValueByFieldPathMap(dataPath utils.JSON, data utils.JSON) (r any, err error) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/lv/lv.go",
+      "symbol": "LV.SetValue",
+      "snippet": "lv.Length = uint32(len(d))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/lv/lv.go",
+      "symbol": "LV.MarshalBinary",
+      "snippet": "err = binary.Write(buf, binary.BigEndian, lv.Value)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/lv/lvle.go",
+      "symbol": "LVLE.SetValue",
+      "snippet": "lv.Length = uint32(len(d))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "utils/os/os.go",
+      "symbol": "LoadEnvFile",
+      "snippet": "file, err := os.Open(filename)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL052",
+      "file": "utils/os/os.go",
+      "symbol": "<none>",
+      "snippet": "import (",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G402",
+      "file": "utils/tls/client.go",
+      "symbol": "NewClientTLS",
+      "snippet": "InsecureSkipVerify: settings.InsecureSkipVerify,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "utils/tls/deny.go",
+      "symbol": "loadDenyFile",
+      "snippet": "data, err := os.ReadFile(path)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/deny.go",
+      "symbol": "mergeDenyLists",
+      "snippet": "SuiteTokens: append(append([]string(nil), a.SuiteTokens...), b.SuiteTokens...),",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/deny.go",
+      "symbol": "subtractDeny",
+      "snippet": "for _, tok := range deny.CurveTokens {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "utils/tls/deny_openssl.go",
+      "symbol": "assertSuiteTableComplete",
+      "snippet": "func assertSuiteTableComplete() []string {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/deny_openssl_test.go",
+      "symbol": "TestOpenSSLCurveSpellingResolves",
+      "snippet": "got := strings.Join(d.CurveTokens, \",\")",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/policy.go",
+      "symbol": "DXPolicy.CheckKeyStrength",
+      "snippet": "return fmt.Errorf(\"KEY_TOO_WEAK:RSA-%d:MINIMUM_RSA-%d:%s\", bits, p.MinRSABits, cert.Subject.CommonName)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/server.go",
+      "symbol": "DXServerTLS.Summary",
+      "snippet": "auth, trust, allow, orNone(st.DenyFile), s.deny.Load().Summary(), st.Policy.Summary())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "utils/tls/tls.go",
+      "symbol": "loadCAFile",
+      "snippet": "data, err := os.ReadFile(path)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "suiteIDs",
+      "snippet": "func suiteIDs(names ...string) []uint16 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "TestDenyListsSubtractFromTheResolvedPolicy",
+      "snippet": "t.Errorf(\"client deny: err=%v suites=%v curves=%v\", err, suiteList(c.Policy.CipherSuites), c.Policy.Curves)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "TestDenyListsSubtractFromTheResolvedPolicy",
+      "snippet": "t.Errorf(\"curve deny: err=%v curves=%v\", err, s.Policy.Curves)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "TestDenyListsSubtractFromTheResolvedPolicy",
+      "snippet": "t.Errorf(\"deny after narrowing: err=%v suites=%v\", err, suiteList(s.Policy.CipherSuites))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "TestDenyListsSubtractFromTheResolvedPolicy",
+      "snippet": "t.Errorf(\"no-op denies: err=%v suites=%v\", err, suiteList(s.Policy.CipherSuites))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "TestDenyListsSubtractFromTheResolvedPolicy",
+      "snippet": "t.Errorf(\"one IANA name denied: err=%v suites=%v\", err, suiteList(s.Policy.CipherSuites))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "TestPolicyOverridesMayOnlyNarrow",
+      "snippet": "t.Errorf(\"intermediate narrowed to 1.3: err=%v min=%x suites=%v\", err, s.Policy.MinVersion, s.Policy.CipherSuites)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "asConfigError",
+      "snippet": "*target = ce",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/tls/tls_test.go",
+      "symbol": "wantConfigError",
+      "snippet": "if ce.Key != key {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/utils.go",
+      "symbol": "BytesToInt64",
+      "snippet": "return int64(binary.BigEndian.Uint64(b))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/utils.go",
+      "symbol": "Int64ToBytes",
+      "snippet": "binary.BigEndian.PutUint64(out, uint64(v))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/utils.go",
+      "symbol": "exactInteger",
+      "snippet": "return int64(t), t <= math.MaxInt64",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/utils.go",
+      "symbol": "exactInteger",
+      "snippet": "return int64(t), uint64(t) <= math.MaxInt64",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceArrayInterfaceFromAny",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceBoolFromAny",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceFloat64FromAny",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceInt64FromAny",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceIntFromAny",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceStringFromAny",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToMapStringInterfaceFromAny",
+      "snippet": "break",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1023",
+      "file": "utils/utils.go",
+      "symbol": "SetValueInNestedMap",
+      "snippet": "return",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceBoolFromAny",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceFloat64FromAny",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceInt64FromAny",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceIntFromAny",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/utils.go",
+      "symbol": "ConvertToInterfaceStringFromAny",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/utils.go",
+      "symbol": "JSONToMapStringString",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1034",
+      "file": "utils/utils.go",
+      "symbol": "ShouldStrictJSONToMapStringString",
+      "snippet": "switch v.(type) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "utils/xlsx/numfmt.go",
+      "symbol": "numFmt.render",
+      "snippet": "func (f *numFmt) render(v string, kind valueKind, date1904 bool) string {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/reader.go",
+      "symbol": "partReader.Read",
+      "snippet": "p.crc.Write(b[:n])",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/xlsx/reader.go",
+      "symbol": "partReader.Read",
+      "snippet": "if uint64(p.n) != p.f.UncompressedSize64 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "utils/xlsx/reader.go",
+      "symbol": "partReader.Read",
+      "snippet": "if uint64(p.n) > p.f.UncompressedSize64 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/reader.go",
+      "symbol": "open",
+      "snippet": "if len(zr.File) > lim.MaxEntries {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SH005",
+      "file": "utils/xlsx/testdata/goldens/run.sh",
+      "symbol": "<none>",
+      "snippet": "#!/bin/sh",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SH005",
+      "file": "utils/xlsx/testdata/libreoffice/convert.sh",
+      "symbol": "<none>",
+      "snippet": "#!/bin/sh",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.close",
+      "snippet": "w.WriteString(`\" uniqueCount=\"`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.close",
+      "snippet": "w.WriteString(`\">`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.close",
+      "snippet": "w.WriteString(`</sst>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.close",
+      "snippet": "w.WriteString(si)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.close",
+      "snippet": "w.WriteString(strconv.Itoa(b.refs))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.close",
+      "snippet": "w.WriteString(strconv.Itoa(len(b.stringList)))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.close",
+      "snippet": "w.WriteString(xmlDecl + `<sst xmlns=\"` + nsMain + `\" count=\"`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.endSheet",
+      "snippet": "b.sheet.WriteString(`</mergeCells>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.endSheet",
+      "snippet": "b.sheet.WriteString(`</sheetData>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.endSheet",
+      "snippet": "b.sheet.WriteString(`</worksheet>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.endSheet",
+      "snippet": "b.sheet.WriteString(`<mergeCell ref=\"` + from + strconv.Itoa(m.r1) + `:` + to + strconv.Itoa(m.r2) + `\"/>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.endSheet",
+      "snippet": "b.sheet.WriteString(`<mergeCells count=\"` + strconv.Itoa(len(b.merges)) + `\">`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.startSheet",
+      "snippet": "b.sheet.WriteString(`<sheetData>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.startSheet",
+      "snippet": "b.sheet.WriteString(colsXML(s.ColumnWidths))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.startSheet",
+      "snippet": "b.sheet.WriteString(sheetFormatXML(s.DefaultRowHeight))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.startSheet",
+      "snippet": "b.sheet.WriteString(sheetViewsXML(b.current == 0, s.FreezeRows))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.startSheet",
+      "snippet": "b.sheet.WriteString(xmlDecl + `<worksheet xmlns=\"` + nsMain + `\" xmlns:r=\"` + nsRel + `\">`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`\" ht=\"` + strconv.FormatFloat(r.Height, 'f', -1, 64) + `\" customHeight=\"1`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`\" s=\"` + strconv.Itoa(b.styles.xf(c.style)))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`\" s=\"` + strconv.Itoa(b.styles.xf(r.Style)) + `\" customFormat=\"1`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`\" t=\"s\"><v>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`\"/>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`\"><v>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`\">`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`</v></c>`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`<c r=\"`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(`<row r=\"`)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(col)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(formatNumber(c.number))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(row)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.writeRow",
+      "snippet": "w.WriteString(strconv.Itoa(b.sharedIndex(c.text)))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.AddStyle",
+      "snippet": "return 0, b.err",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.Close",
+      "snippet": "b.err = errClosed",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.Merge",
+      "snippet": "return b.err",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.NextSheet",
+      "snippet": "return b.err",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/workbook.go",
+      "symbol": "Workbook.WriteRow",
+      "snippet": "return b.err",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/workbook_test.go",
+      "symbol": "TestEqualStylesShareAnXF",
+      "snippet": "if a == c || b.styles.xf(a) != b.styles.xf(c) {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/xlsx.go",
+      "symbol": "Writer.Close",
+      "snippet": "x.err = errClosed",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/xlsx.go",
+      "symbol": "Writer.WriteHeader",
+      "snippet": "return x.err",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "utils/xlsx/xlsx.go",
+      "symbol": "Writer.WriteRow",
+      "snippet": "return x.err",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G304",
+      "file": "vault/approle.go",
+      "symbol": "readTrimmedFile",
+      "snippet": "b, err := os.ReadFile(path)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL061",
+      "file": "vault/vault.go",
+      "symbol": "<none>",
+      "snippet": "// envOrDefault is the FALLBACK used after a Vault miss: return os.Getenv(key) when set",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "vault/vault.go",
+      "symbol": "spanErrorText",
+      "snippet": "return fmt.Sprintf(\"%sHTTP %d (the text of the server is left out)\", prefix, respErr.StatusCode)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G118",
+      "file": "websocket/client/client.go",
+      "symbol": "init",
+      "snippet": "ctx, cancel := context.WithCancel(core.RootContext)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/client.go",
+      "symbol": "Dialer.DialContext",
+      "snippet": "c.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/client.go",
+      "symbol": "Dialer.DialContext",
+      "snippet": "netConn.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/client.go",
+      "symbol": "Dialer.DialContext",
+      "snippet": "netConn.SetDeadline(time.Time{})",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/client.go",
+      "symbol": "<none>",
+      "snippet": "\"io/ioutil\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/client_server_test.go",
+      "symbol": "<none>",
+      "snippet": "\"io/ioutil\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/client_server_test.go",
+      "symbol": "TestHost",
+      "snippet": "Dial: dialer.NetDial,",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "U1000",
+      "file": "websocket/gorillaws/client_server_test.go",
+      "symbol": "<none>",
+      "snippet": "t *testing.T",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/client_server_test.go",
+      "symbol": "TestDialCookieJar",
+      "snippet": "d.Jar.SetCookies(u, cookies)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/client_server_test.go",
+      "symbol": "TestDialCookieJar",
+      "snippet": "switch u.Scheme {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/client_server_test.go",
+      "symbol": "TestHost",
+      "snippet": "req.Host = tt.header",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/compression.go",
+      "symbol": "decompressNoContextTakeover",
+      "snippet": "fr.(flate.Resetter).Reset(io.MultiReader(r, strings.NewReader(tail)), nil)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/compression.go",
+      "symbol": "flateReadWrapper.Read",
+      "snippet": "r.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/compression_test.go",
+      "symbol": "<none>",
+      "snippet": "\"io/ioutil\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.NextReader",
+      "snippet": "c.reader.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.SetCloseHandler",
+      "snippet": "c.WriteControl(CloseMessage, message, time.Now().Add(writeWait))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.WriteControl",
+      "snippet": "c.conn.SetWriteDeadline(deadline)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.WriteControl",
+      "snippet": "c.writeFatal(ErrCloseSent)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.advanceFrame",
+      "snippet": "c.WriteControl(CloseMessage, FormatCloseMessage(CloseMessageTooBig, \"\"), time.Now().Add(writeWait))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.advanceFrame",
+      "snippet": "c.setReadRemaining(0)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.advanceFrame",
+      "snippet": "c.setReadRemaining(int64(p[1] & 0x7f))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.beginMessage",
+      "snippet": "c.writer.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.handleProtocolError",
+      "snippet": "c.WriteControl(CloseMessage, data, time.Now().Add(writeWait))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.read",
+      "snippet": "c.br.Discard(len(p))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.write",
+      "snippet": "c.conn.SetWriteDeadline(deadline)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.write",
+      "snippet": "c.writeFatal(ErrCloseSent)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "messageReader.Read",
+      "snippet": "c.setReadRemaining(rem)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "messageWriter.flushFrame",
+      "snippet": "w.endMessage(errWriteClosed)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.WriteControl",
+      "snippet": "b0 := byte(messageType) | finalBit",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.WriteControl",
+      "snippet": "b1 := byte(len(data))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.advanceFrame",
+      "snippet": "if err := c.setReadRemaining(int64(binary.BigEndian.Uint64(p))); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "FormatCloseMessage",
+      "snippet": "binary.BigEndian.PutUint16(buf, uint16(closeCode))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "messageWriter.flushFrame",
+      "snippet": "b0 := byte(w.frameType)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G115",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "messageWriter.flushFrame",
+      "snippet": "c.writeBuf[framePos+1] = b1 | byte(length)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "S1024",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.WriteControl",
+      "snippet": "d = deadline.Sub(time.Now())",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "<none>",
+      "snippet": "\"io/ioutil\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.SetPingHandler",
+      "snippet": "} else if e, ok := err.(net.Error); ok && e.Temporary() {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "hideTempErr",
+      "snippet": "if e, ok := err.(net.Error); ok && e.Temporary() {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.NextReader",
+      "snippet": "return frameType, c.reader, nil",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.SetReadDeadline",
+      "snippet": "return c.conn.SetReadDeadline(t)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn.go",
+      "symbol": "Conn.WriteMessage",
+      "snippet": "n := copy(c.writeBuf[mw.pos:], data)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/conn_broadcast_test.go",
+      "symbol": "<none>",
+      "snippet": "\"io/ioutil\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA1019",
+      "file": "websocket/gorillaws/conn_test.go",
+      "symbol": "<none>",
+      "snippet": "\"io/ioutil\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "SA6006",
+      "file": "websocket/gorillaws/conn_test.go",
+      "symbol": "TestFraming",
+      "snippet": "return io.WriteString(w, string(writeBuf[:n]))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn_test.go",
+      "symbol": "TestBufioReadBytes",
+      "snippet": "w.Write(m)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn_test.go",
+      "symbol": "TestCloseFrameBeforeFinalMessageFrame",
+      "snippet": "w.Write(make([]byte, bufSize+bufSize/2))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn_test.go",
+      "symbol": "TestEOFBeforeFinalFrame",
+      "snippet": "w.Write(make([]byte, bufSize+bufSize/2))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn_test.go",
+      "symbol": "TestEOFWithinFrame",
+      "snippet": "w.Write(make([]byte, bufSize))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/conn_test.go",
+      "symbol": "TestWriteAfterMessageWriterClose",
+      "snippet": "if err := w.Close(); err != nil {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "nilaway",
+      "file": "websocket/gorillaws/example_test.go",
+      "symbol": "ExampleIsUnexpectedCloseError",
+      "snippet": "log.Printf(\"error: %v, user-agent: %v\", err, req.Header.Get(\"User-Agent\"))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G103",
+      "file": "websocket/gorillaws/mask.go",
+      "symbol": "maskBytes",
+      "snippet": "*(*uintptr)(unsafe.Pointer(uintptr(unsafe.Pointer(&b[0])) + uintptr(i))) ^= kw",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G103",
+      "file": "websocket/gorillaws/mask.go",
+      "symbol": "maskBytes",
+      "snippet": "if n := int(uintptr(unsafe.Pointer(&b[0]))) % wordSize; n != 0 {",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G103",
+      "file": "websocket/gorillaws/mask.go",
+      "symbol": "maskBytes",
+      "snippet": "kw := *(*uintptr)(unsafe.Pointer(&k))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/proxy.go",
+      "symbol": "httpProxyDialer.Dial",
+      "snippet": "conn.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "GOL005",
+      "file": "websocket/gorillaws/proxy.go",
+      "symbol": "httpProxyDialer.Dial",
+      "snippet": "resp, err := http.ReadResponse(br, connectReq)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/server.go",
+      "symbol": "Upgrader.Upgrade",
+      "snippet": "netConn.Close()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/server.go",
+      "symbol": "Upgrader.Upgrade",
+      "snippet": "netConn.SetDeadline(time.Time{})",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/server.go",
+      "symbol": "Upgrader.Upgrade",
+      "snippet": "netConn.SetWriteDeadline(time.Now().Add(u.HandshakeTimeout))",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/server.go",
+      "symbol": "Upgrader.Upgrade",
+      "snippet": "netConn.SetWriteDeadline(time.Time{})",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/server.go",
+      "symbol": "bufioWriterBuffer",
+      "snippet": "bw.Flush()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G104",
+      "file": "websocket/gorillaws/server.go",
+      "symbol": "bufioWriterBuffer",
+      "snippet": "bw.WriteByte(0)",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G401",
+      "file": "websocket/gorillaws/util.go",
+      "symbol": "computeAcceptKey",
+      "snippet": "h := sha1.New()",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    },
+    {
+      "rule": "G505",
+      "file": "websocket/gorillaws/util.go",
+      "symbol": "<none>",
+      "snippet": "\"crypto/sha1\"",
+      "reason": "present when the gate was turned on, 2027-01-02",
+      "date": "2027-01-02"
+    }
+  ]
+}
