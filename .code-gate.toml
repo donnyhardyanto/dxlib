@@ -1,5 +1,6 @@
-# The static-check gate (code-gate) of this repository. Every compile path that does not run under heavy-lock itself is
-# listed here with the layers that gate it.
+# The static-check gate (code-gate) of this repository. Listed here are the rows that the gate design's table of compile
+# paths has for this repository, each with the layers that gate it. Scripts under testdata also run go outside
+# heavy-lock. They are not listed, because the compile-path check does not read them.
 
 [compile_paths.".github/workflows/ci.yml"]
 layers = ["L5"]
