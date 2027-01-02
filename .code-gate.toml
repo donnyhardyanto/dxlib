@@ -12,15 +12,3 @@ reason = "goreleaser on a public GitHub runner; no gate step in the workflow, th
 [compile_paths.".goreleaser.yaml"]
 layers = ["L5"]
 reason = "the before hooks build, vet and test on a public GitHub runner; builds is skipped"
-
-[compile_paths."databases/models/testdata/integration/run.sh"]
-layers = ["L2", "L1"]
-reason = "integration tests with go test; run under heavy-lock"
-
-[compile_paths."object_storage/testdata/integration/run.sh"]
-layers = ["L2", "L1"]
-reason = "integration tests with go test; run under heavy-lock"
-
-[compile_paths."utils/xlsx/testdata/goldens/run.sh"]
-layers = ["L2", "L1"]
-reason = "go run of the golden file generator in a throwaway module; run under heavy-lock"
